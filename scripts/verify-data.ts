@@ -5,7 +5,7 @@ import { mapPoint, type MapData } from "../src/roads.ts";
 import { type Traffic } from "../src/traffic.ts";
 const sql = connect();
 try {
-  for (const name of ["city.json", "traffic.json", "questions.json"]) {
+  for (const name of ["city.json", "traffic.json", "questions.json", "snapshot.json"]) {
     const [row] =
       await sql`select content from downloads where key=${"local/" + name}`;
     assert.ok(

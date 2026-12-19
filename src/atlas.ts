@@ -1,23 +1,17 @@
 import "leaflet/dist/leaflet.css";
 import * as L from "leaflet";
 import { AREA, MAP_ATTRIBUTION } from "./config.ts";
-import {
-  clamp,
-  local,
-  mapPoint,
-  roadNetwork,
-  type MapData,
-  type Point,
-} from "./roads.ts";
+import { clamp, local, mapPoint, roadNetwork, type Point } from "./roads.ts";
 import { signFace, supportedFace } from "./roadSigns.ts";
-import type { Traffic } from "./traffic.ts";
+import { loadSnapshot } from "./snapshot.ts";
 import { SIGN_TYPES } from "./signs.ts";
 
 document.title = "Regensburg · 本地路网";
-const [city, traffic] = await Promise.all([
-  fetch("city.json").then((r) => r.json() as Promise<MapData>),
-  fetch("traffic.json").then((r) => r.json() as Promise<Traffic>),
-]);
+const { city, traffic } = await loadSnapshot().catch((error) => {
+  document.getElementById("map-status")!.textContent =
+    "地图版本加载失败，请刷新或运行 npm run data:export。";
+  throw error;
+});
 const net = roadNetwork(city);
 const ll = ([x, z]: Point): L.LatLngTuple => [
   49.028 - z / 111195,
@@ -202,11 +196,15 @@ function redraw() {
             s.id.startsWith("osm-") ? "OSM" : "Mapillary",
             s.observed?.slice(0, 10),
             street ? "邻近 " + street : "",
-            s.direction === "camera"
-              ? "照片视角"
-              : s.direction === "estimate"
-                ? "朝向估算"
-                : "朝向未知",
+            s.direction === "manual"
+              ? "人工修正朝向"
+              : s.direction === "feature"
+                ? "来源朝向"
+                : s.direction === "camera"
+                  ? "照片视角"
+                  : s.direction === "estimate"
+                    ? "朝向估算"
+                    : "朝向未知",
           ]
             .filter(Boolean)
             .join(" · "),

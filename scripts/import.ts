@@ -1,23 +1,15 @@
 import { readFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
-import { AREA } from "../src/config.ts";
+import {
+  localFiles,
+  legacyMap,
+  overpassQueries,
+  terrainTiles,
+} from "./cache-inputs.ts";
 import { connect, initialize, cached, download, requests } from "./db.ts";
 import type { QuestionBank } from "../src/types.ts";
 
 const sql = connect();
-const area = [AREA.south, AREA.west, AREA.north, AREA.east].join(",");
-const queries = {
-  controls:
-    'node["highway"~"^(traffic_signals|give_way|stop|crossing|mini_roundabout|speed_camera|traffic_mirror)$"];node["traffic_sign"];node["traffic_signals"];node["railway"="level_crossing"];node["traffic_calming"];',
-  roads:
-    'way["highway"~"^(motorway|trunk|primary|secondary|tertiary)(_link)?$|^(residential|unclassified|living_street|service|road|pedestrian)$"];way["traffic_sign"];',
-  lamps: 'node["highway"="street_lamp"];',
-  restrictions: 'rel["type"="restriction"];',
-};
-async function osm(name: string, filter: string) {
-  const query = `[out:json][timeout:90][bbox:${area}];(${filter});out body geom;`;
-  const key =
-    "overpass/" + name + "/" + createHash("sha256").update(query).digest("hex");
+async function osm({ name, key, query }: (typeof overpassQueries)[number]) {
   const content = await cached(sql, key, async () => {
     const bytes = await download(
       "https://overpass-api.de/api/interpreter?data=" +
@@ -46,7 +38,7 @@ async function osm(name: string, filter: string) {
   console.log(name, result.elements.length, result.osm3s.timestamp_osm_base);
 }
 async function local() {
-  for (const name of ["questions.json", "roads.json"]) {
+  for (const name of localFiles) {
     const data = await readFile("public/" + name);
     await sql`insert into downloads(key,content) values(${"local/" + name},${data}) on conflict(key) do update set content=excluded.content,fetched_at=now() where downloads.content is distinct from excluded.content`;
     if (name === "questions.json") {
@@ -56,29 +48,21 @@ async function local() {
        on conflict(id) do update set image_id=excluded.image_id,question=excluded.question where quiz_questions.question is distinct from excluded.question`;
     }
   }
-  for (const [key, url] of [
-    [
-      "osm/map/12.115,49.021,12.148,49.036",
-      "https://api.openstreetmap.org/api/0.6/map?bbox=12.115,49.021,12.148,49.036",
-    ],
-    ...[4371, 4372].map((x) => [
-      "terrain/" + x,
-      "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/13/" +
-        x +
-        "/2812.png",
-    ]),
-  ] as [string, string][]) {
+  for (const { key, url } of [
+    legacyMap,
+    ...terrainTiles.filter((tile) => tile.legacy),
+  ]) {
     await cached(sql, key, () => download(url));
   }
 }
 try {
   await initialize(sql);
   await local();
-  for (const [name, query] of Object.entries(queries)) {
+  for (const request of overpassQueries) {
     try {
-      await osm(name, query);
+      await osm(request);
     } catch (e) {
-      console.error(name, (e as Error).message.slice(0, 160));
+      console.error(request.name, (e as Error).message.slice(0, 160));
       process.exitCode = 1;
     }
   }

@@ -1,12 +1,9 @@
 import { PNG } from "pngjs";
-import { writeFile } from "node:fs/promises";
-import { connect, initialize } from "./db.ts";
+import type { TransactionSql } from "postgres";
 import { mapPoint, type Point, type Road, type MapData } from "../src/roads.ts";
 
-const sql = connect();
 type NodeTags = Record<string, string>;
-try {
-  await initialize(sql);
+export async function exportCity(sql: TransactionSql): Promise<MapData> {
   const controls = new Map<number, NodeTags>();
   for (const r of await sql`select id,tags from osm_features where kind='node' and tags->>'highway' in ('traffic_signals','stop','give_way')`)
     controls.set(Number(r.id), r.tags);
@@ -98,9 +95,6 @@ try {
           ) / 10;
     }
   const city: MapData = { roads, heights, origin: [773.87156, 343.1796] };
-  const bytes = Buffer.from(JSON.stringify(city));
-  await sql`insert into downloads(key,content) values('local/city.json',${bytes}) on conflict(key) do update set content=excluded.content,fetched_at=now() where downloads.content is distinct from excluded.content`;
-  await writeFile("public/city.json", bytes);
   console.log({
     ways: roads.length,
     roundaboutWays: roads.filter((r) => r.roundabout).length,
@@ -108,6 +102,5 @@ try {
       roads.flatMap((r) => r.controls?.map((c) => c.node) ?? []),
     ).size,
   });
-} finally {
-  await sql.end();
+  return city;
 }

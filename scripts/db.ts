@@ -15,7 +15,7 @@ export function connect(password = process.env.TRAINER_DB_PASSWORD) {
   });
 }
 export type Db = ReturnType<typeof connect>;
-const migrations = ["001-base.sql", "002-spatial.sql"];
+const migrations = ["001-base.sql", "002-spatial.sql", "003-snapshots.sql"];
 
 export async function initialize(sql: Db) {
   await sql.begin(async (tx) => {

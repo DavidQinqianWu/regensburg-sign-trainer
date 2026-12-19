@@ -32,7 +32,7 @@ PostgreSQL 18 with PostGIS listens on 127.0.0.1 port 5439. Database sign_trainer
 | `npm run db:check` | Check spatial indexes and projection against a local sample |
 | `npm run data:sync` | Load local snapshots and fetch missing OSM, Mapillary and elevation entries, then regenerate the atlas |
 | `npm run data:offline` | Reprocess cached data with external downloads prohibited. Missing source entries fail the run |
-| `npm run data:export` | Regenerate public/city.json and public/traffic.json only from PostgreSQL |
+| `npm run data:export` | Publish both map layers and their manifest from PostgreSQL |
 | `npm run data:verify` | Compare files, road vertices, OSM identities, control links and Mapillary sign points with database records |
 | `npm run data:stats` | Local row counts, image coverage and database size |
 | `npm run data:photos` | Retry missing quiz JPEGs only. Requires Graph access |
@@ -60,3 +60,9 @@ The bounding box in src/config.ts spans 48.98–49.06 N and 12.03–12.18 E, inc
 - The [Mapillary photo quiz](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data) stores image IDs, boxes, camera poses and streets separately from image bytes. The local server saves available JPEGs, never signed URLs. The original bank has 225 questions with 224 distinct IDs. At initial import Graph returned no usable image URLs. A missing image cannot be reconstructed from a sign tile. The pre-existing quiz requires usable Graph responses or cached JPEGs.
 
 The downloads table stores response bytes and exported snapshots. Query mapillary_signs, mapillary_points, osm_features, quiz_questions and photos directly. The traffic_inventory view labels observations by source and category. The osm_road_controls view links OSM nodes to ways by node ID. Inspect source data before relying on any assignment to a lane.
+
+## Paired snapshots and corrections
+
+`npm run data:offline` checks the complete input list before importing. `npm run data:export` publishes city.json and traffic.json with a shared SHA-256 manifest in snapshot.json. The application fetches one specific version of both files and rejects mismatches. Static hosting requires HTTPS or localhost for Web Crypto. The database retains prior versions in map_snapshots. After an interrupted static export, run the export again before deploying all three files together. Keep the database private.
+
+Inspect source_provenance for source IDs and known observation and import times. Historical import times can be null. For an independently checked sign, insert its exported marker ID, evidence, and a code and/or approach heading (clockwise degrees from north) in sign_corrections. Set revoked_at to now() on that correction to undo it. Run the export after either action. Corrections persist across imports. They change the public marker and expose a correction ID, while the evidence text stays in PostgreSQL. Never add training variations to raw observations.

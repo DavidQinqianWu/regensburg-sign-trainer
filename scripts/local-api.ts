@@ -16,7 +16,20 @@ export function localApi(sql: Db, token: string): Connect.NextHandleFunction {
       res.end(data);
     }
     try {
+      if (path === "/traffic.json" || path === "/city.json") {
+        const version = new URLSearchParams(req.url?.split("?")[1]).get("v");
+        if (version && /^[a-f0-9]{64}$/.test(version)) {
+          // Both requests must read the same pair even across a publication.
+          const field = sql(path === "/city.json" ? "city" : "traffic");
+          const [row] = await sql`select ${field} as content from map_snapshots
+            where version = ${version}`;
+          if (row) return send(row.content);
+          return next();
+        }
+      }
+      if (path === "/snapshot.json") res.setHeader("Cache-Control", "no-store");
       if (
+        path === "/snapshot.json" ||
         path === "/questions.json" ||
         path === "/roads.json" ||
         path === "/traffic.json" ||

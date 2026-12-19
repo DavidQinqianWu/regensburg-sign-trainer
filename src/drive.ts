@@ -7,18 +7,15 @@ import {
   move,
   roadNetwork,
   width,
-  type MapData,
 } from "./roads.ts";
 import { lightPhase } from "./judge.ts";
 import { DrivingSession } from "./drivingSession.ts";
 import { buildLessons, labels } from "./lessons.ts";
 import { SIGN_TYPES } from "./signs.ts";
-import type { Traffic } from "./traffic.ts";
+import { loadSnapshot } from "./snapshot.ts";
 
 const el = (id: string) => document.getElementById(id)!;
-const [data, traffic]: [MapData, Traffic] = (await Promise.all(
-  ["city.json", "traffic.json"].map(async (url) => (await fetch(url)).json()),
-)) as [MapData, Traffic];
+const { city: data, traffic } = await loadSnapshot();
 const net = roadNetwork(data);
 const scene = await createScene(el("world") as HTMLCanvasElement, net, traffic);
 const lessons = buildLessons(net);
