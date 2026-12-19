@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Regensburg sign trainer</title>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg width="35" height="35" viewBox="0 0 36 36">
+          <rect width="36" height="36" rx="10" fill="#1762ec" />
+          <path d="M7 28 13 8h10l6 20" fill="white" />
+          <path
+            d="M18 9v4m0 3v5m0 3v5"
+            stroke="#1762ec"
+            stroke-width="2"
+          /></svg
+        >Regensburg<span>路考训练</span>
+      </div>
+      <nav>
+        <a href="./" id="drive-tab">3D 驾驶</a
+        ><a href="?map" id="map-tab">路网</a
+        ><a href="?quiz" id="quiz-tab">街景认牌</a>
+      </nav>
+      <div id="tools">
+        <button id="restart" title="重练本题 (R)" aria-label="重练本题">
+          <svg viewBox="0 0 24 24">
+            <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" />
+          </svg>
+        </button>
+        <button id="pause" title="暂停 / 继续 (P)" aria-label="暂停或继续">
+          Ⅱ
+        </button>
+      </div>
+    </header>
+    <main id="city" hidden>
+      <div id="atlas"></div>
+      <section id="finder">
+        <form>
+          <input
+            type="search"
+            aria-label="搜索街名"
+            list="streets"
+            placeholder="输入街名，如 Odessa-Ring"
+            required
+          /><datalist id="streets"></datalist><button>查找</button>
+        </form>
+        <div>
+          <button id="circles">下一个环岛</button>
+          <button id="stops">下一个 STOP</button>
+          <button id="extent">全区</button>
+        </div>
+        <label
+          ><input id="observations" type="checkbox" />
+          显示原始识别点（放大后）</label
+        >
+        <p id="map-status">正在读取本地路网…</p>
+        <p class="legend">
+          蓝线为环岛 · 橙点为未知牌面 · 绿点为信号灯 · 虚线为隧道<br />点击道路可从该处进入
+          3D。灯色与牌面朝向非实测。
+        </p>
+      </section>
+    </main>
+    <main id="drive" hidden>
+      <canvas id="world"></canvas>
+      <section class="task glass">
+        <div class="eyebrow">
+          <label><input id="free" type="checkbox" /> 自由驾驶</label>
+          <span id="round"></span>
+        </div>
+        <select id="source" aria-label="选择路口"></select
+        ><strong id="instruction"></strong>
+        <div class="details">
+          <span id="distance"></span><a id="original" hidden>街景原图 ↗</a>
+        </div>
+        <div id="progress"></div>
+      </section>
+      <canvas id="radar" width="360" height="360"></canvas>
+      <div id="notice" role="status"></div>
+      <div id="focus-sign"></div>
+      <div class="dashboard glass">
+        <span id="gear">D</span><b id="speed">0</b> km/h
+        <div><i id="meter"></i></div>
+      </div>
+      <div class="signals glass">
+        <button id="left">◀ 左灯 Q</button><button id="right">右灯 E ▶</button>
+      </div>
+      <div class="keys glass">
+        <div>
+          <button data-key="ArrowLeft">←</button
+          ><button data-key="ArrowRight">→</button>转向
+        </div>
+        <div><button data-key="ArrowUp">↑</button>前进</div>
+        <div><button data-key="ArrowDown">↓</button>减速 / 倒车</div>
+        <div><button data-key="Space">空格</button>刹车</div>
+      </div>
+      <div class="help">
+        <button id="hint">提示 <kbd>H</kbd></button
+        ><button id="skip">下一题 →</button>
+      </div>
+      <small
+        ><a href="https://osm.org/copyright" target="_blank">© OpenStreetMap</a>
+        · © Mapillary contributors CC BY-SA ·
+        <a
+          href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
+          target="_blank"
+          >地形来源</a
+        >
+        · 标线近似 · 灯色模拟 · 橙色短线表示朝向未经核实 · ? 表示牌面未知</small
+      >
+      <div id="overlay" hidden>
+        <section>
+          <div class="eyebrow" id="summary"></div>
+          <h1 id="headline"></h1>
+          <p id="reason"></p>
+          <p id="advice"></p>
+          <button id="continue"></button><button id="retry">重练本题</button>
+        </section>
+      </div>
+    </main>
+    <main class="layout" hidden>
+      <div class="stage">
+        <div class="photo-frame">
+          <img id="photo" class="photo" alt="" />
+          <div id="box" class="box"></div>
+        </div>
+        <div class="minimap-wrap">
+          <p id="street" class="street"></p>
+          <div id="minimap" class="minimap"></div>
+        </div>
+      </div>
+      <aside class="panel">
+        <h1 id="title"></h1>
+        <p id="status" class="status"></p>
+        <p id="zoom-label" class="muted small"></p>
+        <div id="zoom" class="zoom"></div>
+        <div id="choices" class="choices"></div>
+        <p id="result" class="result"></p>
+        <p id="meta" class="muted"></p>
+        <div class="actions">
+          <button id="next" type="button"></button>
+          <button id="hide" type="button" class="secondary"></button>
+        </div>
+        <p id="score" class="score"></p>
+        <p id="attribution" class="muted small"></p>
+      </aside>
+    </main>
+    <script type="module" src="/src/app.ts"></script>
+  </body>
+</html>

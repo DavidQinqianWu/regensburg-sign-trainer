@@ -1,0 +1,335 @@
+import "leaflet/dist/leaflet.css";
+import * as L from "leaflet";
+import { AREA, MAP_ATTRIBUTION } from "./config.ts";
+import {
+  clamp,
+  local,
+  mapPoint,
+  roadNetwork,
+  type MapData,
+  type Point,
+} from "./roads.ts";
+import { signFace, supportedFace } from "./roadSigns.ts";
+import type { Traffic } from "./traffic.ts";
+import { SIGN_TYPES } from "./signs.ts";
+
+document.title = "Regensburg · 本地路网";
+const [city, traffic] = await Promise.all([
+  fetch("city.json").then((r) => r.json() as Promise<MapData>),
+  fetch("traffic.json").then((r) => r.json() as Promise<Traffic>),
+]);
+const net = roadNetwork(city);
+const ll = ([x, z]: Point): L.LatLngTuple => [
+  49.028 - z / 111195,
+  12.13 + x / 72945,
+];
+const map = L.map("atlas", {
+  preferCanvas: true,
+  minZoom: 12,
+  maxZoom: 21,
+  zoomControl: false,
+}).setView([49.02736, 12.13889], 17);
+L.control.zoom({ position: "bottomright" }).addTo(map);
+map.attributionControl.addAttribution(
+  MAP_ATTRIBUTION + " · © Mapillary contributors CC BY-SA",
+);
+const status = document.getElementById("map-status")!;
+const observations = document.getElementById(
+  "observations",
+) as HTMLInputElement;
+observations.onchange = () => redraw();
+const drawn = L.layerGroup().addTo(map);
+const signs = new Map<string, L.Icon>();
+const codes = new Set([
+  "205",
+  "206",
+  ...traffic.signs.flatMap((s) =>
+    s.code && supportedFace(s.code) ? [s.code] : [],
+  ),
+]);
+await Promise.all(
+  [...codes].map(async (code) =>
+    signs.set(
+      code,
+      L.icon({
+        iconUrl: (await signFace(code)).toDataURL(),
+        iconSize: [25, 25],
+      }),
+    ),
+  ),
+);
+const byId = new Map(city.roads.map((r) => [r.id, r]));
+const ways = city.roads
+  .map((road) => {
+    const points = road.points.map(ll);
+    return { road, points, bounds: L.latLngBounds(points) };
+  })
+  .sort((a, b) => (a.road.layer ?? 0) - (b.road.layer ?? 0));
+function popup(
+  pt: L.LatLngExpression,
+  title: string,
+  detail: string,
+  href?: string,
+) {
+  const box = document.createElement("section");
+  const bold = document.createElement("strong");
+  bold.textContent = title;
+  const desc = document.createElement("p");
+  desc.textContent = detail;
+  box.append(bold, desc);
+  if (href) {
+    const a = document.createElement("a");
+    a.textContent = "从这里开始驾驶 →";
+    a.href = href;
+    box.append(a);
+  }
+  L.popup({ autoPan: false }).setLatLng(pt).setContent(box).openOn(map);
+}
+function redraw() {
+  drawn.clearLayers();
+  const bounds = map.getBounds().pad(0.1),
+    zoom = map.getZoom();
+  const labels: L.LatLngTuple[] = [];
+  const names = new Set<string>();
+  let count = 0;
+  for (const { road: r, points, bounds: extent } of ways) {
+    if (!bounds.intersects(extent) || (zoom < 14 && r.kind === "service"))
+      continue;
+    const minor = r.kind === "service" || r.kind === "pedestrian";
+    const weight = Math.max(
+      1,
+      Math.min(16, (minor ? 1 : 1.75) * 2 ** (zoom - 15)),
+    );
+    const line = L.polyline(points, {
+      color: r.roundabout
+        ? "#1466df"
+        : r.bridge
+          ? "#455d78"
+          : minor
+            ? "#c3cdd6"
+            : "#8394a7",
+      weight,
+      dashArray: r.tunnel ? "5 5" : undefined,
+    }).addTo(drawn);
+    line.on("click", (e) => {
+      const p = mapPoint(e.latlng);
+      let best = Infinity,
+        at = 0,
+        index = 0;
+      for (const s of net.nearby(p)) {
+        if (s.road.id !== r.id) continue;
+        const pos = local(p, s.a, s.yaw),
+          along = clamp(pos.ahead, 0, s.length);
+        const gap = Math.hypot(pos.right, pos.ahead - along);
+        if (gap < best) {
+          best = gap;
+          at = along;
+          index = s.i;
+        }
+      }
+      popup(
+        e.latlng,
+        r.name || "未命名道路",
+        [
+          r.roundabout ? "环岛" : "",
+          r.tunnel ? "隧道" : "",
+          r.bridge ? "桥梁" : "",
+          "OSM " + r.id,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        Number.isFinite(best) && !r.tunnel && r.kind !== "pedestrian"
+          ? "?way=" + r.id + "&segment=" + index + "&at=" + at.toFixed(2)
+          : undefined,
+      );
+    });
+    const point = points[Math.floor(points.length / 2)]!;
+    if (
+      !r.name ||
+      minor ||
+      names.has(r.name) ||
+      !bounds.contains(point) ||
+      zoom < 14
+    )
+      continue;
+    if (
+      labels.some(
+        (p) =>
+          map.latLngToLayerPoint(p).distanceTo(map.latLngToLayerPoint(point)) <
+          134,
+      )
+    )
+      continue;
+    const label = document.createElement("span");
+    label.className = "roadname";
+    label.textContent = r.name;
+    L.marker(point, {
+      interactive: false,
+      keyboard: false,
+      zIndexOffset: -1000,
+      icon: L.divIcon({
+        className: "street-label",
+        html: label,
+        iconSize: [150, 20],
+      }),
+    }).addTo(drawn);
+    labels.push(point);
+    names.add(r.name);
+  }
+  if (zoom >= 16) {
+    for (const s of traffic.signs) {
+      const pt: L.LatLngTuple = [s.lat, s.lng];
+      if (!bounds.contains(pt)) continue;
+      count++;
+      const icon = signs.get(s.code ?? "");
+      const marker =
+        icon && zoom >= 18
+          ? L.marker(pt, { icon, keyboard: false })
+          : L.circleMarker(pt, {
+              radius: zoom >= 18 ? 5 : 3,
+              color: "white",
+              weight: 1,
+              fillColor: icon ? "#1761cb" : "#d78b23",
+              fillOpacity: 1,
+            });
+      marker.addTo(drawn).on("click", () => {
+        const name = SIGN_TYPES.find((t) => t.code === s.code)?.zh ?? s.value;
+        const street = byId.get(s.candidateWay ?? -1)?.name;
+        popup(
+          pt,
+          (s.code ? "StVO " + s.code + " · " : "") + name,
+          [
+            s.id.startsWith("osm-") ? "OSM" : "Mapillary",
+            s.observed?.slice(0, 10),
+            street ? "邻近 " + street : "",
+            s.direction === "camera"
+              ? "照片视角"
+              : s.direction === "estimate"
+                ? "朝向估算"
+                : "朝向未知",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        );
+      });
+    }
+  }
+  const seen = new Set<number>();
+  if (zoom >= 15)
+    for (const c of net.controls) {
+      const pt = ll(c.point);
+      if (!bounds.contains(pt) || !c.node || seen.has(c.node)) continue;
+      seen.add(c.node);
+      const icon =
+        c.stop || c.giveWay ? signs.get(c.stop ? "206" : "205") : null;
+      const marker = icon
+        ? L.marker(pt, { icon, keyboard: false })
+        : L.circleMarker(pt, {
+            radius: 6,
+            color: "#fff",
+            weight: 2,
+            fillColor: "#00836d",
+            fillOpacity: 1,
+          });
+      marker
+        .addTo(drawn)
+        .on("click", () =>
+          popup(
+            pt,
+            c.stop ? "STOP" : c.giveWay ? "让行" : "交通信号灯",
+            c.road.name + " · OSM " + c.node,
+          ),
+        );
+    }
+  for (const item of traffic.observations) {
+    const mini = item.category === "mini_roundabout";
+    const signal = item.category === "signal_node";
+    if (signal && seen.has(Number(item.id))) continue;
+    if (!mini && !signal && (!observations.checked || zoom < 18)) continue;
+    const pt: L.LatLngTuple = [item.lat, item.lng];
+    if (zoom < 15 || !bounds.contains(pt)) continue;
+    L.circleMarker(pt, {
+      radius: mini ? 9 : signal ? 6 : 3,
+      color: mini ? "#1761cb" : signal ? "#00836d" : "#a32a84",
+      weight: 2,
+      fillOpacity: 0.35,
+    })
+      .addTo(drawn)
+      .on("click", () =>
+        popup(
+          pt,
+          mini ? "小型环岛" : signal ? "交通信号灯" : item.value,
+          (item.source === "osm_node" ? "OSM " : "Mapillary ") + item.id,
+        ),
+      );
+  }
+  status.textContent =
+    zoom >= 18
+      ? "点击标志查看来源和位置依据"
+      : zoom >= 16
+        ? "附近 " + count + " 条标志记录 · 放大查看牌面"
+        : "放大查看交通标志和信号灯";
+}
+map.on("moveend", redraw);
+redraw();
+const input = document.querySelector<HTMLInputElement>("#finder input")!;
+const names = [
+  ...new Set(city.roads.map((r) => r.name).filter(Boolean)),
+].sort();
+document
+  .getElementById("streets")!
+  .replaceChildren(...names.map((name) => new Option(name, name)));
+input.form!.onsubmit = (e) => {
+  e.preventDefault();
+  const name = input.value.toLowerCase().trim();
+  const target =
+    names.find((n) => n.toLowerCase() === name) ??
+    names.find((n) => n.toLowerCase().includes(name));
+  if (!target) {
+    status.textContent = "当前范围没有找到这条街";
+    return;
+  }
+  const streets = ways.filter((w) => w.road.name === target);
+  map.fitBounds(L.latLngBounds(streets.flatMap((s) => s.points)), {
+    maxZoom: 19,
+    padding: [45, 45],
+  });
+};
+function cycle(id: string, points: Point[]) {
+  let i = 0;
+  document.getElementById(id)!.onclick = () =>
+    map.setView(ll(points[i++ % points.length]!), 19);
+}
+const rings = city.roads.filter((r) => r.roundabout);
+const centers: Point[] = [];
+const visited = new Set<number>();
+for (const road of rings) {
+  if (visited.has(road.id)) continue;
+  const nodes = new Set(road.nodeIds);
+  const points: Point[] = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const r of rings)
+      if (!visited.has(r.id) && r.nodeIds?.some((n) => nodes.has(n))) {
+        r.nodeIds.forEach((n) => nodes.add(n));
+        visited.add(r.id);
+        points.push(...r.points);
+        added = true;
+      }
+  }
+  centers.push([
+    points.reduce((sum, p) => sum + p[0], 0) / points.length,
+    points.reduce((sum, p) => sum + p[1], 0) / points.length,
+  ]);
+}
+cycle("circles", centers);
+cycle(
+  "stops",
+  net.controls.filter((c) => c.stop).map((c) => c.point),
+);
+document.getElementById("extent")!.onclick = () =>
+  map.fitBounds([
+    [AREA.south, AREA.west],
+    [AREA.north, AREA.east],
+  ]);

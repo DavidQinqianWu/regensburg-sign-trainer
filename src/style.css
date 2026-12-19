@@ -1,0 +1,181 @@
+:root {
+  --panel-width: 380px;
+  --narrow-stage-height: 60vh;
+  --minimap-width: 280px;
+  --minimap-height: 200px;
+  --minimap-inset: 12px;
+  --gap: 12px;
+  --radius: 8px;
+  --box-border: 3px;
+  --color-text: #1f2328;
+  --color-muted: #656d76;
+  --color-border: #d0d7de;
+  --color-bg: #f6f8fa;
+  --color-stage: #111;
+  --color-box: #ff1f1f;
+  --color-correct: #1a7f37;
+  --color-wrong: #cf222e;
+  font-family: system-ui, sans-serif;
+  color: var(--color-text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 1fr var(--panel-width);
+  height: calc(100dvh - var(--header));
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-stage);
+}
+
+/* Shrinks to the photo, so the box can be placed in shares of the photo size. */
+.photo-frame {
+  position: relative;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.photo {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - var(--header));
+}
+
+.box {
+  position: absolute;
+  border: var(--box-border) solid var(--color-box);
+  pointer-events: none;
+}
+
+/* Bottom-left corner of the photo, like the map in a street view app. */
+.minimap-wrap {
+  position: absolute;
+  left: var(--minimap-inset);
+  bottom: var(--minimap-inset);
+  width: var(--minimap-width);
+  overflow: hidden;
+  background: white;
+  border-radius: var(--radius);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.4);
+}
+
+.street {
+  padding: 6px 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.minimap {
+  height: var(--minimap-height);
+}
+
+.zoom {
+  width: 100%;
+  background-repeat: no-repeat;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--gap);
+  overflow-y: auto;
+  background: var(--color-bg);
+  border-left: 1px solid var(--color-border);
+}
+
+/* Narrow screen: the panel moves below the photo. */
+@media (max-width: 1000px) {
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: var(--narrow-stage-height) auto;
+    height: auto;
+  }
+
+  .photo {
+    max-height: var(--narrow-stage-height);
+  }
+
+  .panel {
+    border-left: none;
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+p {
+  margin: 0;
+}
+
+.muted {
+  color: var(--color-muted);
+}
+
+.small {
+  font-size: 0.75rem;
+}
+
+.status,
+.score,
+.result {
+  font-weight: 600;
+  white-space: pre-line;
+}
+
+.choices,
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--gap) / 2);
+}
+
+button {
+  white-space: pre-line; /* a sign group has one line per sign */
+  padding: 10px;
+  text-align: left;
+  font: inherit;
+  background: white;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+button.correct {
+  border-color: var(--color-correct);
+  color: var(--color-correct);
+}
+
+button.wrong {
+  border-color: var(--color-wrong);
+  color: var(--color-wrong);
+}
+
+button.secondary {
+  color: var(--color-muted);
+}

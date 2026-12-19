@@ -1,0 +1,58 @@
+# Regensburg sign trainer
+
+Local 3D driving, an interactive road atlas and a street photo quiz for Regensburg. The road and sign layers come from local snapshots. They are incomplete, can be out of date and are unsuitable for navigation or determining legal right of way. No official driving test routes are included.
+
+## Run locally
+
+Use Node 24 and Docker Compose. Keep the existing .env file and its database password. On a new machine copy .env.example to .env and add a Mapillary Client Token for online imports.
+
+```sh
+npm install
+npm run db:up
+npm run data:sync
+npm run dev
+```
+
+Open [the road atlas](http://localhost:5173/?map), [3D](http://localhost:5173/) or [the quiz](http://localhost:5173/?quiz). Vite dev and preview serve the local PostgreSQL snapshots first and fall back to static files for the road network, signs and quiz metadata. The quiz's local street layer and photo cache need the Vite server and database. Do not expose the development server to the internet.
+
+- Search street names, cycle through roundabouts or STOP nodes and click a road to enter free drive nearby. Zoom in to inspect mapped signs. The optional raw observation layer distinguishes detected light heads and sign surfaces from mapped nodes.
+- Drive with arrow keys. Release Down and press again to reverse. Space brakes, Q/E toggle indicators, H gives hints, R restarts and P pauses. The green line marks the requested exit. The eight exercises use selected local junctions. Free drive only checks turn indications near junctions.
+- Training heuristics sample the indicator at about 6 degrees of heading change, classify turns around 30 degrees and accept a stop up to 3 m before the model line. They cannot assess observation, other traffic or right of way. Traffic lights run on a simulated 24-second cycle. Speed signs are displayed without grading. See [StVO §9](https://www.gesetze-im-internet.de/stvo_2013/__9.html) and [§37](https://www.gesetze-im-internet.de/stvo_2013/__37.html).
+
+## Storage and recovery
+
+PostgreSQL 18 listens on 127.0.0.1 port 5438. Database sign_trainer, user trainer, password TRAINER_DB_PASSWORD in the ignored .env file. The Compose volume trainer-data persists across restarts. Avoid deleting the volume. The app does not schedule downloads or expire stored data.
+
+| Command | Purpose |
+| --- | --- |
+| `npm run db:up` | Generate a password if absent and start PostgreSQL |
+| `npm run data:sync` | Load local snapshots and fetch missing OSM, Mapillary and elevation entries, then regenerate the atlas |
+| `npm run data:offline` | Reprocess cached data with external downloads prohibited. Missing source entries fail the run |
+| `npm run data:export` | Regenerate public/city.json and public/traffic.json only from PostgreSQL |
+| `npm run data:verify` | Compare files, road vertices, OSM identities, control links and Mapillary sign points with database records |
+| `npm run data:stats` | Local row counts, image coverage and database size |
+| `npm run data:photos` | Retry missing quiz JPEGs only. Requires Graph access |
+| `npm run questions` | Rebuild the random photo quiz, using cached tiles and successful Graph and Nominatim responses. New candidates can require API calls |
+| `npm run db:backup` | Write a private custom pg_dump archive to ~/Library/Application Support/Regensburg Sign Trainer/Backups |
+| `npm test` | Check driving logic, projections and network topology |
+
+A cache hit remains unchanged. Sync fills missing entries without automatically refreshing old records. Query text is part of each Overpass cache key. The offline workflow reads the bundled legacy roads.json and questions.json files and uses the database for remote content. The scripts do not automatically remove features that disappear upstream. Keep a separate backup before a future refresh.
+
+To verify a backup without replacing the active database, choose a **new** database name and use the actual archive path.
+
+```sh
+docker compose exec -T postgres createdb -U trainer trainer_restore
+docker compose exec -T postgres pg_restore --exit-on-error --no-owner -U trainer -d trainer_restore < "/absolute/path/to/backup.dump"
+```
+
+## Source data and accuracy
+
+The bounding box in src/config.ts spans 48.98–49.06 N and 12.03–12.18 E, including parts of neighboring towns. No municipal data has been imported.
+
+- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). The [Overpass API](https://overpass-api.de/) queries OSM. Its records share one key per element type and ID. The original smaller OSM XML extract remains archived. The generated city layer uses OSM road polylines, ordered node IDs, names, junction, bridge, tunnel and lane tags. It omits mapped areas, paths, tracks and footways. Service roads and pedestrian streets shown on the map do not imply driving permission. A connected roundabout may span several ways. Mini roundabouts use separate point records. Geometry is locally projected in metres east and south of 49.028 N, 12.13 E. The game uses an approximate 3.35 m lane width and can infer lane counts. Road paint, signal poles and stop lines are approximate. Crossings at different levels use a simplified cutaway in 3D. No surveyed bridge heights or tunnel interiors are available.
+- [Mapillary map features](https://help.mapillary.com/hc/en-us/articles/115002332165-Map-features) are machine detections. All sign tile IDs, including uncatalogued and older signs, are stored independently of the quiz. Point features may include multiple views of a sign or signal. The atlas preserves source coordinates. Nearby street matches are candidates only. Heading is a recorded feature direction when available, otherwise a photo view or a nearest-road estimate. Unmatched signs with no heading face the camera as informational markers. Orange ticks indicate unverified orientation. Unknown content is marked with a question mark in 3D. Historical signs can conflict. The display approximates height and stacking. Duplicate street lamps are filtered by proximity and poles inside lanes are hidden. The original records remain in the database.
+- Sign graphics use German [StVO Anlage 1](https://www.gesetze-im-internet.de/stvo_2013/anlage_1.html), [Anlage 2](https://www.gesetze-im-internet.de/stvo_2013/anlage_2.html) and [Anlage 3](https://www.gesetze-im-internet.de/stvo_2013/anlage_3.html). Files under public/signs use the numeric suffix of j0367-1_XXXX.jpg. Selected variants are mirrored or drawn. The renderer does not invent destinations, height restrictions or unobserved text.
+- [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), [source attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Twenty Terrarium z13 tiles provide the terrain grid. Elevation samples are about 12.5 m apart locally. The previous scripts/build-roads.py is only for the legacy local sample.
+- The [Mapillary photo quiz](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data) stores image IDs, boxes, camera poses and streets separately from image bytes. The local server saves available JPEGs, never signed URLs. The original bank has 225 questions with 224 distinct IDs. At initial import Graph returned no usable image URLs. A missing image cannot be reconstructed from a sign tile. The pre-existing quiz requires usable Graph responses or cached JPEGs.
+
+The downloads table stores response bytes and exported snapshots. Query mapillary_signs, mapillary_points, osm_features, quiz_questions and photos directly. The traffic_inventory view labels observations by source and category. The osm_road_controls view links OSM nodes to ways by node ID. Inspect source data before relying on any assignment to a lane.

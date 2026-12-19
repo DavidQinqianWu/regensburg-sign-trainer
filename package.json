@@ -1,0 +1,40 @@
+{
+  "name": "regensburg-sign-trainer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort",
+    "build": "tsc && vite build",
+    "typecheck": "tsc",
+    "questions": "node --env-file=.env scripts/build-questions.ts && npm run data:osm -- --offline && npm run data:export",
+    "db:up": "node scripts/init-env.ts && docker compose up -d --wait postgres",
+    "data:osm": "node --env-file=.env scripts/import.ts",
+    "data:signs": "node --env-file=.env scripts/import-signs.ts",
+    "data:photos": "node --env-file=.env scripts/photos.ts",
+    "data:sync": "npm run data:osm && npm run data:signs && npm run data:terrain && npm run data:export",
+    "data:offline": "npm run data:osm -- --offline && npm run data:signs -- --offline && npm run data:terrain -- --offline && npm run data:export",
+    "preview": "vite preview",
+    "db:backup": "node scripts/backup.ts",
+    "data:stats": "node --env-file=.env scripts/stats.ts",
+    "data:terrain": "node --env-file=.env scripts/terrain.ts",
+    "data:export": "node --env-file=.env scripts/city.ts && node --env-file=.env scripts/placements.ts",
+    "test": "node --test scripts/*.test.ts",
+    "data:verify": "node --env-file=.env scripts/verify-data.ts"
+  },
+  "devDependencies": {
+    "@mapbox/vector-tile": "^3.0.0",
+    "@types/leaflet": "^1.9.23",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "@types/three": "^0.187.0",
+    "pbf": "^5.2.1",
+    "pngjs": "^7.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4"
+  },
+  "dependencies": {
+    "leaflet": "^1.9.4",
+    "postgres": "^4.3.0",
+    "three": "^0.187.0"
+  }
+}
