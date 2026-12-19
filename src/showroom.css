@@ -33,16 +33,7 @@
   #tools:has(#car-link) {
     gap: 4px;
   }
-  header:has(#car-link) nav {
-    left: 42%;
-  }
 }
-@media (max-width: 380px) {
-  header:has(#car-link) nav a {
-    padding-inline: 5px;
-  }
-}
-
 #showroom {
   position: relative;
   height: 100dvh;

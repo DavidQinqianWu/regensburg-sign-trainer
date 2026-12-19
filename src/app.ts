@@ -1,24 +1,22 @@
-import "./style.css";
 import "./drive.css";
 import "./showroom.css";
 
 const params = new URLSearchParams(location.search);
 const showroom = params.has("car");
-const atlas = params.has("map");
-const quiz = params.has("quiz");
-document
-  .querySelector(atlas ? "#map-tab" : quiz ? "#quiz-tab" : "#drive-tab")!
-  .classList.add("active");
-document.querySelector<HTMLElement>(
-  showroom ? "#showroom" : atlas ? "#city" : quiz ? ".layout" : "#drive",
-)!.hidden = false;
+// Only carry practice settings between the two pages, even on old deep links.
+const settings = new URLSearchParams();
+for (const key of ["density", "feedback", "view"]) {
+  const value = params.get(key);
+  if (value !== null) settings.set(key, value);
+}
+
 if (showroom) {
+  document.querySelector<HTMLElement>("#showroom")!.hidden = false;
   document.querySelector("header")!.hidden = true;
   document.title = "BMW iX3 · 360° 看车";
-  params.delete("car");
-  if (params.size)
+  if (settings.size)
     document.querySelector<HTMLAnchorElement>("#return-drive")!.href =
-      "?" + params;
+      "?" + settings;
   try {
     await import("./showroom.ts");
   } catch (error) {
@@ -26,22 +24,17 @@ if (showroom) {
     document.getElementById("car-status")!.textContent =
       "无法加载车模，请检查浏览器是否支持 WebGL 2。";
   }
-} else if (atlas) {
-  document.getElementById("tools")!.style.visibility = "hidden";
-  await import("./atlas.ts");
-} else if (quiz) {
-  document.getElementById("tools")!.style.visibility = "hidden";
-  await import("./main.ts");
 } else {
-  document.title = "Regensburg · 3D 驾驶";
-  if (params.size)
+  document.querySelector<HTMLElement>("#drive")!.hidden = false;
+  if (settings.size)
     document.querySelector<HTMLAnchorElement>("#car-link")!.href =
-      "?car&" + params;
+      "?car&" + settings;
   try {
     await import("./drive.ts");
   } catch (error) {
     console.error(error);
+    document.getElementById("instruction")!.textContent = "模拟练习加载失败";
     document.getElementById("notice")!.textContent =
-      "加载失败，请检查题库和浏览器 WebGL 2 支持，或切换到街景认牌。";
+      "请刷新页面重试，并检查浏览器是否支持 WebGL 2。";
   }
 }

@@ -2,21 +2,47 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { driveOptions } from "../src/driveOptions.ts";
 
-test("mode changes cannot inherit a training overlay or enable speed scoring implicitly", () => {
-  const read = (query: string) => driveOptions(new URLSearchParams(query));
-  const training = read("?topic=works&seed=3&hazard=1");
-  assert.equal(training.topic, "works");
-  assert.ok(training.hazard);
-  assert.equal(training.scoreSpeed, false);
-  const familiar = read(
-    "?way=123&topic=works&seed=3&hazard=1&speed=1&inferred=0",
-  );
-  assert.equal(familiar.mode, "familiar");
-  assert.equal(familiar.seed, 0);
-  assert.equal(familiar.topic, "lesson");
-  assert.ok(!familiar.hazard && !familiar.inferred && !familiar.scoreSpeed);
-  const exam = read("?mode=exam&hazard=1&topic=merge&density=99");
-  assert.ok(!exam.hazard && !exam.inferred && !exam.scoreSpeed);
-  assert.equal(exam.density, 1);
-  assert.equal(read("?topic=works&speed=1").scoreSpeed, true);
+const read = (query: string) => driveOptions(new URLSearchParams(query));
+
+test("old deep links cannot select another exercise, location or scoring rule", () => {
+  for (const query of [
+    "",
+    "?quiz",
+    "?map&pilot=2",
+    "?way=123&segment=7&at=3&reverse=1",
+    "?mode=practice&lesson=7",
+    "?mode=familiar&inferred=1",
+    "?mode=exam&route=3&voice=1",
+    "?mode=training&topic=works&speed=1&hazard=1&seed=2",
+  ]) {
+    assert.deepEqual(
+      read(query),
+      { density: 0, feedback: true, driverView: true },
+      query,
+    );
+  }
+});
+
+test("traffic, feedback and camera remain independent practice preferences", () => {
+  for (const density of [0, 1, 2, 3]) {
+    assert.deepEqual(
+      read("?mode=exam&feedback=0&view=chase&density=" + density),
+      {
+        density,
+        feedback: false,
+        driverView: false,
+      },
+    );
+  }
+  assert.deepEqual(read("?feedback=1&view=driver&density=2"), {
+    density: 2,
+    feedback: true,
+    driverView: true,
+  });
+  for (const value of ["", "4", "-1", "2.5", "1e0", "noise"]) {
+    assert.deepEqual(
+      read("?density=" + value + "&feedback=no&view=unknown"),
+      read(""),
+    );
+  }
 });

@@ -1,20 +1,39 @@
 :root {
-  --header: 68px;
+  --header: 64px;
+  font-family: system-ui, sans-serif;
   --blue: #145ce1;
   --ink: #17263a;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+p {
+  margin: 0;
+}
+button {
+  background: white;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  padding: 10px;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
 }
 [hidden] {
   display: none !important;
 }
 header,
 .brand,
-nav,
 #tools,
 .keys,
 .keys div,
 .dashboard,
 .eyebrow,
-.details,
 .help {
   display: flex;
   align-items: center;
@@ -39,31 +58,6 @@ header {
   border-left: 1px solid #dfe4ec;
   padding-left: 12px;
 }
-nav {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #eff3f8;
-  border-radius: 12px;
-  padding: 4px;
-}
-nav a,
-.details a {
-  text-decoration: none;
-  color: #546277;
-}
-nav a {
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 650;
-  padding: 8px 22px;
-  border-radius: 9px;
-}
-nav a.active {
-  background: white;
-  color: var(--blue);
-  box-shadow: 0 1px 5px #13274e20;
-}
 #tools,
 .help {
   gap: 9px;
@@ -78,17 +72,53 @@ nav a.active {
   border-radius: 11px;
 }
 #tools button {
+  display: grid;
+  place-items: center;
   width: 38px;
   height: 38px;
   padding: 8px;
   font: bold 18px Arial;
 }
 #tools svg {
+  width: 100%;
+  height: 100%;
   stroke: currentColor;
   fill: none;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+#tools #camera {
+  display: inline-flex;
+  white-space: nowrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  font: 600 13px system-ui;
+  width: auto;
+  min-width: 38px;
+  padding: 8px 10px;
+}
+#tools #camera[aria-pressed="true"] {
+  color: #155eca;
+  background: #eaf3ff;
+  border-color: #b7d6fe;
+}
+#tools #camera svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+#look {
+  top: 16%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 15px;
+  padding: 8px 20px;
+  pointer-events: none;
+}
+#look:empty {
+  display: none;
 }
 #tools button:hover,
 .help button:hover,
@@ -130,49 +160,33 @@ nav a.active {
   left: 2.2vw;
   top: 24px;
   padding: 17px 19px;
-  min-width: 252px;
+  width: min(292px, 42vw);
 }
-.eyebrow,
-.details {
+.eyebrow {
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 600;
+  justify-content: space-between;
   gap: 8px;
 }
-.eyebrow i {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #57e7bd;
+#practice-title {
+  color: #a7ddff;
+  font-size: 15px;
 }
-#round {
-  margin-left: auto;
-  color: #b9c9de;
+#instruction {
+  display: block;
+  font-size: 18px;
+  margin: 8px 0 4px;
+}
+#direction {
+  color: #7bf7ce;
+  font-size: 15px;
+  font-weight: 600;
+}
+#distance {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #e0eaf4;
   font-variant-numeric: tabular-nums;
-}
-.task strong {
-  display: block;
-  font-size: 19px;
-  margin: 10px 0 6px;
-}
-.details {
-  color: #d7e1ed;
-  justify-content: space-between;
-}
-.details a {
-  color: #9fcaff;
-}
-#progress {
-  height: 3px;
-  background: #ffffff35;
-  border-radius: 4px;
-  margin-top: 14px;
-}
-#progress:before {
-  display: block;
-  content: "";
-  height: 100%;
-  background: #63ccff;
-  width: var(--done);
 }
 #notice {
   left: 50%;
@@ -180,15 +194,15 @@ nav a.active {
   top: 25px;
   padding: 12px 20px;
   font-size: 15px;
-  max-width: 420px;
+  max-width: min(390px, 38%);
   white-space: pre-line;
 }
 #notice:empty {
   display: none;
 }
 #focus-sign {
-  right: 4%;
-  top: 12%;
+  top: 270px;
+  right: 4vw;
   display: grid;
   gap: 3px;
   filter: drop-shadow(0 3px 4px #0004);
@@ -231,8 +245,8 @@ nav a.active {
 }
 .keys {
   right: 2.2vw;
-  bottom: 42px;
-  padding: 14px;
+  bottom: 105px;
+  padding: 12px;
   gap: 14px;
   flex-wrap: wrap;
   font-size: 13px;
@@ -269,7 +283,11 @@ kbd {
   background: #eff3f9;
   margin-left: 4px;
 }
-#drive small {
+#drive-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  right: 2.2vw;
   bottom: 10px;
   left: 2.2vw;
   font-size: 11px;
@@ -280,10 +298,13 @@ kbd {
   display: grid;
   place-items: center;
   background: #101b305e;
+  touch-action: pan-y;
   overflow: auto;
 }
 #overlay section {
-  width: min(410px, 93%);
+  width: min(490px, 93%);
+  max-height: 92%;
+  overflow: auto;
   background: white;
   border-radius: 22px;
   padding: 28px;
@@ -312,116 +333,6 @@ kbd {
 #overlay #continue {
   background: var(--blue);
   color: white;
-}
-@media (max-width: 1050px) {
-  .brand span {
-    display: none;
-  }
-  .keys {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-  }
-  #notice {
-    top: 185px;
-    width: max-content;
-    max-width: 90%;
-  }
-  #focus-sign {
-    top: 100px;
-  }
-}
-@media (max-width: 680px) {
-  :root {
-    --header: 56px;
-  }
-  .brand {
-    font-size: 0;
-  }
-  nav a {
-    padding: 7px 10px;
-    font-size: 13px;
-  }
-  #tools button {
-    width: 30px;
-    height: 32px;
-    padding: 5px;
-  }
-  .task {
-    min-width: 0;
-    padding: 10px;
-    top: 10px;
-    max-width: 62%;
-  }
-  .task strong {
-    font-size: 14px;
-    margin: 4px 0;
-  }
-  .eyebrow,
-  .details {
-    font-size: 11px;
-  }
-  #progress {
-    margin-top: 7px;
-  }
-  .help {
-    top: 10px;
-    display: grid;
-    gap: 5px;
-  }
-  .help button {
-    font-size: 12px;
-    padding: 7px;
-  }
-  #focus-sign canvas {
-    width: 54px;
-  }
-  .keys {
-    display: flex;
-    justify-content: space-between;
-    left: 2%;
-    right: 2%;
-    bottom: 22px;
-    padding: 6px;
-  }
-  .keys div {
-    font-size: 0;
-    gap: 3px;
-  }
-  .keys button {
-    width: 15vw;
-    height: 48px;
-    font-size: 15px;
-  }
-  .dashboard {
-    bottom: 92px;
-    transform: scale(0.7);
-    transform-origin: left bottom;
-  }
-  #notice {
-    top: 126px;
-    font-size: 13px;
-    max-width: 62%;
-  }
-  #drive small {
-    bottom: 3px;
-    font-size: 9px;
-  }
-}
-#source {
-  display: block;
-  width: 100%;
-  margin-top: 10px;
-  background: #25374b;
-  border: 0;
-  color: white;
-  font: 600 16px system-ui;
-  border-radius: 5px;
-  padding: 4px;
-}
-#instruction {
-  font-size: 16px;
-  color: #99d9ff;
 }
 .signals {
   display: flex;
@@ -459,416 +370,12 @@ kbd {
   border: 3px solid #ffffffb0;
   box-shadow: 0 3px 14px #0003;
 }
-#focus-sign {
-  top: 270px;
-  right: 4vw;
-}
 #drive small a {
   color: inherit;
 }
 #overlay section.error #headline {
   color: #c91b31;
 }
-@media (max-width: 1050px) {
-  #notice {
-    top: 210px;
-  }
-}
-@media (max-width: 680px) {
-  #source {
-    font-size: 12px;
-    margin: 4px 0;
-  }
-  #instruction {
-    font-size: 13px;
-  }
-  #radar {
-    width: 88px;
-  }
-  #focus-sign {
-    top: 180px;
-  }
-  #notice {
-    top: 155px;
-  }
-  .signals {
-    bottom: 165px;
-  }
-  #drive small {
-    font-size: 8px;
-  }
-}
-.eyebrow label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-}
-#instruction {
-  max-width: 266px;
-}
-#tools button {
-  display: grid;
-  place-items: center;
-  white-space: normal;
-}
-#tools svg {
-  width: 100%;
-  height: 100%;
-}
-#city,
-#atlas {
-  height: calc(100dvh - var(--header));
-  position: relative;
-  background: #edf2eb;
-}
-#finder {
-  position: absolute;
-  top: 15px;
-  left: 15px;
-  z-index: 500;
-  width: min(330px, 93%);
-  border-radius: 15px;
-  box-shadow: 0 3px 20px #13274e22;
-  background: white;
-  padding: 13px;
-  font-size: 13px;
-}
-#finder form {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-#finder input {
-  flex: 1;
-  min-width: 0;
-  border: 1px solid #d5dce6;
-  border-radius: 8px;
-  padding: 7px;
-}
-#finder button {
-  padding: 7px 10px;
-  color: #1158bd;
-  background: #f2f7ff;
-  border: 0;
-}
-#finder form button {
-  background: #1762ec;
-  color: white;
-}
-#map-status {
-  margin: 10px 0 4px;
-  color: #24354a;
-  font-weight: 650;
-}
-.legend {
-  color: #60748a;
-  font-size: 11px;
-}
-.street-label {
-  text-align: center;
-  pointer-events: none;
-}
-.roadname {
-  font: 600 12px Arial;
-  color: #2e4056;
-  text-shadow:
-    0 0 3px white,
-    0 1px 3px white,
-    1px 0 3px white,
-    -1px 0 3px white;
-}
-@media (max-width: 680px) {
-  nav a {
-    font-size: 12px;
-    padding: 6px;
-  }
-  nav {
-    left: 45%;
-  }
-}
-#finder label {
-  display: block;
-  color: #546277;
-  margin-top: 8px;
-}
-#pick-road {
-  display: block;
-  color: #9fcaff;
-  margin-top: 10px;
-  font-size: 13px;
-  text-decoration: none;
-}
-#pick-road:hover {
-  text-decoration: underline;
-}
-#finder,
-#selected-road {
-  color: var(--ink);
-  padding: 18px;
-  border: 1px solid #dfe6f0;
-  box-shadow: 0 6px 24px #172f5521;
-}
-#finder h2,
-#selected-road h2 {
-  font-size: 19px;
-  margin: 0 0 12px;
-}
-#pilots {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 15px;
-}
-#pilots button {
-  font-size: 13px;
-  font-weight: 600;
-  padding: 7px 10px;
-}
-#pilots button[aria-pressed="true"],
-#finder button:hover,
-#start-drive:hover {
-  background: #104fc9;
-  color: white;
-}
-#coverage,
-#road-note {
-  color: #627287;
-  font-size: 12px;
-  margin-top: 9px;
-}
-#selected-road {
-  position: absolute;
-  left: 15px;
-  bottom: 22px;
-  z-index: 510;
-  background: white;
-  width: min(330px, 93%);
-  border-radius: 15px;
-  font-size: 14px;
-  max-height: 47%;
-  overflow: auto;
-}
-#road-id {
-  color: #56708d;
-  font-size: 12px;
-  letter-spacing: 0.03em;
-  margin-bottom: 4px;
-}
-#road-title {
-  padding-right: 14px;
-  overflow-wrap: anywhere;
-}
-#road-ahead {
-  color: #1156cc;
-}
-#close-road {
-  float: right;
-  border: 0;
-  padding: 0 5px;
-  color: #627287;
-  font-size: 20px;
-}
-#branches {
-  list-style: none;
-  padding: 0;
-  margin: 10px 0;
-}
-#branches li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 0;
-  font-weight: 550;
-}
-#branches span {
-  color: #00725e;
-  background: #e6f7f2;
-  text-align: center;
-  border-radius: 5px;
-  padding: 3px 6px;
-  min-width: 55px;
-  font-size: 12px;
-}
-.road-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-  align-items: center;
-}
-#start-drive,
-#switch-direction {
-  font-weight: 600;
-  text-align: center;
-  padding: 11px 12px;
-  border-radius: 9px;
-}
-#start-drive {
-  background: #1762ec;
-  color: white;
-  text-decoration: none;
-  flex: 1;
-}
-.start-pin {
-  border: 3px solid white;
-  box-shadow: 0 2px 6px #0f224588;
-  border-radius: 50%;
-  background: #1059ef;
-  pointer-events: none;
-}
-.start-pin span {
-  display: block;
-  width: 100%;
-  height: 100%;
-  clip-path: polygon(50% 11%, 84% 85%, 50% 70%, 16% 85%);
-  background: white;
-}
-#atlas .leaflet-approach-pane {
-  pointer-events: none;
-}
-@media (min-width: 761px) and (max-height: 850px) {
-  #selected-road {
-    left: auto;
-    right: 15px;
-    top: 15px;
-    bottom: auto;
-    max-height: 76%;
-  }
-}
-@media (max-width: 760px) {
-  #selected-road,
-  #finder {
-    padding: 12px;
-    left: 10px;
-    width: calc(100% - 20px);
-  }
-  #finder {
-    top: 8px;
-  }
-  #finder h2,
-  #finder:has(+ #selected-road:not([hidden])) > :not(#pilots) {
-    display: none;
-  }
-  #pilots {
-    gap: 4px;
-    margin-bottom: 8px;
-  }
-  #pilots button {
-    padding: 7px 5px;
-    font-size: 12px;
-    flex: auto;
-  }
-  #finder:has(+ #selected-road:not([hidden])) #pilots {
-    margin: 0;
-  }
-  #selected-road {
-    bottom: 20px;
-    max-height: 44%;
-  }
-  #selected-road h2 {
-    margin-bottom: 5px;
-  }
-  #branches {
-    margin: 5px 0;
-  }
-  #branches li {
-    padding: 2px 0;
-  }
-  #road-note {
-    margin-top: 5px;
-  }
-  #pick-road {
-    margin-top: 5px;
-    font-size: 11px;
-  }
-}
-.exit-pin {
-  background: #00725e;
-  color: white;
-  border: 2px solid white;
-  font: 700 13px/20px system-ui;
-  text-align: center;
-  border-radius: 50%;
-  box-shadow: 0 2px 6px #0f224555;
-}
-#pilots button {
-  padding: 7px 5px;
-  flex: auto;
-  white-space: nowrap;
-}
-#pilots {
-  gap: 3px;
-}
-#finder,
-#selected-road {
-  z-index: 1050;
-}
-@media (max-width: 760px) {
-  #city:has(#selected-road:not([hidden])) .leaflet-control-zoom {
-    display: none;
-  }
-}
-#finder {
-  max-height: calc(100% - 35px);
-  overflow: auto;
-}
-#evidence {
-  margin-top: 12px;
-  color: #245284;
-}
-#evidence summary {
-  cursor: pointer;
-  font-weight: 650;
-}
-#lane-info,
-#approach-evidence,
-#audit-counts {
-  font-size: 12px;
-  margin-top: 7px;
-  color: #566a80;
-  line-height: 1.55;
-}
-#lane-chart {
-  display: flex;
-  background: #394e66;
-  border-radius: 6px;
-  margin-top: 6px;
-  color: white;
-  font-size: 18px;
-}
-#lane-chart span {
-  flex: 1;
-  text-align: center;
-  line-height: 28px;
-}
-#lane-chart span + span {
-  border-left: 1px dashed #cbd9ea;
-}
-#branches small {
-  margin-left: auto;
-  font-weight: 400;
-  font-size: 11px;
-  color: #536981;
-}
-#atlas .leaflet-popup-content p,
-#audit-counts {
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-#atlas .leaflet-popup-content p {
-  margin: 6px 0;
-  line-height: 1.55;
-}
-@media (min-width: 761px) {
-  #selected-road {
-    left: auto;
-    right: 15px;
-    top: 15px;
-    bottom: auto;
-    max-height: calc(100% - 140px);
-  }
-}
-#mode,
 #options,
 #views button,
 #playback button {
@@ -880,17 +387,33 @@ kbd {
   font: 600 13px system-ui;
   cursor: pointer;
 }
-#mode {
-  background: #1466df;
-}
-#mode option {
-  color: white;
-  background: #16314a;
-}
 #mode-caption {
   font-size: 12px;
   color: #c1d9ed;
   margin-top: 8px;
+}
+#mode-caption[data-phase] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-variant-numeric: tabular-nums;
+}
+#mode-caption[data-phase]::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ff5151;
+}
+#mode-caption[data-phase="green"]::before {
+  background: #34ed99;
+}
+#mode-caption[data-phase="yellow"]::before {
+  background: #ffc446;
+}
+#mode-caption[data-phase="ready"]::before {
+  margin-right: 13px;
+  box-shadow: 13px 0 #ffc446;
 }
 #views {
   bottom: 42px;
@@ -905,9 +428,6 @@ kbd {
 #playback button:hover,
 #options:hover {
   background: #2469de;
-}
-#drive .keys {
-  bottom: 105px;
 }
 #settings {
   width: min(415px, 92vw);
@@ -934,8 +454,7 @@ kbd {
   gap: 8px;
   font-size: 14px;
 }
-#settings select,
-#settings input[type="number"] {
+#settings select {
   margin-left: auto;
   width: 58%;
   border: 1px solid #dae2eb;
@@ -960,18 +479,9 @@ kbd {
   color: white;
   background: var(--blue);
 }
-#settings summary {
-  cursor: pointer;
-  color: var(--blue);
+#settings h3 {
+  margin: 0;
   font-size: 14px;
-}
-#overlay {
-  touch-action: pan-y;
-}
-#overlay section {
-  width: min(490px, 93%);
-  max-height: 92%;
-  overflow: auto;
 }
 #report > div {
   border-top: 1px solid #dfe6f0;
@@ -1004,95 +514,325 @@ kbd {
   min-width: 50px;
   flex: 1;
 }
-#playback button, #elapsed {
+#playback button,
+#elapsed {
   white-space: nowrap;
 }
 #elapsed {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
-#drive.replaying
-  :is(
-    .keys,
-    .signals,
-    .help,
-    #views,
-    .task #mode,
-    .task #source,
-    #options,
-    #pick-road,
-    #progress
-  ) {
+#drive.replaying :is(.keys, .signals, .help, #views, #options) {
   display: none;
 }
 @media (max-width: 1050px) {
-  #drive .keys {
-    bottom: 108px;
+  #notice {
+    top: 218px;
+    width: max-content;
+    max-width: 60%;
   }
-  #views {
-    right: 2%;
-    bottom: 36px;
+  .keys {
+    gap: 8px;
+    padding: 8px;
   }
   #views button {
-    font-size: 12px;
-    padding: 5px;
+    padding: 6px;
+  }
+  #drive.replaying #playback {
+    left: auto;
+    right: 2%;
+    transform: none;
+    width: min(580px, 68vw);
   }
 }
-@media (max-width: 680px) {
-  #drive .keys {
-    bottom: 22px;
+@media (max-width: 760px) {
+  :root {
+    --header: 56px;
+  }
+  .brand {
+    font-size: 17px;
+    gap: 6px;
+  }
+  .brand span {
+    display: none;
+  }
+  #tools #camera span {
+    display: none;
+  }
+  #tools #camera {
+    padding: 6px;
+    min-width: 32px;
+  }
+  #tools button {
+    width: 32px;
+    height: 32px;
+    padding: 5px;
+  }
+  .task {
+    width: min(64%, 250px);
+    padding: 10px 12px;
+    top: 10px;
+    border-radius: 14px;
+  }
+  #instruction {
+    font-size: 14px;
+    margin: 4px 0;
+  }
+  #practice-title,
+  #direction {
+    font-size: 13px;
+  }
+  #distance,
+  #mode-caption {
+    font-size: 11px;
+    margin-top: 4px;
+  }
+  #options {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  .help {
+    top: 10px;
+    display: grid;
+    gap: 5px;
+  }
+  .help button {
+    font-size: 12px;
+    padding: 7px;
+  }
+  #radar {
+    top: 92px;
+    width: 88px;
+  }
+  #focus-sign {
+    top: 192px;
+  }
+  #focus-sign canvas {
+    width: 50px;
+  }
+  #look {
+    top: max(42%, 235px);
+    font-size: 12px;
+    padding: 5px 12px;
+  }
+  #notice {
+    top: 176px;
+    left: 36%;
+    max-width: 65%;
+    font-size: 12px;
+    padding: 7px 9px;
+  }
+  .keys,
+  #views {
+    justify-content: space-between;
+    left: 2%;
+    right: 2%;
+    padding: 5px;
+    gap: 2px;
+  }
+  .keys {
+    bottom: 36px;
+  }
+  .keys div {
+    font-size: 0;
+    gap: 4px;
+  }
+  .keys button {
+    width: 16vw;
+    height: 46px;
+    font-size: 15px;
+    padding: 2px;
   }
   #views {
-    right: 2%;
-    bottom: 92px;
-    gap: 2px;
-    padding: 4px;
+    bottom: 100px;
   }
   #views button {
+    flex: 1;
     font-size: 11px;
-    padding: 7px 4px;
+    padding: 9px 2px;
   }
-  #drive .dashboard {
-    bottom: 138px;
-    transform: scale(0.62);
+  .dashboard {
+    bottom: 154px;
+    padding: 6px 9px 12px;
+    gap: 5px;
+    font-size: 12px;
+    border-radius: 12px;
   }
-  #drive .signals {
-    bottom: 140px;
+  .dashboard b {
+    font-size: 25px;
+    min-width: 28px;
+  }
+  .dashboard div {
+    bottom: 7px;
+    height: 3px;
+    width: calc(100% - 18px);
+  }
+  .signals {
+    bottom: 154px;
     left: auto;
     right: 2%;
     padding: 4px;
   }
-  #drive .signals button {
+  .signals button {
     font-size: 12px;
     padding: 8px 6px;
   }
-  #mode,
-  #options {
-    font-size: 11px;
-    padding: 4px;
-  }
-  #mode-caption {
+  #drive-source {
     font-size: 10px;
-    margin-top: 4px;
+    bottom: 4px;
+    justify-content: center;
   }
-  #drive #radar {
-    top: 125px;
+  #drive.replaying .dashboard {
+    bottom: 102px;
   }
-  #drive #focus-sign {
-    top: 225px;
+  #drive.replaying #playback {
+    width: 96%;
+    gap: 4px;
+    padding: 6px;
   }
-  #drive #notice {
-    top: 173px;
-    max-width: 58%;
-    font-size: 12px;
-    padding: 7px 9px;
-  }
-  #playback {
-    gap: 5px;
-    padding: 7px;
+  #playback button,
+  #elapsed {
+    font-size: 11px;
   }
   #playback button {
-    font-size: 12px;
     padding: 6px;
+  }
+  #playback input {
+    min-width: 28px;
+  }
+}
+@media (max-width: 340px) {
+  .brand {
+    font-size: 15px;
+  }
+  .brand svg {
+    width: 28px;
+  }
+  #drive-source {
+    font-size: 9px;
+  }
+}
+/* Keep the road clear in landscape on a phone. */
+@media (max-height: 565px) and (min-width: 500px) {
+  :root {
+    --header: 42px;
+  }
+  .brand svg {
+    width: 28px;
+  }
+  .task {
+    top: 6px;
+    width: 200px;
+    padding: 6px 10px;
+  }
+  #instruction,
+  #direction,
+  #practice-title {
+    font-size: 12px;
+    margin: 1px 0;
+  }
+  #mode-caption,
+  #distance {
+    font-size: 10px;
+    margin-top: 2px;
+  }
+  #options,
+  .help button {
+    font-size: 11px;
+    padding: 4px 8px;
+  }
+  .help {
+    top: 6px;
+    display: flex;
+  }
+  #radar {
+    top: 42px;
+    width: 84px;
+  }
+  #focus-sign {
+    top: 44px;
+    right: calc(2.2vw + 90px);
+  }
+  #focus-sign canvas {
+    width: 44px;
+  }
+  #look,
+  #notice {
+    left: 54%;
+    font-size: 11px;
+    padding: 5px;
+  }
+  #notice {
+    top: 8px;
+    max-width: 26%;
+  }
+  #look {
+    top: 34%;
+  }
+  .dashboard,
+  .signals {
+    left: 2%;
+    right: auto;
+    bottom: 24px;
+  }
+  .signals {
+    bottom: 82px;
+    padding: 2px;
+  }
+  .signals button {
+    font-size: 12px;
+    padding: 7px;
+  }
+  .dashboard {
+    padding: 5px 10px 13px;
+    font-size: 11px;
+    border-radius: 10px;
+  }
+  .dashboard b {
+    font-size: 25px;
+    min-width: 28px;
+  }
+  .dashboard div {
+    bottom: 6px;
+    height: 3px;
+    width: calc(100% - 20px);
+  }
+  #views,
+  .keys {
+    left: auto;
+    right: 2%;
+    padding: 4px;
+    gap: 3px;
+  }
+  .keys {
+    bottom: 24px;
+  }
+  .keys button {
+    width: 10vw;
+    height: 38px;
+    font-size: 13px;
+  }
+  .keys div {
+    font-size: 0;
+    gap: 3px;
+  }
+  #views {
+    bottom: 82px;
+  }
+  #views button {
+    padding: 7px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  #drive-source {
+    bottom: 3px;
+    font-size: 9px;
+  }
+  #drive.replaying #playback {
+    width: 70%;
+    bottom: 24px;
+  }
+  #drive.replaying .dashboard {
+    bottom: 24px;
   }
 }

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Regensburg sign trainer</title>
+    <title>模拟练习 · Regensburg 路考训练</title>
   </head>
   <body>
     <header>
@@ -18,12 +18,20 @@
           /></svg
         >Regensburg<span>路考训练</span>
       </div>
-      <nav>
-        <a href="./" id="drive-tab">3D 驾驶</a
-        ><a href="?map" id="map-tab">路网</a
-        ><a href="?quiz" id="quiz-tab">街景认牌</a>
-      </nav>
       <div id="tools">
+        <button
+          id="camera"
+          aria-label="驾驶员视角"
+          aria-pressed="true"
+          title="驾驶员视角 / 跟车视角 (V)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3 6h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Zm14 4 6-4v12l-6-4"
+            />
+          </svg>
+          <span>车内 V</span>
+        </button>
         <a id="car-link" href="?car" aria-label="360° 看车" title="360° 看车">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -32,7 +40,7 @@
           </svg>
           <span>看车</span>
         </a>
-        <button id="restart" title="重练本题 (R)" aria-label="重练本题">
+        <button id="restart" title="重新练习 (R)" aria-label="重新练习">
           <svg viewBox="0 0 24 24">
             <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" />
           </svg>
@@ -52,7 +60,7 @@
         <a id="return-drive" href="./">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M20 12H4m7-7-7 7 7 7" /></svg
-          >返回驾驶
+          >返回练习
         </a>
         <h1>BMW iX3</h1>
         <div class="car-zoom" role="group" aria-label="缩放">
@@ -103,87 +111,25 @@
         </div>
       </div>
     </main>
-    <main id="city" hidden>
-      <div id="atlas"></div>
-      <section id="finder">
-        <h2>路口试驾</h2>
-        <div id="pilots" aria-label="试驾路段"></div>
-        <form>
-          <input
-            type="search"
-            aria-label="搜索街名"
-            list="streets"
-            placeholder="输入街名，如 Odessa-Ring"
-            required
-          /><datalist id="streets"></datalist><button>查找</button>
-        </form>
-        <div>
-          <button id="circles">下一个环岛</button>
-          <button id="stops">下一个 STOP</button>
-          <button id="extent">全区</button>
-        </div>
-        <details id="evidence">
-          <summary>图层与数据质量</summary>
-          <label
-            ><input id="observed" type="checkbox" checked />
-            观测和人工修正</label
-          >
-          <label
-            ><input id="inferred" type="checkbox" checked /> 显示推断补牌</label
-          >
-          <label
-            ><input id="observations" type="checkbox" />
-            原始识别点（放大后）</label
-          >
-          <p id="audit-counts"></p>
-        </details>
-        <p id="map-status">正在读取本地路网…</p>
-        <p class="legend">
-          蓝色箭头为起点 · 绿色线段为可选出口 · 虚线为隧道<br />点击道路选择来向。灯色与牌面朝向非实测。
-        </p>
-        <p id="coverage"></p>
-      </section>
-      <section id="selected-road" hidden aria-live="polite">
-        <button id="close-road" aria-label="关闭路段">×</button>
-        <div id="road-id"></div>
-        <h2 id="road-title"></h2>
-        <strong id="road-ahead"></strong>
-        <div id="lane-info"></div>
-        <div id="lane-chart" aria-label="按行驶方向从左到右排列的车道"></div>
-        <div id="approach-evidence"></div>
-        <ul id="branches"></ul>
-        <p id="road-note"></p>
-        <div class="road-actions">
-          <button id="switch-direction">切换方向</button>
-          <a id="start-drive">从这里开始驾驶 →</a>
-        </div>
-      </section>
-    </main>
     <main id="drive" hidden>
       <canvas id="world"></canvas>
-      <section class="task glass">
+      <div id="look" class="glass"></div>
+      <section class="task glass" aria-labelledby="practice-title">
         <div class="eyebrow">
-          <select id="mode" aria-label="驾驶模式">
-            <option value="familiar">道路熟悉</option>
-            <option value="training">强化训练</option>
-            <option value="exam">模拟考试</option>
-          </select>
-          <span id="round"></span>
-          <button id="options" aria-label="驾驶设置">设置</button>
+          <h1 id="practice-title">模拟练习</h1>
+          <button id="options" aria-label="驾驶设置" aria-haspopup="dialog">
+            设置
+          </button>
         </div>
-        <select id="source" aria-label="选择路口"></select
-        ><strong id="instruction"></strong>
-        <div class="details">
-          <span id="distance"></span><a id="original" hidden>街景原图 ↗</a>
-        </div>
-        <div id="progress"></div>
+        <strong id="instruction">正在准备模拟道路…</strong>
+        <div id="direction"></div>
+        <div id="distance"></div>
         <div id="mode-caption"></div>
-        <a id="pick-road" href="?map&amp;pilot=2">在地图选择试驾路口 →</a>
       </section>
       <canvas id="radar" width="360" height="360"></canvas>
       <div id="notice" role="status"></div>
       <div id="focus-sign"></div>
-      <div id="views" class="glass" aria-label="按住观察，松开回到跟车视角">
+      <div id="views" class="glass" aria-label="按住观察，松开回到原视角">
         <button data-key="KeyZ">左肩 Z</button>
         <button data-key="KeyA">左镜 A</button>
         <button data-key="KeyS">内镜 S</button>
@@ -199,27 +145,29 @@
       </div>
       <div class="keys glass">
         <div>
-          <button data-key="ArrowLeft">←</button
-          ><button data-key="ArrowRight">→</button>转向
+          <button data-key="ArrowLeft" aria-label="左转向">←</button
+          ><button data-key="ArrowRight" aria-label="右转向">→</button>转向
         </div>
-        <div><button data-key="ArrowUp">↑</button>前进</div>
-        <div><button data-key="ArrowDown">↓</button>减速 / 倒车</div>
-        <div><button data-key="Space">空格</button>刹车</div>
+        <div><button data-key="ArrowUp" aria-label="前进">↑</button>前进</div>
+        <div>
+          <button data-key="ArrowDown" aria-label="减速或倒车">↓</button>减速 /
+          倒车
+        </div>
+        <div><button data-key="Space" aria-label="刹车">空格</button>刹车</div>
       </div>
       <div class="help">
         <button id="hint">提示 <kbd>H</kbd></button
-        ><button id="skip">下一题 →</button><button id="end">结束复盘</button>
+        ><button id="end">结束复盘</button>
       </div>
-      <small
-        ><a href="https://osm.org/copyright" target="_blank">© OpenStreetMap</a>
-        · © Mapillary contributors CC BY-SA ·
-        <a
-          href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md"
-          target="_blank"
-          >地形来源</a
+      <small id="drive-source">
+        <span>参考雷根斯堡路网 · 模拟道路与配时</span>
+        <span
+          ><a href="https://osm.org/copyright" target="_blank" rel="noopener"
+            >© OpenStreetMap</a
+          >
+          · © Mapillary contributors CC BY-SA</span
         >
-        · 标线近似 · 灯色模拟 · 橙色短线表示朝向未经核实 · ? 表示牌面未知</small
-      >
+      </small>
       <div id="overlay" hidden>
         <section>
           <div class="eyebrow" id="summary"></div>
@@ -227,13 +175,19 @@
           <p id="reason"></p>
           <p id="advice"></p>
           <div id="report" hidden></div>
-          <button id="continue"></button><button id="retry">重练本题</button>
+          <button id="continue"></button><button id="retry">重新练习</button>
           <button id="review" hidden>回放驾驶</button>
         </section>
       </div>
       <div id="playback" class="glass" hidden>
         <button id="play">暂停</button>
-        <button id="replay-side" aria-pressed="false" title="切换到车辆侧面或返回原视角">侧视</button>
+        <button
+          id="replay-side"
+          aria-pressed="false"
+          title="切换到车辆侧面或返回原视角"
+        >
+          侧视
+        </button>
         <input
           id="seek"
           type="range"
@@ -245,20 +199,9 @@
         />
         <span id="elapsed"></span><button id="exit-replay">回到复盘</button>
       </div>
-      <dialog id="settings">
+      <dialog id="settings" aria-labelledby="settings-title">
         <form method="dialog" id="preferences">
-          <h2>驾驶设置</h2>
-          <label id="topic-row"
-            >专项练习
-            <select id="topic">
-              <option value="lesson">路口指令</option>
-              <option value="right-before-left">右方优先</option>
-              <option value="roundabout">环岛通行</option>
-              <option value="merge">高速汇入</option>
-              <option value="works">施工路段</option>
-            </select>
-          </label>
-          <label id="route-row">模拟路线<select id="route"></select></label>
+          <h2 id="settings-title">驾驶设置</h2>
           <label
             >交通密度
             <select id="density">
@@ -268,74 +211,33 @@
               <option value="3">较多</option>
             </select>
           </label>
-          <label id="seed-row"
-            >场景编号<input
-              type="number"
-              id="seed"
-              min="0"
-              max="999999"
-              required
-          /></label>
-          <label id="inference-row"
-            ><input type="checkbox" id="show-inferred" /> 显示推断补牌</label
-          >
-          <label id="feedback-row"
-            ><input type="checkbox" id="feedback" /> 实时动作反馈</label
-          >
-          <label id="hazard-row"
-            ><input type="checkbox" id="hazard" /> 突发行人横穿练习</label
-          >
-          <label id="speed-row"
-            ><input type="checkbox" id="score-speed" />
-            评估超速（仅限已验证区间）</label
-          >
-          <label id="voice-row"
-            ><input type="checkbox" id="voice" /> 本地德语语音指令</label
-          >
-          <p id="topic-help">
-            右方优先、环岛和汇入专项中，奇数编号有来车，偶数编号畅通。右方优先 3
-            号练习连续车流。突发行人建议选施工路段。
-          </p>
-          <p id="exam-help">
-            已排除已知冲突路段。路线仅供模拟，未核实的停止线和灯组不扣分。设备没有本地德语语音时显示文字。
-          </p>
-          <p>
-            相同场景编号可以重复练习。信号周期与动态交通由程序模拟。按住 A / S /
-            D 看后视镜，Z / C 过肩观察。
-          </p>
+          <label><input type="checkbox" id="feedback" /> 实时动作反馈</label>
+          <section>
+            <h3>驾驶操作</h3>
+            <p>
+              ↑ 前进，↓ 减速或倒车，← / → 转向，空格刹车。Q / E
+              打左灯或右灯，再按一次关闭。
+            </p>
+            <p>
+              按住 A / S / D 看左镜、内镜或右镜，按住 Z / C
+              向左或向右过肩观察。V 切换车内与跟车视角。
+            </p>
+            <p>
+              H 显示提示，P 暂停或继续，R 重新练习。手机可按住屏幕按钮操作。
+            </p>
+          </section>
+          <section>
+            <h3>模拟范围</h3>
+            <p>
+              道路布局参考雷根斯堡路网。路口、标志、信号配时和交通参与者均为模拟，仅供练习，不能用于实际导航或判断现场路况。
+            </p>
+          </section>
           <div>
             <button type="button" id="cancel-settings">取消</button
             ><button type="submit">应用并重开</button>
           </div>
         </form>
       </dialog>
-    </main>
-    <main class="layout" hidden>
-      <div class="stage">
-        <div class="photo-frame">
-          <img id="photo" class="photo" alt="" />
-          <div id="box" class="box"></div>
-        </div>
-        <div class="minimap-wrap">
-          <p id="street" class="street"></p>
-          <div id="minimap" class="minimap"></div>
-        </div>
-      </div>
-      <aside class="panel">
-        <h1 id="title"></h1>
-        <p id="status" class="status"></p>
-        <p id="zoom-label" class="muted small"></p>
-        <div id="zoom" class="zoom"></div>
-        <div id="choices" class="choices"></div>
-        <p id="result" class="result"></p>
-        <p id="meta" class="muted"></p>
-        <div class="actions">
-          <button id="next" type="button"></button>
-          <button id="hide" type="button" class="secondary"></button>
-        </div>
-        <p id="score" class="score"></p>
-        <p id="attribution" class="muted small"></p>
-      </aside>
     </main>
     <script type="module" src="/src/app.ts"></script>
   </body>

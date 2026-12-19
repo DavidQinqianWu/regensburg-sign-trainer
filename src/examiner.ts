@@ -1,13 +1,13 @@
 import { CAR_LENGTH } from "./config.ts";
-import type { ControlGroups } from "./controlGroups.ts";
+import type { ControlGroup, ControlGroups } from "./controlGroups.ts";
 import {
   drivingInput,
   type DrivingSession,
   type VehiclePose,
 } from "./drivingSession.ts";
 import type { DirectedEdge } from "./routing.ts";
-import { lanesFor, laneWidth } from "./lanes.ts";
-import { bearing, local, move, type Point } from "./roads.ts";
+import { lanesFor, laneWidth, roadWidth, laneShift } from "./lanes.ts";
+import { bearing, delta, distance, local, move, type Point } from "./roads.ts";
 import type { Scenario } from "./scenario.ts";
 import type { SignalCycle } from "./signalCycle.ts";
 import type { Actor, createTrafficSimulation } from "./trafficSimulation.ts";
@@ -54,7 +54,8 @@ function position(edge: DirectedEdge, p: Point) {
   const origin = edge.road.points[edge.i + Number(edge.reverse)]!;
   const end = edge.road.points[edge.i + Number(!edge.reverse)]!;
   const yaw = bearing(origin, end);
-  const { right, ahead } = local(p, origin, yaw);
+  const { right: offset, ahead } = local(p, origin, yaw);
+  const right = offset - laneShift(edge, ahead / (distance(origin, end) || 1));
   const lane = lanesFor(edge.road, edge.reverse).find(
     (l) => Math.abs(l.offset - right) <= l.width / 2,
   );
@@ -73,12 +74,14 @@ export function createExaminer(
   const observed = new Map<View, number>();
   const { scenario } = options;
   let previous: DirectedEdge | undefined;
+  let lastMatched = -Infinity;
   let lane: number | undefined,
     lastSignal = 0,
     lastTurn = -Infinity,
     lastChange = -Infinity;
   let previousFront: Point | undefined, stoppedAt: number | undefined;
   let crossedNode: number | undefined;
+  let entryLane: ControlGroup | undefined;
   let speeding = false,
     trafficEvents = 0;
   let enabled = true;
@@ -187,7 +190,12 @@ export function createExaminer(
         if (!facility || facility.reason || facility.inferred)
           log("STOP 线位置或方向待核实", "OSM " + node, "skip");
         else if (stoppedAt !== node)
-          log("STOP 线前没有完全停稳", "OSM " + node);
+          log(
+            "STOP 线前没有完全停稳",
+            facility.observation.source === "practice_node"
+              ? "车头经过 STOP 线前 3 米内没有停稳"
+              : "OSM " + node,
+          );
       } else if (!control.yield) {
         const groups = controls
           .forEdge(edge)
@@ -195,13 +203,68 @@ export function createExaminer(
         if (groups.length !== 1 || !cycle.verified(groups[0]!))
           log("灯组或来向待核实", "OSM " + node, "skip");
         else {
+          if (groups[0]!.separatePhase) entryLane = groups[0]!;
           const state = cycle.phase(groups[0]!, session.time);
-          if (state === 0 || state === 3)
-            log("红灯越线", "模拟相位 · " + groups[0]!.id);
+          if (state === 0 || state === 3) {
+            const signal = groups[0]!.separatePhase
+              ? groups[0]!.movement === "left"
+                ? "左转箭头灯"
+                : "直行和右转共用灯"
+              : "当前车道信号灯";
+            log(
+              "红灯越线",
+              "车头越过停止线时，" +
+                signal +
+                "显示" +
+                (state === 3 ? "红黄灯" : "红灯"),
+            );
+          }
         }
       }
     }
     if (!options.approach && scenario?.node === node) checkPriority(sim);
+  }
+
+  // Keep the lane selected at the line until the vehicle clears the shared
+  // pavement. A momentary straight match while beginning a turn is ambiguous.
+  function checkExit(edge: DirectedEdge | undefined, front: Point) {
+    const group = entryLane;
+    if (!group) return;
+    if (session.speed < 0 && local(front, group.point, group.yaw).ahead <= 0) {
+      entryLane = undefined;
+      if (crossedNode === group.node) crossedNode = undefined;
+      return;
+    }
+    if (distance(session.p, group.point) > 30) {
+      entryLane = undefined;
+      return;
+    }
+    if (!edge || session.speed < 0) return;
+    const exit = controls
+      .forEdge(group.edge)
+      .flatMap((g) => g.exits)
+      .find(
+        (e) =>
+          e === edge ||
+          (e.to === edge.from &&
+            e.road === edge.road &&
+            e.reverse === edge.reverse),
+      );
+    if (!exit) return;
+    const { ahead, yaw } = position(exit, session.p);
+    if (ahead < roadWidth(group.road) / 2) return;
+    entryLane = undefined;
+    if (group.exits.includes(exit)) return;
+    const angle = delta(yaw, group.yaw);
+    const action =
+      Math.abs(angle) < Math.PI / 6 ? "直行" : angle < 0 ? "左转" : "右转";
+    const label = group.movement === "left" ? "左转专用道" : "直行或右转车道";
+    log(
+      label + "不能" + action,
+      "模拟标线 · 按越过停止线时的车道判断",
+      "error",
+      group.road,
+    );
   }
   function checkPriority(sim: Simulation) {
     if (!scenario || scenario.kind === "works" || seen.has("priority")) return;
@@ -241,6 +304,7 @@ export function createExaminer(
     if (view !== "chase") observed.set(view, t);
     const pos = edge && position(edge, p);
     const front = move(p, yaw, CAR_LENGTH / 2);
+    checkExit(edge, front);
     // At a wide junction the nearest road can switch before the bumper
     // reaches the incoming endpoint. Keep the scenario's own crossing plane.
     if (
@@ -263,6 +327,7 @@ export function createExaminer(
         checkPriority(sim);
     }
     if (edge && pos && speed >= 0) {
+      lastMatched = t;
       checkLane(edge, pos);
       checkLine(edge, pos, front, sim);
       if (
@@ -294,7 +359,9 @@ export function createExaminer(
       }
     } else {
       lane = undefined;
-      if (speed > 0 && !edge && !seen.has("road")) {
+      // Matching may switch roads a few frames before the car aligns with
+      // the new edge. Only warn about a sustained loss of orientation.
+      if (speed > 0 && !edge && t - lastMatched > 0.3 && !seen.has("road")) {
         log("未匹配来向，相关动作不评分", "有向路网", "skip");
         seen.add("road");
       }

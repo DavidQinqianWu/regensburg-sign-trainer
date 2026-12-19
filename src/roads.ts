@@ -1,4 +1,9 @@
-import { roadWidth, lanesFor, type LaneProfile } from "./lanes.ts";
+import {
+  roadWidth,
+  lanesFor,
+  segmentWidth,
+  type LaneProfile,
+} from "./lanes.ts";
 import type { RoutingData } from "./routing.ts";
 import type { Question } from "./types.ts";
 export type Point = [number, number];
@@ -127,8 +132,9 @@ export function roadNetwork(data: MapData) {
   }
   // Only a shared OSM node creates an interchange. Crossing geometry alone
   // (notably a bridge over a motorway) does not connect two ways.
-  function nearest(p: Point, from?: Road) {
+  function nearest(p: Point, from?: Road, yaw?: number) {
     let way: Road | undefined;
+    let best = Infinity;
     let gap = Infinity,
       street = "";
     for (const s of nearby(p)) {
@@ -150,8 +156,20 @@ export function roadNetwork(data: MapData) {
       const { right, ahead } = local(p, s.a, s.yaw);
       const d =
         Math.hypot(right, ahead - clamp(ahead, 0, s.length)) -
-        roadWidth(s.road) / 2;
-      if (d < gap) {
+        segmentWidth(s.road, s.i, ahead / (s.length || 1)) / 2;
+      // In an intersection, the wider street can be closest even when the
+      // car is driving straight across it. Prefer a matching travel direction
+      // on shared pavement. Keep the actual clearance for off-road checks.
+      const margin = s.road.roundabout ? 0.3 : 0;
+      const aligned =
+        yaw !== undefined &&
+        d <= 0.45 &&
+        ahead >= -margin &&
+        ahead <= s.length + margin &&
+        Math.abs(Math.cos(yaw - s.yaw)) >= 0.7;
+      const score = d - (aligned ? 6 : 0);
+      if (score < best) {
+        best = score;
         gap = d;
         street = s.road.name;
         way = s.road;

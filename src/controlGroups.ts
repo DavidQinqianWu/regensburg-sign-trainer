@@ -29,6 +29,7 @@ export type ControlGroup = {
   exits: DirectedEdge[];
   heads: SignalHead[];
   scorable: boolean;
+  separatePhase?: boolean;
   reason?: string;
 };
 
@@ -126,9 +127,10 @@ export function buildControlGroups(model: Model, traffic: Traffic) {
   const nodes = new Map<number, string>();
   const incoming = new Map<number, DirectedEdge[]>();
   const heads = physicalHeads(traffic.observations);
+  const isNode = (o: Observation) =>
+    o.source === "osm_node" || o.source === "practice_node";
   const controls = traffic.observations.filter(
-    (o) =>
-      o.source === "osm_node" && (o.category === "signal_node" || kindOf(o)),
+    (o) => isNode(o) && (o.category === "signal_node" || kindOf(o)),
   );
   for (const o of controls) incoming.set(Number(o.id), []);
   for (const edge of model.graph.edges) incoming.get(edge.to)?.push(edge);
@@ -138,7 +140,7 @@ export function buildControlGroups(model: Model, traffic: Traffic) {
     if (reason) unresolved.push({ observation: o, reason });
     const label = [text, reason].filter(Boolean).join(" · ");
     notes.set(o, label);
-    if (o.source === "osm_node") nodes.set(Number(o.id), label);
+    if (isNode(o)) nodes.set(Number(o.id), label);
   }
 
   for (const o of controls) {
@@ -163,7 +165,7 @@ export function buildControlGroups(model: Model, traffic: Traffic) {
         kind,
         point,
         directions: approaches,
-        inferred: kind !== "crossing",
+        inferred: o.source !== "practice_node" && kind !== "crossing",
         heads: [],
       });
       continue;
@@ -177,8 +179,17 @@ export function buildControlGroups(model: Model, traffic: Traffic) {
       const lanes = lanesFor(road, reverse);
       if (!lanes.length) note(o, "信号灯", "车道方向冲突");
       const movements = new Map<string, number[]>();
+      // Only authored lane heads may split a clock. A shared through/right
+      // lane has one round head, independent of the protected left arrow.
+      const separate =
+        o.source === "practice_node" &&
+        lanes.length === 2 &&
+        lanes[0]!.turns.join(";") === "left" &&
+        lanes[1]!.turns.join(";") === "through;right";
       for (const lane of lanes) {
         for (const turn of lane.turns.length ? lane.turns : ["all"]) {
+          if (separate && turn === "right" && lane.turns.includes("through"))
+            continue;
           const key = turn === "through" ? "straight" : turn;
           if (!movements.has(key)) movements.set(key, []);
           movements.get(key)!.push(lane.index);
@@ -189,6 +200,10 @@ export function buildControlGroups(model: Model, traffic: Traffic) {
           junction?.exits.filter(
             (exit) =>
               movement === "all" ||
+              (separate &&
+                movement === "straight" &&
+                model.junctions.movement(junction.incoming, exit) ===
+                  "right") ||
               model.junctions.movement(junction.incoming, exit) === movement,
           ) ?? [];
         const reason =
@@ -214,6 +229,7 @@ export function buildControlGroups(model: Model, traffic: Traffic) {
           exits,
           heads: [],
           scorable: false,
+          separatePhase: separate,
           reason,
         });
       }
@@ -224,7 +240,7 @@ export function buildControlGroups(model: Model, traffic: Traffic) {
   // Never create a priority rule from proximity alone.
   const anchors = [...facilities];
   for (const o of traffic.observations) {
-    if (o.source === "osm_node") continue;
+    if (isNode(o)) continue;
     const kind = kindOf(o);
     if (!kind) continue;
     const point = mapPoint(o);
@@ -365,7 +381,12 @@ export function buildControlGroups(model: Model, traffic: Traffic) {
         g.road.id === way &&
         g.reverse === reverse &&
         g.lanes.includes(lane) &&
-        (!movement || g.movement === "all" || g.movement === movement),
+        (!movement ||
+          g.movement === "all" ||
+          g.movement === movement ||
+          (g.separatePhase &&
+            g.movement === "straight" &&
+            movement === "right")),
     );
     return matches.length === 1 && matches[0]!.scorable;
   }

@@ -16,6 +16,7 @@
     "data:sync": "npm run data:osm && npm run data:signs && npm run data:terrain && npm run data:export",
     "data:offline": "node --env-file=.env scripts/preflight.ts && npm run data:osm -- --offline && npm run data:signs -- --offline && npm run data:terrain -- --offline && npm run data:export && npm run data:validate",
     "data:validate": "node scripts/validate-city.ts",
+    "data:practice": "node scripts/build-practice.ts",
     "preview": "vite preview",
     "db:backup": "node scripts/backup.ts",
     "data:stats": "node --env-file=.env scripts/stats.ts",

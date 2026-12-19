@@ -13,12 +13,31 @@ export type LaneProfile = {
   directionSource: "oneway" | "directional" | "turns" | "shared" | "default";
   widthSource: "width" | "default";
   width: number;
+  // Authored taper on the final segment only. The inside lane ends while
+  // the two outside lanes follow the kerbs at their original lane width.
+  endWidth?: number;
   sides?: SidePath[];
 };
 
 export const roadWidth = (road: Road) =>
   road.profile?.width ?? defaultLaneWidth * road.lanes;
 export const laneWidth = (road: Road) => roadWidth(road) / road.lanes;
+export function segmentWidth(road: Road, index: number, fraction: number) {
+  const width = roadWidth(road);
+  const end = road.profile?.endWidth;
+  return end !== undefined && index === road.points.length - 2
+    ? width + (end - width) * Math.max(0, Math.min(1, fraction))
+    : width;
+}
+// Lane offsets are measured in the direction of travel from the segment
+// centre. Follow the moving outer edge through a change in width.
+export function laneShift(edge: DirectedEdge, progress: number) {
+  return (
+    (segmentWidth(edge.road, edge.i, edge.reverse ? 1 - progress : progress) -
+      roadWidth(edge.road)) /
+    2
+  );
+}
 export const sidePaths = (road: Road) => road.profile?.sides ?? [];
 
 function count(tag?: string) {
