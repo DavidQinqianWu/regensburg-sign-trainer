@@ -86,6 +86,21 @@ function covers(mesh: number[], [x, z]: Point) {
   return false;
 }
 
+test("the raised island meets the kerb without covering any of the circulating lane", () => {
+  const center: Point = [116, 0];
+  for (let deg = 0; deg < 360; deg += 5) {
+    const at = (d: number) => move(center, (deg * Math.PI) / 180, d);
+    for (const d of [0, 5, 9.8]) {
+      assert.ok(covers(surface.island, at(d)));
+      assert.ok(!covers(surface.asphalt, at(d)));
+    }
+    for (const d of [10.55, 13, 15.4]) {
+      assert.ok(!covers(surface.island, at(d)));
+      assert.ok(covers(surface.asphalt, at(d)));
+    }
+  }
+});
+
 test("the south approach has a double centre line and a solid lane divider for the final 13 m", () => {
   const bar = net.controls.find((c) => c.lanes === 2)!;
   const paint = (metres: number, x: number) =>

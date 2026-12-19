@@ -3,11 +3,31 @@ import { roadWidth } from "./lanes.ts";
 import { distance, mapPoint, move, type Network, type Point } from "./roads.ts";
 import type { Traffic } from "./traffic.ts";
 
-// Measure along each street, not along its individual mesh segments. Neither
-// a control node nor the short chords on a bend should restart the spacing.
 export function practicePark(net: Network, traffic?: Traffic) {
   const park = new T.Group();
-  const trees: Point[] = [];
+  // The city's ground is one inclined plane. Shear the whole static layer
+  // together so boarding, pavements and shadows meet it exactly.
+  const y = net.height([0, 0]);
+  park.matrixAutoUpdate = false;
+  park.matrix.set(
+    1,
+    0,
+    0,
+    0,
+    net.height([1, 0]) - y,
+    1,
+    net.height([0, 1]) - y,
+    y,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    1,
+  );
+  const boarding: Point[] = [];
   const furniture: { matrix: T.Matrix4; color: number }[] = [];
   const pose = new T.Object3D();
   const signs = [
@@ -20,6 +40,7 @@ export function practicePark(net: Network, traffic?: Traffic) {
       net.nearest(p).gap >= gap &&
       net.junctions.every((q) => distance(p, q) >= 16) &&
       net.crossings.every((c) => distance(p, c.point) >= 10) &&
+      boarding.every((q) => distance(p, q) >= 3) &&
       signs.every((q) => distance(p, q) >= 5)
     );
   }
@@ -48,55 +69,48 @@ export function practicePark(net: Network, traffic?: Traffic) {
     box(head, yaw, 7.94, 0.92, 0.13, 0.36, 0x39464d);
     box(head, yaw, 7.86, 0.8, 0.04, 0.31, 0xeeeeda);
   }
-  function reflector(p: Point, yaw: number) {
-    // A tall stripe faces approaching traffic on the right, two spots on
-    // the opposite face. No illuminated material or extra light source.
-    box(p, yaw, 0.46, 0.15, 1.25, 0.09, 0xf2f1e8);
-    box(p, yaw, 0.84, 0.16, 0.29, 0.1, 0x161b22);
-    box(move(p, yaw, -0.054), yaw, 0.84, 0.06, 0.18, 0.012, 0xfffee6);
-    for (const y of [0.78, 0.9])
-      box(move(p, yaw, 0.054), yaw, y, 0.056, 0.056, 0.012, 0xfffee6);
+  // A clear boarding space behind the bus-stop sign.
+  for (const sign of traffic?.signs ?? []) {
+    if (sign.code !== "224" || sign.heading === null) continue;
+    const yaw = (sign.heading * Math.PI) / 180;
+    const p = move(mapPoint(sign), yaw, -5, 2.25);
+    if (!open(p, 2.8)) continue;
+    boarding.push(p);
+    box(p, yaw, -0.02, 1.8, 0.28, 4.8, 0xbeb9ad);
   }
 
-  for (const road of net.roads) {
-    if (road.roundabout) continue;
-    const edge = roadWidth(road) / 2;
-    let station = 0;
-    for (const s of net.segments) {
-      if (s.road !== road) continue;
-      const end = station + s.length;
-      for (let n = Math.ceil(station / 6); n * 6 < end; n++) {
-        const at = n * 6 - station;
-        for (const side of [-1, 1]) {
-          const point = (offset: number) =>
-            move(s.a, s.yaw, at, side * (edge + offset));
-          const yaw = s.yaw + (side < 0 ? Math.PI : 0);
-          if (n % 2 === 1) {
-            const p = point(4.6);
-            if (open(p, 4.3)) trees.push(p);
-          } else if (n % 6 === 2 && side === 1) {
-            const p = point(2.3);
-            if (open(p, 2.1)) lamp(p, yaw);
-          } else if (n % 6 === 4) {
-            const p = point(2.25);
-            if (open(p, 2.05)) reflector(p, yaw);
-          }
-        }
-      }
-      station = end;
+  // School loop: the footpath continues from the zebra to a small sports
+  // court on the inside of the bend. All furniture stays off its clear strip.
+  const school = net.crossings.find((c) => c.zebra && c.road.id === 7);
+  if (school) {
+    const { point, yaw, road } = school;
+    const inside = (depth: number, along = 0) =>
+      move(point, yaw, along, -depth);
+    const start = roadWidth(road) / 2 + 2;
+    const chalk = 0xeee9d9;
+    box(inside((20 + start) / 2), yaw, -0.02, 20 - start, 0.28, 2.4, 0xbeb9ad);
+    box(inside(27), yaw, -0.02, 14, 0.28, 24, 0xb57055);
+    for (const z of [-11, 0, 11])
+      box(inside(27, z), yaw, 0.13, 12, 0.02, 0.09, chalk);
+    for (const side of [-1, 1]) {
+      box(inside(27 + side * 6), yaw, 0.13, 0.09, 0.02, 22, chalk);
     }
   }
 
-  // A sparse second row breaks the horizon beyond the perimeter road.
-  for (let i = -8; i <= 8; i++)
-    for (let j = -8; j <= 8; j++) {
-      if (Math.max(Math.abs(i), Math.abs(j)) < 7) continue;
-      const p: Point = [
-        i * 20 + 2.5 * Math.sin(i + 3 * j),
-        j * 20 + 3 * Math.sin(j + 5 * i),
-      ];
-      if (open(p, 10)) trees.push(p);
-    }
+  // One lamp near each zebra. Do not populate entire streets with props.
+  for (const { point, yaw, road, zebra } of net.crossings) {
+    if (!zebra) continue;
+    const p = move(point, yaw, -12, roadWidth(road) / 2 + 2.35);
+    if (open(p, 2.1)) lamp(p, yaw);
+  }
+  // Three fixed landmarks, independent of total road length.
+  const landmarks: Point[] = [
+    [-295, 31],
+    [144, 0],
+    [30, -132],
+  ];
+  const trees = landmarks.filter((p) => open(p, 4.3));
+  for (const p of trees) box(p, 0, 1.73, 0.3, 3.8, 0.3, 0x6a5241);
 
   const fixtures = new T.InstancedMesh(
     new T.BoxGeometry(),
@@ -108,27 +122,18 @@ export function practicePark(net: Network, traffic?: Traffic) {
     fixtures.setColorAt(i, new T.Color(part.color));
   }
   const shade = new T.InstancedMesh(
-    new T.CircleGeometry(1, 16),
+    new T.CircleGeometry(1, 8),
     new T.MeshBasicMaterial({ color: 0x84a573 }),
     trees.length,
   );
-  const trunks = new T.InstancedMesh(
-    new T.CylinderGeometry(0.13, 0.2, 3.8, 7),
-    new T.MeshStandardMaterial({ color: 0x6a5241 }),
-    trees.length,
-  );
   const leaves = new T.InstancedMesh(
-    new T.IcosahedronGeometry(1, 1),
+    new T.IcosahedronGeometry(1, 0),
     new T.MeshStandardMaterial({ flatShading: true }),
     trees.length,
   );
-  for (const [i, [x, z]] of trees.entries()) {
+  for (const [i, tree] of trees.entries()) {
+    const [x, z] = tree;
     const r = 2.25 + 0.42 * Math.sin(i * 12.94);
-    pose.position.set(x, 1.73, z);
-    pose.rotation.set(0, 0, 0);
-    pose.scale.setScalar(1);
-    pose.updateMatrix();
-    trunks.setMatrixAt(i, pose.matrix);
     pose.position.set(x, 2.85 + r, z);
     pose.scale.set(r, 1.19 * r, r);
     pose.rotation.y = i * 3;
@@ -139,11 +144,9 @@ export function practicePark(net: Network, traffic?: Traffic) {
     pose.scale.set(1.05 * r, 0.93 * r, 1);
     pose.updateMatrix();
     shade.setMatrixAt(i, pose.matrix);
-    leaves.setColorAt(
-      i,
-      new T.Color([0x56834b, 0x749551, 0x517750, 0x889648, 0x60874b][i % 5]!),
-    );
+    leaves.setColorAt(i, new T.Color([0x56834b, 0x749551, 0x517750][i]!));
   }
-  park.add(trunks, leaves, shade, fixtures);
+  park.add(leaves, shade, fixtures);
+  park.updateMatrixWorld(true);
   return park;
 }

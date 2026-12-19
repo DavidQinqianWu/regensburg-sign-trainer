@@ -11,6 +11,7 @@ import {
 const pi = Math.PI;
 const corner = 3.7;
 const solidLength = 13;
+const islandRim = 0.65;
 // Each cross section measures positive offsets towards the pavement.
 type Section = (offset: number) => Point;
 const section =
@@ -49,6 +50,8 @@ function smooth(points: Point[]) {
 
 export function practiceSurface(net: Network) {
   const asphalt: number[] = [],
+    island: number[] = [],
+    shared: number[] = [],
     pavements: number[] = [],
     lines: number[] = [],
     curbs: number[] = [];
@@ -83,11 +86,11 @@ export function practiceSurface(net: Network) {
   ) {
     quad(out, a(l), a(r), b(r), b(l), y, top);
   }
-  function border(a: Section, b: Section, island = false) {
-    band(lines, a, b, -0.19, -0.08, 0.02);
+  function border(a: Section, b: Section, island = false, marked = true) {
+    if (marked) band(lines, a, b, -0.19, -0.08, 0.02);
     band(curbs, a, b, 0, 0.025, 0, 0.12);
     band(curbs, a, b, 0.025, 0.19, 0.12);
-    const width = island ? 0.65 : 2;
+    const width = island ? islandRim : 2;
     band(pavements, a, b, 0.19, width, 0.12);
     band(curbs, a, b, width, width, -0.16, 0.12);
   }
@@ -178,6 +181,11 @@ export function practiceSurface(net: Network) {
           border(a, b);
         }
         border(c, d, true);
+        // Use the very same rim vertices to close the island. A low grassy
+        // rise makes the edge visible from the driver's seat at all entries.
+        const [x, z] = c(islandRim),
+          [u, v] = d(islandRim);
+        island.push(x, 0.12, z, u, 0.12, v, center[0], 0.85, center[1]);
       }
     }
     if (!mouths.length) ringStrip(arc(center, outer, 0, 2 * pi));
@@ -251,6 +259,9 @@ export function practiceSurface(net: Network) {
       .filter((g) => g.cut)
       .flatMap(({ at, cut }) => [at - cut, at + cut]);
     const breaks = [...ends, taper];
+    const living = road.kind === "living_street";
+    const gate = 14;
+    if (living) breaks.push(gate, total - gate);
     for (const { at, sign } of controls) breaks.push(at - sign * 0.55);
     // Align dash phase so a gap always precedes the final solid line.
     for (let d = solid % 3; d < total; d += 3) breaks.push(d);
@@ -299,11 +310,25 @@ export function practiceSurface(net: Network) {
         if (length < 1e-6 || gaps.some((g) => Math.abs(middle - g.at) < g.cut))
           continue;
         quad(asphalt, a(-ha), a(ha), b(hb), b(-hb));
+        if (living && middle >= gate && middle <= total - gate) {
+          // A single, unstriped surface up to the edge of the footway.
+          // No raised kerb separating pedestrians from vehicle traffic.
+          band(shared, a, b, -ha - 2, ha + 2, 0.008);
+          for (const side of [-1, 1]) {
+            const edge = side * ha;
+            band(curbs, a, b, edge, edge, -0.16, 0);
+            band(curbs, a, b, edge + side * 2, edge + side * 2, -0.16, 0.008);
+          }
+          continue;
+        }
         for (const side of [-1, 1])
           border(
             (d) => a(side * (ha + d)),
             (d) => b(side * (hb + d)),
+            false,
+            road.marked,
           );
+        if (!road.marked) continue;
         const sign = approach?.sign ?? 1;
         const phase = (((sign * (middle - solid)) % 6) + 6) % 6;
         const dash = middle + sign * (1.5 - phase);
@@ -335,5 +360,5 @@ export function practiceSurface(net: Network) {
       }
     }
   }
-  return { asphalt, pavements, lines, curbs };
+  return { asphalt, pavements, lines, curbs, island, shared };
 }

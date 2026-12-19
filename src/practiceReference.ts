@@ -1,6 +1,12 @@
 import { approachMap } from "./approaches.ts";
-import { distance, mapPoint, type MapData, type Point } from "./roads.ts";
-import type { Traffic } from "./traffic.ts";
+import {
+  distance,
+  mapPoint,
+  roadNetwork,
+  type MapData,
+  type Point,
+} from "./roads.ts";
+import type { Marker, Traffic } from "./traffic.ts";
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
@@ -65,6 +71,58 @@ export function derivePracticeReference(city: MapData, traffic: Traffic) {
   }
   const blockLink = link(898365245, 33805956);
   const yieldLink = link(899204672, giveWay.junction);
+  // Two independent grade samples keep the synthetic district gently
+  // sloped without copying raw elevation noise into short junctions.
+  const { height } = roadNetwork(city);
+  function streetSample(way: number) {
+    const r = roads.get(way);
+    if (!r) throw Error("Missing street reference: " + way);
+    const metres = r.points
+      .slice(1)
+      .reduce((sum, p, i) => sum + distance(r.points[i]!, p), 0);
+    const rise = height(r.points.at(-1)!) - height(r.points[0]!);
+    if (!metres || !Number.isFinite(rise) || Math.abs(rise / metres) > 0.03)
+      throw Error("Review terrain profile on " + way);
+    return {
+      way,
+      name: r.name,
+      metres: round(metres),
+      rise: Math.round(rise * 100) / 100,
+    };
+  }
+  const grades = {
+    east: streetSample(188500552),
+    south: streetSample(blockLink.way),
+  };
+  const alley = streetSample(5122235);
+  const living = streetSample(5082130);
+  const zone = streetSample(5082137);
+  const underpass = streetSample(9931143);
+  const quiet = roads.get(living.way)!;
+  const local = roads.get(zone.way)!;
+  const below = roads.get(underpass.way)!;
+  if (
+    quiet.kind !== "living_street" ||
+    quiet.rules?.maxspeed !== "walk" ||
+    local.rules?.["maxspeed:type"] !== "DE:zone30" ||
+    local.rules.maxspeed !== "30" ||
+    !below.tunnel ||
+    below.layer !== -1 ||
+    below.lanes !== 2 ||
+    underpass.metres < 20 ||
+    underpass.metres > 32
+  )
+    throw Error("Review local street and underpass samples");
+  const sideStreet = roads.get(alley.way)!;
+  if (
+    sideStreet.lanes !== 1 ||
+    !model.graph.allows(alley.way, false) ||
+    model.graph.allows(alley.way, true) ||
+    sideStreet.rules?.maxspeed !== "30" ||
+    alley.metres < 75 ||
+    alley.metres > 105
+  )
+    throw Error("Review one-way street reference " + alley.way);
 
   const way = 1070554518;
   const circle = model.junctions.rings.find((r) => r.ways.includes(way));
@@ -108,32 +166,71 @@ export function derivePracticeReference(city: MapData, traffic: Traffic) {
 
   // Face examples only. Candidate ways and estimated headings are not
   // verified placements. 205 and 215 come from a different roundabout.
-  const ids = {
+  const pinned: Record<string, string> = {
     "274-30": "1882515495770463",
     "205": "658428857270684",
     "206": "889368270007277",
     "215": "658428837270686",
     "306": "1087040799953918",
     "350": "328598385331336",
+    "220-10": "1317566619734339",
+    "267": "1993943161209983",
   };
+  // Count source records, not unique physical signs. A marker may encode
+  // several plates, including its main code again in the explicit stack.
+  const records = new Map<string, Marker[]>();
+  for (const marker of traffic.signs) {
+    for (const code of new Set([marker.code, ...(marker.stack ?? [])])) {
+      if (!code) continue;
+      if (!records.has(code)) records.set(code, []);
+      records.get(code)!.push(marker);
+    }
+  }
+  for (const [code, id] of Object.entries(pinned)) {
+    if (
+      !records
+        .get(code)
+        ?.some((m) => m.id === id && m.code === code && m.observed)
+    )
+      throw Error("Missing practice sign " + code + " (" + id + ")");
+  }
+  // Prefer an unambiguous road match and a dated sample. IDs break ties
+  // deterministically so input ordering cannot select a different sign.
+  const rank = (s: Marker) =>
+    Number(s.candidateWay !== null && roads.has(s.candidateWay)) * 8 +
+    Number(!s.match?.alternatives.length) * 4 +
+    Number(s.direction !== "unknown") * 2 +
+    Number(!!s.observed);
   const signs = Object.fromEntries(
-    Object.entries(ids).map(([code, id]) => {
-      const s = traffic.signs.find((m) => m.id === id && m.code === code);
-      const candidate = s?.candidateWay && roads.get(s.candidateWay);
-      if (!s?.observed || !candidate)
-        throw Error("Missing practice sign " + code + " (" + id + ")");
-      return [
-        code,
-        {
-          id,
-          way: candidate.id,
-          name: candidate.name,
-          observed: s.observed,
-          direction: s.direction,
-          point: mapPoint(s),
-        },
-      ] as const;
-    }),
+    [...records.entries()]
+      .sort(([a], [b]) => a.localeCompare(b, "en"))
+      .map(([code, samples]) => {
+        const s =
+          samples.find((m) => m.id === pinned[code]) ??
+          samples.sort(
+            (a, b) =>
+              rank(b) - rank(a) ||
+              (b.observed ?? "").localeCompare(a.observed ?? "", "en") ||
+              a.id.localeCompare(b.id, "en"),
+          )[0]!;
+        return [
+          code,
+          {
+            count: samples.length,
+            mainCount: samples.filter((m) => m.code === code).length,
+            id: s.id,
+            source: s.id.startsWith("osm-") ? "osm_node" : "mapillary",
+            way: s.candidateWay,
+            name:
+              s.candidateWay === null
+                ? ""
+                : (roads.get(s.candidateWay)?.name ?? ""),
+            observed: s.observed,
+            direction: s.direction,
+            point: mapPoint(s),
+          },
+        ] as const;
+      }),
   );
   return {
     ring,
@@ -142,6 +239,12 @@ export function derivePracticeReference(city: MapData, traffic: Traffic) {
     yield: giveWay,
     zebra,
     signs,
+    signRecords: traffic.signs.length,
+    grades,
+    alley,
+    living,
+    zone,
+    underpass,
     block: blockLink.metres,
     blockLink,
     yieldLink,

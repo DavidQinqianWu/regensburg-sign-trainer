@@ -36,6 +36,7 @@ export type Road = {
 export type MapData = {
   roads: Road[];
   heights: number[][];
+  heightSpacing?: number;
   origin?: Point;
   routing?: RoutingData;
   paths?: {
@@ -79,14 +80,15 @@ export function mapPoint(q: Pick<Question, "lat" | "lng">): Point {
 export function roadNetwork(data: MapData) {
   const { roads, heights } = data;
   // Terrarium zoom 13, sample centres relative to (49.028 N, 12.13 E).
+  const spacing = data.heightSpacing ?? 12.51573;
   function height([x, z]: Point) {
     const u = clamp(
-        (data.origin?.[0] ?? 111.87156) + x / 12.51573,
+        (data.origin?.[0] ?? 111.87156) + x / spacing,
         0,
         heights[0]!.length - 1.01,
       ),
       v = clamp(
-        (data.origin?.[1] ?? 75.1796) + z / 12.51573,
+        (data.origin?.[1] ?? 75.1796) + z / spacing,
         0,
         heights.length - 1.01,
       );

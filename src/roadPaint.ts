@@ -14,7 +14,7 @@ export function laneArrows(road: Road) {
     const turn = reverse ? road.back : road.turn;
     if (!turn?.length) continue;
     const lanes = lanesFor(road, reverse);
-    const stop = road.controls?.find((c) => c.reverse === reverse && !c.yield);
+    const stop = road.controls?.find((c) => c.reverse === reverse);
     const end = stop?.index ?? (reverse ? 0 : road.points.length - 1);
     const step = reverse ? 1 : -1;
     let offset = 0;

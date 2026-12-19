@@ -72,6 +72,45 @@ export const SIGN_TYPES: readonly SignType[] = [
   { code: "310", de: "Ortstafel (Ortsanfang)", zh: "城镇入口牌（限速 50 开始）", mapillary: [] },
 ];
 
+// Display-only labels. Supplementary plates are not standalone quiz answers.
+const additionalLabels: Record<string, string> = {
+  "108-7": "下坡 7%",
+  "121-10": "右侧车道变窄",
+  "121-20": "左侧车道变窄",
+  "220-10": "单行道向左",
+  "251": "禁止汽车通行",
+  "259": "禁止行人通行",
+  "314": "停车场",
+  "327": "隧道",
+  "330.1": "高速公路起点",
+  "330.2": "高速公路终点",
+  "331.1": "机动车专用路起点",
+  "454-10": "向左绕行",
+  "1000-31": "附牌 · 双向",
+  "1004-30[100]": "附牌 · 前方 100 米",
+  "1012-31": "附牌 · 结束",
+  "1022-11": "附牌 · 轻便助动车（Mofa）除外",
+  "1026-30": "附牌 · 出租车除外",
+  "1026-32": "附牌 · 定线客运除外",
+  "1026-35": "附牌 · 送货车辆除外",
+  "merge-right": "向右合流",
+};
+
+// A bare Mapillary 265 identifies the sign class only.
+export function heightLimitMetres(code: string): string | undefined {
+  return /^265-([1-9](?:\.\d)?)$/.exec(code)?.[1];
+}
+
+export function signLabel(code: string): string {
+  if (code === "265") return "限高（高度未知）";
+  const metres = heightLimitMetres(code);
+  if (metres) return "限高 " + metres + " 米";
+  const speed = /^274-([1-9]\d{0,2})$/.exec(code);
+  if (speed) return "限速 " + speed[1] + " km/h";
+  if (Object.hasOwn(additionalLabels, code)) return additionalLabels[code]!;
+  return SIGN_TYPES.find((type) => type.code === code)?.zh ?? "未识别标志";
+}
+
 const APPEARANCE_GROUP = /--g\d+$/;
 
 // Keep explicit OSM combinations together. The original value (including

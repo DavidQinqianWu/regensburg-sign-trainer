@@ -34,6 +34,8 @@ export function installOptions(
       feedback: feedback.checked ? "1" : "0",
       view: camera.getAttribute("aria-pressed") === "true" ? "driver" : "chase",
     });
+    const street = new URLSearchParams(location.search).get("street");
+    if (street) next.set("street", street);
     location.search = "?" + next;
   };
 }

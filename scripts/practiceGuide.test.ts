@@ -91,3 +91,22 @@ test("opposite and off-course driving hide the path without losing the next matc
   }
   assert.deepEqual(guide(p, 0, south), before);
 });
+
+test("street previews guide the driver onto the selected street without jumping back to the start", () => {
+  const stone = practiceGuide(net, "stone");
+  const route = stone([-80, -1.75], west, across);
+  assert.match(route.direction, /直行进入石板巷/);
+  assert.ok(distance(route.path.at(-1)!, [-150, 0]) < 1e-6);
+  const end = stone([-216, -1.4], west, net.roads[9]!);
+  assert.ok(distance(end.path.at(-1)!, [-224, 0]) < 1e-6);
+  const garden = practiceGuide(net, "garden")(
+    [-146, 61.75],
+    -west,
+    net.roads[6]!,
+  );
+  assert.match(garden.direction, /直行进入花园街/);
+  assert.ok(garden.path.at(-1)![0] > -116);
+  const alley = practiceGuide(net, "alley")([88, -117.75], west, outer);
+  assert.match(alley.direction, /右转进入月牙巷/);
+  assert.ok(alley.path.at(-1)![1] < -116);
+});

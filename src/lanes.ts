@@ -185,16 +185,27 @@ export function laneConnections(
   const target = lanesFor(outgoing.road, outgoing.reverse);
   if (!target.length) return [];
   // Intermediate shape / control nodes don't consume a turn-only arrow.
-  if (incoming.road === outgoing.road && incoming.reverse === outgoing.reverse)
+  if (
+    incoming.road === outgoing.road &&
+    incoming.reverse === outgoing.reverse
+  ) {
+    // The disappearing inner lane joins the outside lane at the start
+    // of the painted taper. Never extend it into opposing traffic.
+    const merge =
+      !outgoing.reverse &&
+      outgoing.road.profile?.endWidth !== undefined &&
+      outgoing.i === outgoing.road.points.length - 2;
     return target.map(({ index }) => ({
       from: index,
-      to: index,
+      to: merge ? target.length - 1 : index,
       source: "inferred" as const,
     }));
+  }
   const action =
     move === "straight" ? "through" : move === "motorway-exit" ? "right" : move;
   const constrained = ["left", "right", "through"].includes(action);
-  const source = lanesFor(incoming.road, incoming.reverse).filter(
+  const approach = lanesFor(incoming.road, incoming.reverse);
+  const source = approach.filter(
     (lane) =>
       !constrained ||
       !lane.turns.length ||
@@ -211,7 +222,9 @@ export function laneConnections(
         ? Math.max(0, target.length - source.length + i)
         : action === "left"
           ? i
-          : Math.floor(((i + 0.5) * target.length) / source.length),
+          : action === "through" && target.length === approach.length
+            ? lane.index
+            : Math.floor(((i + 0.5) * target.length) / source.length),
     ),
     source:
       constrained && lane.turns.length

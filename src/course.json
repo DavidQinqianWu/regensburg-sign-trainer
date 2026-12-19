@@ -83,8 +83,123 @@
     ]
   },
   "signs": {
+    "101": {
+      "count": 90,
+      "mainCount": 90,
+      "id": "357240072593021",
+      "source": "mapillary",
+      "way": 32619737,
+      "name": "A 93",
+      "observed": "2025-09-08T15:25:41.066Z",
+      "direction": "estimate",
+      "point": [
+        -2708.5871985912895,
+        -3208.86604961792
+      ]
+    },
+    "102": {
+      "count": 84,
+      "mainCount": 84,
+      "id": "3633923383515188",
+      "source": "mapillary",
+      "way": 570493338,
+      "name": "Burgweintinger Straße",
+      "observed": "2026-06-13T06:37:14.900Z",
+      "direction": "estimate",
+      "point": [
+        1742.5353088616755,
+        4243.387121403526
+      ]
+    },
+    "114": {
+      "count": 110,
+      "mainCount": 110,
+      "id": "1201674505116848",
+      "source": "mapillary",
+      "way": 362027646,
+      "name": "An der Schillerwiese",
+      "observed": "2025-09-08T15:23:18.066Z",
+      "direction": "estimate",
+      "point": [
+        -4125.120251512584,
+        29.823816506575405
+      ]
+    },
+    "123": {
+      "count": 124,
+      "mainCount": 124,
+      "id": "927778400295594",
+      "source": "mapillary",
+      "way": 497200204,
+      "name": "Landshuter Straße",
+      "observed": "2026-05-26T09:34:46.250Z",
+      "direction": "estimate",
+      "point": [
+        0.8257457255747003,
+        3176.879214670814
+      ]
+    },
+    "124": {
+      "count": 15,
+      "mainCount": 15,
+      "id": "1908925103221306",
+      "source": "mapillary",
+      "way": 5081264,
+      "name": "A 3",
+      "observed": "2025-08-03T17:23:38.933Z",
+      "direction": "camera",
+      "point": [
+        -5006.735988593158,
+        3905.21339189736
+      ]
+    },
+    "131": {
+      "count": 12,
+      "mainCount": 12,
+      "id": "2205523163540880",
+      "source": "mapillary",
+      "way": 1051915436,
+      "name": "Obertraublinger Straße",
+      "observed": "2026-05-26T09:45:37.370Z",
+      "direction": "estimate",
+      "point": [
+        1378.6193588017848,
+        5179.343560228212
+      ]
+    },
+    "136": {
+      "count": 25,
+      "mainCount": 25,
+      "id": "1046875004069328",
+      "source": "mapillary",
+      "way": 477245278,
+      "name": "Landshuter Straße",
+      "observed": "2026-05-28T11:28:11.410Z",
+      "direction": "camera",
+      "point": [
+        -948.09487674242,
+        2333.6027674935535
+      ]
+    },
+    "201": {
+      "count": 7,
+      "mainCount": 7,
+      "id": "496703522765236",
+      "source": "mapillary",
+      "way": 141790288,
+      "name": "",
+      "observed": "2026-06-13T06:18:49.290Z",
+      "direction": "camera",
+      "point": [
+        281.78451147073764,
+        -498.1615735547175
+      ]
+    },
     "205": {
+      "count": 534,
+      "mainCount": 534,
       "id": "658428857270684",
+      "source": "mapillary",
       "way": 1243702905,
       "name": "Walhalla-Allee",
       "observed": "2025-08-16T09:23:31.729Z",
@@ -95,7 +210,10 @@
       ]
     },
     "206": {
+      "count": 66,
+      "mainCount": 66,
       "id": "889368270007277",
+      "source": "mapillary",
       "way": 898365249,
       "name": "Stobäusplatz",
       "observed": "2026-05-26T09:24:04.120Z",
@@ -105,8 +223,53 @@
         1607.822636235053
       ]
     },
+    "209": {
+      "count": 133,
+      "mainCount": 133,
+      "id": "355572217209246",
+      "source": "mapillary",
+      "way": 130175775,
+      "name": "",
+      "observed": "2026-06-13T06:33:14.060Z",
+      "direction": "estimate",
+      "point": [
+        1359.0539851426508,
+        3089.2194412114955
+      ]
+    },
+    "211": {
+      "count": 4,
+      "mainCount": 4,
+      "id": "372471814252948",
+      "source": "mapillary",
+      "way": 34282815,
+      "name": "Wahlenstraße",
+      "observed": "2021-07-07T14:11:05.105Z",
+      "direction": "estimate",
+      "point": [
+        -2519.9769965172386,
+        893.0906791637418
+      ]
+    },
+    "214": {
+      "count": 31,
+      "mainCount": 31,
+      "id": "1149219206806748",
+      "source": "mapillary",
+      "way": 898339551,
+      "name": "Landshuter Straße",
+      "observed": "2026-05-26T09:32:17.850Z",
+      "direction": "estimate",
+      "point": [
+        -433.1342420340155,
+        2811.769750579851
+      ]
+    },
     "215": {
+      "count": 20,
+      "mainCount": 20,
       "id": "658428837270686",
+      "source": "mapillary",
       "way": 1243702905,
       "name": "Walhalla-Allee",
       "observed": "2025-08-16T09:23:32.729Z",
@@ -116,8 +279,305 @@
         261.37108072225396
       ]
     },
+    "220": {
+      "count": 26,
+      "mainCount": 26,
+      "id": "1681941083259977",
+      "source": "mapillary",
+      "way": 60357862,
+      "name": "Obertraublinger Straße",
+      "observed": "2026-05-28T11:20:46.090Z",
+      "direction": "estimate",
+      "point": [
+        559.6128174304392,
+        3879.3815251298934
+      ]
+    },
+    "222": {
+      "count": 466,
+      "mainCount": 466,
+      "id": "994043458897338",
+      "source": "mapillary",
+      "way": 1051915439,
+      "name": "Obertraublinger Straße",
+      "observed": "2026-06-13T06:42:08.140Z",
+      "direction": "estimate",
+      "point": [
+        1475.2723046779063,
+        5274.083218999559
+      ]
+    },
+    "224": {
+      "count": 83,
+      "mainCount": 83,
+      "id": "224555202429260",
+      "source": "mapillary",
+      "way": 5172536,
+      "name": "Unterislinger Weg",
+      "observed": "2020-10-31T13:59:44.240Z",
+      "direction": "estimate",
+      "point": [
+        -1311.2282118559453,
+        3726.7411349730446
+      ]
+    },
+    "237": {
+      "count": 314,
+      "mainCount": 314,
+      "id": "469835215532727",
+      "source": "mapillary",
+      "way": 361314482,
+      "name": "",
+      "observed": "2026-06-13T06:26:54.540Z",
+      "direction": "estimate",
+      "point": [
+        941.5289112567332,
+        1648.9019900416258
+      ]
+    },
+    "239": {
+      "count": 78,
+      "mainCount": 78,
+      "id": "3679147192399087",
+      "source": "mapillary",
+      "way": 1208292136,
+      "name": "",
+      "observed": "2026-06-13T06:30:19.420Z",
+      "direction": "camera",
+      "point": [
+        624.1785505055811,
+        2479.1615035620584
+      ]
+    },
+    "240": {
+      "count": 133,
+      "mainCount": 133,
+      "id": "994043465564004",
+      "source": "mapillary",
+      "way": 1051915438,
+      "name": "Edisonstraße",
+      "observed": "2026-06-13T06:42:04.100Z",
+      "direction": "estimate",
+      "point": [
+        1492.4898334979441,
+        5267.819389909217
+      ]
+    },
+    "241": {
+      "count": 28,
+      "mainCount": 28,
+      "id": "592583076798039",
+      "source": "mapillary",
+      "way": 6010820,
+      "name": "Proskestraße",
+      "observed": "2026-05-28T11:37:42.610Z",
+      "direction": "estimate",
+      "point": [
+        -2051.5819511175728,
+        598.1488391712289
+      ]
+    },
+    "245": {
+      "count": 34,
+      "mainCount": 34,
+      "id": "945748919590929",
+      "source": "mapillary",
+      "way": 26246098,
+      "name": "Nibelungenbrücke",
+      "observed": "2026-05-28T11:33:23.770Z",
+      "direction": "camera",
+      "point": [
+        -1267.793082332668,
+        1055.0415574554431
+      ]
+    },
+    "250": {
+      "count": 55,
+      "mainCount": 55,
+      "id": "1519690646458401",
+      "source": "mapillary",
+      "way": 145102326,
+      "name": "",
+      "observed": "2026-05-26T09:32:16.810Z",
+      "direction": "estimate",
+      "point": [
+        -427.655937409458,
+        2841.9011316017163
+      ]
+    },
+    "251": {
+      "count": 1,
+      "mainCount": 1,
+      "id": "osm-267022708",
+      "source": "osm_node",
+      "way": 269302830,
+      "name": "Kreuzhofstraße",
+      "observed": null,
+      "direction": "estimate",
+      "point": [
+        3255.8344244999766,
+        4456.095146999663
+      ]
+    },
+    "253": {
+      "count": 47,
+      "mainCount": 47,
+      "id": "355572197209248",
+      "source": "mapillary",
+      "way": 130175775,
+      "name": "",
+      "observed": "2026-06-13T06:33:11.940Z",
+      "direction": "estimate",
+      "point": [
+        1359.4452926158335,
+        3089.2194412114955
+      ]
+    },
+    "254": {
+      "count": 9,
+      "mainCount": 9,
+      "id": "364902466386566",
+      "source": "mapillary",
+      "way": 155364337,
+      "name": "Max-Planck-Straße",
+      "observed": "2024-02-28T15:38:18.759Z",
+      "direction": "estimate",
+      "point": [
+        1933.4933557748225,
+        5091.652096295168
+      ]
+    },
+    "259": {
+      "count": 16,
+      "mainCount": 16,
+      "id": "195227719329666",
+      "source": "mapillary",
+      "way": 5122244,
+      "name": "Bamberger Straße",
+      "observed": "2021-07-08T11:41:02.142Z",
+      "direction": "estimate",
+      "point": [
+        -3421.5494147301292,
+        -50.74610085979163
+      ]
+    },
+    "260": {
+      "count": 26,
+      "mainCount": 26,
+      "id": "3219170958264512",
+      "source": "mapillary",
+      "way": 326367403,
+      "name": "Pilsen-Allee",
+      "observed": "2026-06-13T06:14:46.650Z",
+      "direction": "camera",
+      "point": [
+        192.56640758508703,
+        -1794.05426418598
+      ]
+    },
+    "265": {
+      "count": 35,
+      "mainCount": 35,
+      "id": "1553732928879536",
+      "source": "mapillary",
+      "way": 32068679,
+      "name": "",
+      "observed": "2026-06-13T06:34:52.860Z",
+      "direction": "estimate",
+      "point": [
+        1546.098957323971,
+        3589.3683799777527
+      ]
+    },
+    "267": {
+      "count": 189,
+      "mainCount": 189,
+      "id": "1993943161209983",
+      "source": "mapillary",
+      "way": 5122235,
+      "name": "Drehergasse",
+      "observed": "2026-05-26T08:14:21.380Z",
+      "direction": "estimate",
+      "point": [
+        -2275.4098257780647,
+        101.3990475946731
+      ]
+    },
+    "276": {
+      "count": 70,
+      "mainCount": 70,
+      "id": "1713293476015358",
+      "source": "mapillary",
+      "way": 137262526,
+      "name": "A 93",
+      "observed": "2025-08-16T10:53:27.337Z",
+      "direction": "camera",
+      "point": [
+        -4907.735197877941,
+        5230.628050485776
+      ]
+    },
+    "277": {
+      "count": 186,
+      "mainCount": 186,
+      "id": "1440309217617629",
+      "source": "mapillary",
+      "way": 494232980,
+      "name": "A 93",
+      "observed": "2026-02-07T14:12:08.872Z",
+      "direction": "estimate",
+      "point": [
+        -2736.3700291872597,
+        -3068.9256739820808
+      ]
+    },
+    "280": {
+      "count": 7,
+      "mainCount": 7,
+      "id": "418532274647608",
+      "source": "mapillary",
+      "way": 237658668,
+      "name": "Odessa-Ring",
+      "observed": "2024-10-27T15:11:08.120Z",
+      "direction": "estimate",
+      "point": [
+        377.2635349273111,
+        2458.423062788643
+      ]
+    },
+    "283": {
+      "count": 761,
+      "mainCount": 761,
+      "id": "813877210863388",
+      "source": "mapillary",
+      "way": 240615971,
+      "name": "Donaustaufer Straße",
+      "observed": "2026-06-13T06:21:05.770Z",
+      "direction": "estimate",
+      "point": [
+        676.2224444388773,
+        81.84288159646155
+      ]
+    },
+    "286": {
+      "count": 402,
+      "mainCount": 402,
+      "id": "1490796576424279",
+      "source": "mapillary",
+      "way": 240615971,
+      "name": "Donaustaufer Straße",
+      "observed": "2026-06-13T06:20:36.930Z",
+      "direction": "estimate",
+      "point": [
+        676.2224444388773,
+        82.23400424188026
+      ]
+    },
     "306": {
+      "count": 384,
+      "mainCount": 384,
       "id": "1087040799953918",
+      "source": "mapillary",
       "way": 899204679,
       "name": "Weißenburgstraße",
       "observed": "2026-05-28T11:32:17.570Z",
@@ -127,8 +587,39 @@
         1358.2232114353405
       ]
     },
+    "314": {
+      "count": 238,
+      "mainCount": 238,
+      "id": "949714519116547",
+      "source": "mapillary",
+      "way": 194466638,
+      "name": "A 3",
+      "observed": "2025-08-29T18:30:42.733Z",
+      "direction": "estimate",
+      "point": [
+        -5426.608907318172,
+        3054.782052672893
+      ]
+    },
+    "327": {
+      "count": 9,
+      "mainCount": 9,
+      "id": "844460739809866",
+      "source": "mapillary",
+      "way": 1301056839,
+      "name": "",
+      "observed": "2025-09-08T15:21:54.600Z",
+      "direction": "estimate",
+      "point": [
+        -4768.429737424907,
+        1507.2773135974428
+      ]
+    },
     "350": {
+      "count": 51,
+      "mainCount": 51,
       "id": "328598385331336",
+      "source": "mapillary",
       "way": 144116990,
       "name": "Ostengasse",
       "observed": "2020-06-15T10:00:18.045Z",
@@ -138,8 +629,347 @@
         1039.3939227822123
       ]
     },
+    "357": {
+      "count": 55,
+      "mainCount": 55,
+      "id": "592583170131363",
+      "source": "mapillary",
+      "way": 372075627,
+      "name": "",
+      "observed": "2026-05-28T11:37:23.570Z",
+      "direction": "camera",
+      "point": [
+        -2029.2774251461599,
+        695.5483185053306
+      ]
+    },
+    "1000-31": {
+      "count": 2,
+      "mainCount": 0,
+      "id": "osm-13226662784",
+      "source": "osm_node",
+      "way": 52130926,
+      "name": "Obertraublinger Straße",
+      "observed": null,
+      "direction": "estimate",
+      "point": [
+        457.1536094999087,
+        3755.7890369995484
+      ]
+    },
+    "1004-30[100]": {
+      "count": 1,
+      "mainCount": 0,
+      "id": "osm-9629713962",
+      "source": "osm_node",
+      "way": 1041960636,
+      "name": "Ringstraße",
+      "observed": null,
+      "direction": "feature",
+      "point": [
+        3445.8561494999094,
+        390.917142000007
+      ]
+    },
+    "1012-31": {
+      "count": 2,
+      "mainCount": 0,
+      "id": "osm-13226662800",
+      "source": "osm_node",
+      "way": 36927880,
+      "name": "Franz-Josef-Strauß-Allee",
+      "observed": null,
+      "direction": "estimate",
+      "point": [
+        304.19523899992805,
+        3674.8946744999444
+      ]
+    },
+    "1022-11": {
+      "count": 2,
+      "mainCount": 0,
+      "id": "osm-13226662784",
+      "source": "osm_node",
+      "way": 52130926,
+      "name": "Obertraublinger Straße",
+      "observed": null,
+      "direction": "estimate",
+      "point": [
+        457.1536094999087,
+        3755.7890369995484
+      ]
+    },
+    "1026-30": {
+      "count": 2,
+      "mainCount": 0,
+      "id": "osm-14408628975",
+      "source": "osm_node",
+      "way": 28953420,
+      "name": "Fischmarkt",
+      "observed": null,
+      "direction": "feature",
+      "point": [
+        -2585.965900500053,
+        771.1484444999721
+      ]
+    },
+    "1026-32": {
+      "count": 2,
+      "mainCount": 0,
+      "id": "osm-14408628975",
+      "source": "osm_node",
+      "way": 28953420,
+      "name": "Fischmarkt",
+      "observed": null,
+      "direction": "feature",
+      "point": [
+        -2585.965900500053,
+        771.1484444999721
+      ]
+    },
+    "1026-35": {
+      "count": 2,
+      "mainCount": 0,
+      "id": "osm-14408628975",
+      "source": "osm_node",
+      "way": 28953420,
+      "name": "Fischmarkt",
+      "observed": null,
+      "direction": "feature",
+      "point": [
+        -2585.965900500053,
+        771.1484444999721
+      ]
+    },
+    "108-7": {
+      "count": 1,
+      "mainCount": 1,
+      "id": "osm-14412230434",
+      "source": "osm_node",
+      "way": 26086324,
+      "name": "Hintere Keilbergstraße",
+      "observed": null,
+      "direction": "feature",
+      "point": [
+        2257.6988115,
+        -1976.9692635000924
+      ]
+    },
+    "121-10": {
+      "count": 4,
+      "mainCount": 4,
+      "id": "213326863726798",
+      "source": "mapillary",
+      "way": 37554810,
+      "name": "",
+      "observed": "2019-11-03T12:03:28.935Z",
+      "direction": "estimate",
+      "point": [
+        -2027.3208877802465,
+        1769.7944284404145
+      ]
+    },
+    "121-20": {
+      "count": 2,
+      "mainCount": 2,
+      "id": "769599360366684",
+      "source": "mapillary",
+      "way": 37802473,
+      "name": "Thundorferstraße",
+      "observed": "2020-06-03T14:16:20.000Z",
+      "direction": "estimate",
+      "point": [
+        -2269.5402136803245,
+        805.0758851407473
+      ]
+    },
+    "209-10": {
+      "count": 36,
+      "mainCount": 36,
+      "id": "301784943011188",
+      "source": "mapillary",
+      "way": 1049405048,
+      "name": "Edisonstraße",
+      "observed": "2026-02-07T13:55:28.492Z",
+      "direction": "estimate",
+      "point": [
+        1816.4924212932017,
+        4699.014924299745
+      ]
+    },
+    "209-30": {
+      "count": 364,
+      "mainCount": 364,
+      "id": "1468946960699203",
+      "source": "mapillary",
+      "way": 9209897,
+      "name": "Straubinger Straße",
+      "observed": "2026-06-13T06:26:45.380Z",
+      "direction": "estimate",
+      "point": [
+        957.1812101840403,
+        1617.6034071103577
+      ]
+    },
+    "211-10": {
+      "count": 12,
+      "mainCount": 12,
+      "id": "1746455139540698",
+      "source": "mapillary",
+      "way": 898365241,
+      "name": "Landshuter Straße",
+      "observed": "2024-10-27T17:42:02.840Z",
+      "direction": "estimate",
+      "point": [
+        -2042.9731867075536,
+        1434.510242600197
+      ]
+    },
+    "214-10": {
+      "count": 13,
+      "mainCount": 13,
+      "id": "1092153832774643",
+      "source": "mapillary",
+      "way": 904084382,
+      "name": "Furtmayrstraße",
+      "observed": "2026-05-26T09:27:40.160Z",
+      "direction": "estimate",
+      "point": [
+        -1157.4443748951528,
+        2127.401108274526
+      ]
+    },
+    "220-10": {
+      "count": 37,
+      "mainCount": 37,
+      "id": "1317566619734339",
+      "source": "mapillary",
+      "way": 5122235,
+      "name": "Drehergasse",
+      "observed": "2026-05-26T08:14:33.540Z",
+      "direction": "estimate",
+      "point": [
+        -2267.1923688412285,
+        45.46859668985132
+      ]
+    },
+    "222-10": {
+      "count": 9,
+      "mainCount": 9,
+      "id": "526478363561304",
+      "source": "mapillary",
+      "way": 477245277,
+      "name": "Landshuter Straße",
+      "observed": "2026-05-28T11:28:59.570Z",
+      "direction": "estimate",
+      "point": [
+        -1164.0966019392583,
+        2114.880571728964
+      ]
+    },
+    "244.1": {
+      "count": 1,
+      "mainCount": 1,
+      "id": "osm-7816865193",
+      "source": "osm_node",
+      "way": 9931121,
+      "name": "Blumenstraße",
+      "observed": null,
+      "direction": "estimate",
+      "point": [
+        -1261.248228000019,
+        1707.1768349997228
+      ]
+    },
+    "274-10": {
+      "count": 5,
+      "mainCount": 5,
+      "id": "234078398484855",
+      "source": "mapillary",
+      "way": 324825749,
+      "name": "",
+      "observed": "2019-01-31T10:31:19.000Z",
+      "direction": "estimate",
+      "point": [
+        -4397.470252847728,
+        593.4549316610717
+      ]
+    },
+    "274-100": {
+      "count": 183,
+      "mainCount": 183,
+      "id": "1771841287025709",
+      "source": "mapillary",
+      "way": 1567034434,
+      "name": "A 3",
+      "observed": "2025-09-08T15:18:59.366Z",
+      "direction": "estimate",
+      "point": [
+        -3920.0751355648613,
+        4087.6054547402696
+      ]
+    },
+    "274-120": {
+      "count": 28,
+      "mainCount": 28,
+      "id": "1192326812913006",
+      "source": "mapillary",
+      "way": 494232980,
+      "name": "A 93",
+      "observed": "2025-09-08T15:25:37.466Z",
+      "direction": "estimate",
+      "point": [
+        -2732.456954455433,
+        -3085.7343420759476
+      ]
+    },
+    "274-130": {
+      "count": 3,
+      "mainCount": 3,
+      "id": "24392802127038290",
+      "source": "mapillary",
+      "way": 164424893,
+      "name": "A 93",
+      "observed": "2025-08-29T18:28:39.400Z",
+      "direction": "estimate",
+      "point": [
+        -4898.735125994739,
+        1669.2461638469476
+      ]
+    },
+    "274-15": {
+      "count": 1,
+      "mainCount": 1,
+      "id": "558876792167556",
+      "source": "mapillary",
+      "way": 1027110043,
+      "name": "Wernerwerkstraße",
+      "observed": "2018-08-06T13:16:46.286Z",
+      "direction": "estimate",
+      "point": [
+        -5318.608044719753,
+        566.0738838533304
+      ]
+    },
+    "274-20": {
+      "count": 4,
+      "mainCount": 4,
+      "id": "167218302014759",
+      "source": "mapillary",
+      "way": 146071904,
+      "name": "",
+      "observed": "2019-04-16T13:03:51.000Z",
+      "direction": "estimate",
+      "point": [
+        -5441.087283825931,
+        541.4310566703291
+      ]
+    },
     "274-30": {
+      "count": 197,
+      "mainCount": 197,
       "id": "1882515495770463",
+      "source": "mapillary",
       "way": 33906764,
       "name": "Weißenburgstraße",
       "observed": "2026-05-28T11:32:59.010Z",
@@ -148,7 +978,270 @@
         -1303.010754919109,
         1195.481058948419
       ]
+    },
+    "274-35": {
+      "count": 1,
+      "mainCount": 1,
+      "id": "235256625024542",
+      "source": "mapillary",
+      "way": 344852181,
+      "name": "",
+      "observed": "2019-01-31T10:13:01.000Z",
+      "direction": "estimate",
+      "point": [
+        -2016.3642785311315,
+        4115.003922875857
+      ]
+    },
+    "274-40": {
+      "count": 22,
+      "mainCount": 22,
+      "id": "2502185733490968",
+      "source": "mapillary",
+      "way": 409310705,
+      "name": "Lappersdorfer Kreisel",
+      "observed": "2025-08-16T09:15:47.802Z",
+      "direction": "estimate",
+      "point": [
+        -2388.8889930010414,
+        -1572.7494934661654
+      ]
+    },
+    "274-5": {
+      "count": 2,
+      "mainCount": 2,
+      "id": "519269595888171",
+      "source": "mapillary",
+      "way": 256019807,
+      "name": "",
+      "observed": "2019-04-16T13:26:38.000Z",
+      "direction": "estimate",
+      "point": [
+        -6150.527732706127,
+        758.1352340064064
+      ]
+    },
+    "274-50": {
+      "count": 81,
+      "mainCount": 81,
+      "id": "988903052874288",
+      "source": "mapillary",
+      "way": 1049405048,
+      "name": "Edisonstraße",
+      "observed": "2026-06-13T06:39:45.020Z",
+      "direction": "estimate",
+      "point": [
+        1786.3617458581355,
+        4704.88666113604
+      ]
+    },
+    "274-60": {
+      "count": 84,
+      "mainCount": 84,
+      "id": "1019347613187735",
+      "source": "mapillary",
+      "way": 128732024,
+      "name": "Pilsen-Allee",
+      "observed": "2026-06-13T06:09:02.010Z",
+      "direction": "estimate",
+      "point": [
+        13.347584867420403,
+        -3194.012211344136
+      ]
+    },
+    "274-70": {
+      "count": 72,
+      "mainCount": 72,
+      "id": "3877112769191788",
+      "source": "mapillary",
+      "way": 1051915437,
+      "name": "",
+      "observed": "2026-06-13T06:42:10.260Z",
+      "direction": "estimate",
+      "point": [
+        1473.7070747851756,
+        5301.879046011478
+      ]
+    },
+    "274-80": {
+      "count": 137,
+      "mainCount": 137,
+      "id": "1523101662129635",
+      "source": "mapillary",
+      "way": 308799839,
+      "name": "A 93",
+      "observed": "2026-01-31T10:44:09.912Z",
+      "direction": "estimate",
+      "point": [
+        -5057.214652633724,
+        2279.2148669514027
+      ]
+    },
+    "274-90": {
+      "count": 1,
+      "mainCount": 1,
+      "id": "1943558123123089",
+      "source": "mapillary",
+      "way": 5009732,
+      "name": "A 93",
+      "observed": "2025-08-03T17:20:49.600Z",
+      "direction": "estimate",
+      "point": [
+        -4238.990726208744,
+        95.53219053777735
+      ]
+    },
+    "274.1": {
+      "count": 97,
+      "mainCount": 97,
+      "id": "2626324310893700",
+      "source": "mapillary",
+      "way": 477245274,
+      "name": "Landshuter Straße",
+      "observed": "2026-05-26T09:27:59.840Z",
+      "direction": "estimate",
+      "point": [
+        -1105.7917884350393,
+        2187.2653149863922
+      ]
+    },
+    "274.2": {
+      "count": 11,
+      "mainCount": 11,
+      "id": "1217547106249197",
+      "source": "mapillary",
+      "way": 770595713,
+      "name": "Maximilianstraße",
+      "observed": "2026-05-26T09:20:06.600Z",
+      "direction": "camera",
+      "point": [
+        -2183.0612621069527,
+        1474.805868025955
+      ]
+    },
+    "325.1": {
+      "count": 68,
+      "mainCount": 68,
+      "id": "369864791193721",
+      "source": "mapillary",
+      "way": 6010044,
+      "name": "Wöhrdstraße",
+      "observed": "2026-05-28T11:36:21.410Z",
+      "direction": "camera",
+      "point": [
+        -1693.9269206286046,
+        703.3716442333938
+      ]
+    },
+    "325.2": {
+      "count": 26,
+      "mainCount": 26,
+      "id": "592583083464705",
+      "source": "mapillary",
+      "way": 6010820,
+      "name": "Proskestraße",
+      "observed": "2026-05-28T11:37:44.090Z",
+      "direction": "estimate",
+      "point": [
+        -2053.929795956669,
+        597.7576800616691
+      ]
+    },
+    "330.1": {
+      "count": 56,
+      "mainCount": 56,
+      "id": "1441574447543909",
+      "source": "mapillary",
+      "way": 8063273,
+      "name": "",
+      "observed": "2026-02-07T14:11:17.917Z",
+      "direction": "estimate",
+      "point": [
+        -2433.106737470684,
+        -1867.9508812048728
+      ]
+    },
+    "330.2": {
+      "count": 9,
+      "mainCount": 9,
+      "id": "24949657891295708",
+      "source": "mapillary",
+      "way": 32086060,
+      "name": "",
+      "observed": "2025-08-29T18:33:02.100Z",
+      "direction": "estimate",
+      "point": [
+        -7195.318686103878,
+        3507.9639105687916
+      ]
+    },
+    "331.1": {
+      "count": 10,
+      "mainCount": 10,
+      "id": "1228887532765475",
+      "source": "mapillary",
+      "way": 27714022,
+      "name": "B 16",
+      "observed": "2026-02-07T14:10:29.116Z",
+      "direction": "estimate",
+      "point": [
+        -2179.5394948483085,
+        -2398.100824856362
+      ]
+    },
+    "454-10": {
+      "count": 1,
+      "mainCount": 1,
+      "id": "osm-89009014",
+      "source": "osm_node",
+      "way": 1165460833,
+      "name": "Am Ölberg",
+      "observed": null,
+      "direction": "estimate",
+      "point": [
+        -2832.753424500055,
+        1164.3562034998845
+      ]
     }
+  },
+  "signRecords": 8320,
+  "grades": {
+    "east": {
+      "way": 188500552,
+      "name": "Pilsen-Allee",
+      "metres": 416.2,
+      "rise": 1.38
+    },
+    "south": {
+      "way": 898365245,
+      "name": "Sternbergstraße",
+      "metres": 116,
+      "rise": 1.35
+    }
+  },
+  "alley": {
+    "way": 5122235,
+    "name": "Drehergasse",
+    "metres": 89.2,
+    "rise": -1.46
+  },
+  "living": {
+    "way": 5082130,
+    "name": "Gerbergasse",
+    "metres": 100.3,
+    "rise": -1.01
+  },
+  "zone": {
+    "way": 5082137,
+    "name": "Am Prebrunntor",
+    "metres": 83,
+    "rise": 1.03
+  },
+  "underpass": {
+    "way": 9931143,
+    "name": "Sternbergstraße",
+    "metres": 28.5,
+    "rise": -0.3
   },
   "block": 116,
   "blockLink": {

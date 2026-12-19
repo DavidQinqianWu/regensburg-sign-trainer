@@ -7,6 +7,9 @@ type Restriction = {
   from: number;
   via: number;
   to: number;
+  // An authored cross street can continue through the via node as a
+  // single way. Its two departing edges then have the same way ID.
+  toReverse?: boolean;
   rule: string;
 };
 export type RoutingData = {
@@ -121,6 +124,7 @@ export function buildRouting(roads: Road[], data: RoutingData) {
         return false;
       const matches = (r: Restriction) =>
         r.to === next.road.id &&
+        (r.toReverse === undefined || r.toReverse === next.reverse) &&
         (r.from !== r.to || r.rule.endsWith("_u_turn") === backtrack);
       if (only.length && !only.some(matches)) return false;
       return !applicable.some((r) => r.rule.startsWith("no_") && matches(r));
