@@ -1,6 +1,7 @@
 import { approachMap } from "./approaches.ts";
 import { buildControlGroups } from "./controlGroups.ts";
-import { inferredDirection, signCounts, signDetails } from "./evidence.ts";
+import { signCounts, signDetails } from "./evidence.ts";
+import { inferredMarkers } from "./signInference.ts";
 import { roadWidth } from "./lanes.ts";
 import { installPicker } from "./roadPicker.ts";
 import "leaflet/dist/leaflet.css";
@@ -42,9 +43,11 @@ map.attributionControl.addAttribution(
 );
 const model = approachMap(city, traffic);
 const controls = buildControlGroups(model, traffic);
+const proposed = inferredMarkers(model, traffic);
+const markers = [...traffic.signs, ...proposed];
 const picker = installPicker(map, net, ll, model, (edge) => {
   const groups = controls.forEdge(edge);
-  const signs = traffic.signs.filter(
+  const signs = markers.filter(
     (s) => s.candidateWay === edge.road.id && s.match?.reverse === edge.reverse,
   );
   const verified = groups.filter((g) => g.scorable).length;
@@ -77,15 +80,15 @@ document.getElementById("audit-counts")!.textContent =
   "\n灯组 " +
   controls.groups.length +
   " · 灯头 " +
-  controls.heads.length;
+  controls.heads.length +
+  " · 补牌组合 " +
+  proposed.length;
 const drawn = L.layerGroup().addTo(map);
 const signs = new Map<string, L.Icon>();
 const codes = new Set([
   "205",
   "206",
-  ...traffic.signs.flatMap((s) =>
-    s.code && supportedFace(s.code) ? [s.code] : [],
-  ),
+  ...markers.flatMap((s) => (s.code && supportedFace(s.code) ? [s.code] : [])),
 ]);
 await Promise.all(
   [...codes].map(async (code) =>
@@ -244,8 +247,8 @@ function redraw() {
     }
   }
   if (zoom >= 16) {
-    for (const s of traffic.signs) {
-      if (!(inferredDirection(s) ? inferred : observed).checked) continue;
+    for (const s of markers) {
+      if (!(s.inference ? inferred : observed).checked) continue;
       const pt: L.LatLngTuple = [s.lat, s.lng];
       if (!bounds.contains(pt)) continue;
       count++;
@@ -265,7 +268,9 @@ function redraw() {
         const street = byId.get(s.candidateWay ?? -1)?.name;
         popup(
           pt,
-          (s.code ? "StVO " + s.code + " · " : "") + name,
+          (s.inference ? "推断 · " : "") +
+            (s.code ? "StVO " + s.code + " · " : "") +
+            name,
           signDetails(s, street),
         );
       });
@@ -409,6 +414,25 @@ document.getElementById("coverage")!.textContent =
   model.junctions.rings.filter((r) => r.closed).length +
   " 个可完整绕行";
 const selected = new URLSearchParams(location.search).get("pilot");
+const params = new URLSearchParams(location.search);
+const eventPoint: Point = [Number(params.get("x")), Number(params.get("z"))];
+if (
+  params.has("x") &&
+  params.has("z") &&
+  eventPoint.every(Number.isFinite) &&
+  Math.hypot(...eventPoint) < 20000
+) {
+  map.setView(ll(eventPoint), 19);
+  L.circleMarker(ll(eventPoint), {
+    radius: 10,
+    color: "#fff",
+    weight: 3,
+    fillColor: "#be2037",
+    fillOpacity: 1,
+  })
+    .addTo(map)
+    .bindTooltip("复盘位置", { permanent: true });
+}
 if (selected !== null)
   document
     .querySelectorAll<HTMLButtonElement>("#pilots button")

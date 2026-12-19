@@ -10,6 +10,7 @@ export interface Marker {
   correctionId?: string;
   match?: import("./signEvidence.ts").SignMatch;
   stack?: string[];
+  inference?: import("./signInference.ts").Candidate;
   candidateWay: number | null;
   offset: number | null;
 }

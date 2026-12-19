@@ -3,6 +3,7 @@ const pictures: Record<string, string> = {
   "102": "0290",
   "114": "0350",
   "121-10": "0380",
+  "121-20": "0380",
   "123": "0390",
   "124": "0400",
   "131": "0420",
@@ -101,7 +102,7 @@ export async function signFace(code: string) {
     const img = new Image();
     img.src = "/signs/" + pictures[code] + ".jpg";
     await img.decode();
-    if (code.endsWith("-10")) {
+    if (code === "121-20" || (code.endsWith("-10") && code !== "121-10")) {
       c.translate(256, 0);
       c.scale(-1, 1);
     }

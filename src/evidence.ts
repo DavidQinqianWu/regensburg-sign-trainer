@@ -43,6 +43,16 @@ export function signCounts(signs: Marker[]) {
   return counts;
 }
 export function signDetails(s: Marker, street?: string) {
+  if (s.inference) {
+    const c = s.inference;
+    return [
+      "推断补牌 · 无现场确认",
+      c.basis,
+      (street ?? "道路") + " #" + c.way + " · " + Math.round(c.heading) + "°",
+      "规则 " + c.version,
+      c.evidence.join(" · "),
+    ].join("\n");
+  }
   const m = s.match;
   return [
     (s.id.startsWith("osm-") ? "OSM " : "Mapillary ") +

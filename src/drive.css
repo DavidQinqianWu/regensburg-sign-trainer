@@ -504,10 +504,6 @@ kbd {
   gap: 6px;
   cursor: pointer;
 }
-#free {
-  margin: 0;
-  accent-color: #286cf2;
-}
 #instruction {
   max-width: 266px;
 }
@@ -870,5 +866,229 @@ kbd {
     top: 15px;
     bottom: auto;
     max-height: calc(100% - 140px);
+  }
+}
+#mode,
+#options,
+#views button,
+#playback button {
+  background: #e8f1ff15;
+  color: #eef6ff;
+  border: 1px solid #e8f1ff30;
+  border-radius: 8px;
+  padding: 6px 9px;
+  font: 600 13px system-ui;
+  cursor: pointer;
+}
+#mode {
+  background: #1466df;
+}
+#mode option {
+  color: white;
+  background: #16314a;
+}
+#mode-caption {
+  font-size: 12px;
+  color: #c1d9ed;
+  margin-top: 8px;
+}
+#views {
+  bottom: 42px;
+  right: 2.2vw;
+  padding: 6px;
+  border-radius: 12px;
+  display: flex;
+  gap: 4px;
+}
+#views button.down,
+#playback button:hover,
+#options:hover {
+  background: #2469de;
+}
+#drive .keys {
+  bottom: 105px;
+}
+#settings {
+  width: min(415px, 92vw);
+  padding: 24px;
+  border: none;
+  border-radius: 20px;
+  color: var(--ink);
+  max-height: 85dvh;
+  touch-action: pan-y;
+}
+#settings::backdrop {
+  background: #101b3075;
+}
+#settings h2 {
+  margin: 0 0 16px;
+}
+#settings form {
+  display: grid;
+  gap: 12px;
+}
+#settings label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+#settings select,
+#settings input[type="number"] {
+  margin-left: auto;
+  width: 58%;
+  border: 1px solid #dae2eb;
+  background: #f4f7fc;
+  padding: 9px;
+  border-radius: 8px;
+  color: var(--ink);
+}
+#settings p,
+#report p {
+  font-size: 13px;
+  color: #55657b;
+  line-height: 1.55;
+  margin: 5px 0;
+}
+#settings form > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+#settings button[type="submit"] {
+  color: white;
+  background: var(--blue);
+}
+#settings summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 14px;
+}
+#overlay {
+  touch-action: pan-y;
+}
+#overlay section {
+  width: min(490px, 93%);
+  max-height: 92%;
+  overflow: auto;
+}
+#report > div {
+  border-top: 1px solid #dfe6f0;
+  margin-top: 8px;
+  padding-top: 7px;
+}
+#report > div button {
+  padding: 0;
+  margin: 0 12px 0 0;
+  background: none;
+  color: #175ec2;
+  border: none;
+  text-align: left;
+}
+#report a {
+  color: #185dbf;
+  font-size: 13px;
+}
+#playback {
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 42px;
+  width: min(580px, 95vw);
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#playback input {
+  min-width: 50px;
+  flex: 1;
+}
+#elapsed {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+#drive.replaying
+  :is(
+    .keys,
+    .signals,
+    .help,
+    #views,
+    .task #mode,
+    .task #source,
+    #options,
+    #pick-road,
+    #progress
+  ) {
+  display: none;
+}
+@media (max-width: 1050px) {
+  #drive .keys {
+    bottom: 108px;
+  }
+  #views {
+    right: 2%;
+    bottom: 36px;
+  }
+  #views button {
+    font-size: 12px;
+    padding: 5px;
+  }
+}
+@media (max-width: 680px) {
+  #drive .keys {
+    bottom: 22px;
+  }
+  #views {
+    right: 2%;
+    bottom: 92px;
+    gap: 2px;
+    padding: 4px;
+  }
+  #views button {
+    font-size: 11px;
+    padding: 7px 4px;
+  }
+  #drive .dashboard {
+    bottom: 138px;
+    transform: scale(0.62);
+  }
+  #drive .signals {
+    bottom: 140px;
+    left: auto;
+    right: 2%;
+    padding: 4px;
+  }
+  #drive .signals button {
+    font-size: 12px;
+    padding: 8px 6px;
+  }
+  #mode,
+  #options {
+    font-size: 11px;
+    padding: 4px;
+  }
+  #mode-caption {
+    font-size: 10px;
+    margin-top: 4px;
+  }
+  #drive #radar {
+    top: 125px;
+  }
+  #drive #focus-sign {
+    top: 225px;
+  }
+  #drive #notice {
+    top: 173px;
+    max-width: 58%;
+    font-size: 12px;
+    padding: 7px 9px;
+  }
+  #playback {
+    gap: 5px;
+    padding: 7px;
+  }
+  #playback button {
+    font-size: 12px;
+    padding: 6px;
   }
 }

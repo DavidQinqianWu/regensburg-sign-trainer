@@ -17,14 +17,21 @@ import {
   type Point,
 } from "./roads.ts";
 import type { Traffic } from "./traffic.ts";
+import type { View } from "./examiner.ts";
+import type { Actor } from "./trafficSimulation.ts";
+import { createTrafficModels } from "./trafficModels.ts";
+import type { SignalCycle } from "./signalCycle.ts";
+import type { Scenario } from "./scenario.ts";
 export async function createScene(
   canvas: HTMLCanvasElement,
   net: Network,
   traffic: Traffic,
+  scenario?: Scenario,
 ) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(1.75, devicePixelRatio));
   const scene = new T.Scene();
+  const updateTraffic = createTrafficModels(scene, net);
   scene.background = new T.Color(0x92cff4);
   scene.fog = new T.FogExp2(0xd6e8ed, 0.01);
   const camera = new T.PerspectiveCamera(54, 1, 0.1, 320);
@@ -58,6 +65,37 @@ export async function createScene(
   const white = 0xfaf8ed,
     slate = 0x344354;
   const { height } = net;
+  // Temporary narrowing stays on the opposing side of this exercise.
+  if (scenario?.kind === "works") {
+    const segment = net.segments.find(
+      (s) => s.road.id === scenario.way && s.i === scenario.segment,
+    )!;
+    for (let d = 78; d <= 122; d += 4) {
+      const taper = Math.min(1, (d - 78) / 12, (122 - d) / 12);
+      const pos = move(
+        segment.a,
+        segment.yaw,
+        d,
+        -laneWidth(segment.road) * (0.9 - 0.58 * taper),
+      );
+      const post = new T.Group();
+      post.position.set(pos[0], height(pos), pos[1]);
+      post.rotation.y = -segment.yaw;
+      shape(post, slate, 0, 0.065, 0, 0.54, 0.13, 0.43);
+      for (let k = 0; k < 4; k++)
+        shape(
+          post,
+          k % 2 ? 0xff5426 : white,
+          0,
+          0.24 + 0.19 * k,
+          0,
+          0.24,
+          0.19,
+          0.09,
+        );
+      scene.add(post);
+    }
+  }
   const faces = new Map<string, HTMLCanvasElement>();
   const boards = new Map<string, T.MeshBasicMaterial>();
   const codes = new Set([
@@ -79,7 +117,12 @@ export async function createScene(
   );
   const panel = new T.PlaneGeometry(1.25, 1.25);
   const bulbGeo = new T.CircleGeometry(0.24, 24);
-  const lamps: { bulbs: T.MeshBasicMaterial[]; yaw: number }[] = [];
+  const lamps: {
+    bulbs: T.MeshBasicMaterial[];
+    yaw: number;
+    way: number;
+    node?: number;
+  }[] = [];
   let visibleSigns: Traffic["signs"] = [];
   const undirected: T.Group[] = [];
   const city = new T.Group();
@@ -386,7 +429,7 @@ export async function createScene(
           bulbs.push(mat);
         }
       }
-      lamps.push({ bulbs, yaw });
+      lamps.push({ bulbs, yaw, way: road.id, node });
     }
     for (const [vertices, color] of [
       [ground, 0xa2bd85],
@@ -420,34 +463,39 @@ export async function createScene(
     yaw: number,
     braking: boolean,
     blink: number,
-    phase: number,
-    approach: number,
-    opposite: number,
     active: Road,
+    seconds: number,
+    view: View,
+    actors: Actor[],
+    cycle: SignalCycle,
   ) {
     loadArea(p, active);
+    const phases = lamps.map((l) =>
+      cycle.forControl(l.node, l.way, l.yaw, seconds),
+    );
     const state = [
       p[0],
       p[1],
       yaw,
       braking,
       blink,
-      phase,
-      approach,
-      opposite,
+      ...phases,
+      view,
+      active.id,
+      actors.length ? seconds : "",
       canvas.width,
       canvas.height,
     ].join(",");
     if (previous === state) return;
     previous = state;
+    updateTraffic(actors, seconds);
     const y = height(p);
     car.position.set(p[0], y, p[1]);
     const pitch = Math.atan(net.grade(p, yaw));
     car.rotation.set(pitch, -yaw, 0, "YXZ");
     updateLights(braking, blink);
-    for (const lamp of lamps) {
-      const active = Math.abs(Math.cos(lamp.yaw - approach)) > 0.707;
-      const state = active ? phase : opposite;
+    for (const [index, lamp] of lamps.entries()) {
+      const state = phases[index]!;
       lamp.bulbs.forEach((m, j) => {
         const i = j % 3;
         m.color.set(
@@ -458,9 +506,28 @@ export async function createScene(
       });
     }
     for (const marker of undirected) marker.rotation.y = -yaw;
-    const back = move(p, yaw, camera.aspect < 1 ? -9.65 : -8.8);
-    camera.position.set(back[0], y + 4.3, back[1]);
-    camera.rotation.set(-0.205 + pitch * 0.45, -yaw, 0, "YXZ");
+    const chase = view === "chase";
+    car.visible = chase;
+    const shoulder = view.endsWith("Shoulder");
+    const side = view.startsWith("left")
+      ? -1
+      : view.startsWith("right")
+        ? 1
+        : 0;
+    const eye = chase
+      ? move(p, yaw, camera.aspect < 1 ? -9.65 : -8.8)
+      : move(p, yaw, 0.5, shoulder ? -0.38 : side * 0.96);
+    const look = chase
+      ? yaw
+      : yaw + (shoulder ? side * 1.95 : Math.PI - side * 0.38);
+    camera.position.set(eye[0], y + (chase ? 4.3 : 1.43), eye[1]);
+    camera.rotation.set(
+      chase ? -0.205 + pitch * 0.45 : -0.07 + Math.atan(net.grade(p, look)),
+      -look,
+      0,
+      "YXZ",
+    );
+    canvas.style.transform = !chase && !shoulder ? "scaleX(-1)" : "";
     renderer.render(scene, camera);
   }
   return {

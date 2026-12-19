@@ -60,8 +60,7 @@
             观测和人工修正</label
           >
           <label
-            ><input id="inferred" type="checkbox" checked />
-            推测朝向和模拟补牌</label
+            ><input id="inferred" type="checkbox" checked /> 显示推断补牌</label
           >
           <label
             ><input id="observations" type="checkbox" />
@@ -95,8 +94,13 @@
       <canvas id="world"></canvas>
       <section class="task glass">
         <div class="eyebrow">
-          <label><input id="free" type="checkbox" /> 自由驾驶</label>
+          <select id="mode" aria-label="驾驶模式">
+            <option value="familiar">道路熟悉</option>
+            <option value="training">强化训练</option>
+            <option value="exam">模拟考试</option>
+          </select>
           <span id="round"></span>
+          <button id="options" aria-label="驾驶设置">设置</button>
         </div>
         <select id="source" aria-label="选择路口"></select
         ><strong id="instruction"></strong>
@@ -104,11 +108,19 @@
           <span id="distance"></span><a id="original" hidden>街景原图 ↗</a>
         </div>
         <div id="progress"></div>
+        <div id="mode-caption"></div>
         <a id="pick-road" href="?map&amp;pilot=2">在地图选择试驾路口 →</a>
       </section>
       <canvas id="radar" width="360" height="360"></canvas>
       <div id="notice" role="status"></div>
       <div id="focus-sign"></div>
+      <div id="views" class="glass" aria-label="按住观察，松开回到跟车视角">
+        <button data-key="KeyZ">左肩 Z</button>
+        <button data-key="KeyA">左镜 A</button>
+        <button data-key="KeyS">内镜 S</button>
+        <button data-key="KeyD">右镜 D</button>
+        <button data-key="KeyC">右肩 C</button>
+      </div>
       <div class="dashboard glass">
         <span id="gear">D</span><b id="speed">0</b> km/h
         <div><i id="meter"></i></div>
@@ -127,7 +139,7 @@
       </div>
       <div class="help">
         <button id="hint">提示 <kbd>H</kbd></button
-        ><button id="skip">下一题 →</button>
+        ><button id="skip">下一题 →</button><button id="end">结束复盘</button>
       </div>
       <small
         ><a href="https://osm.org/copyright" target="_blank">© OpenStreetMap</a>
@@ -145,9 +157,88 @@
           <h1 id="headline"></h1>
           <p id="reason"></p>
           <p id="advice"></p>
+          <div id="report" hidden></div>
           <button id="continue"></button><button id="retry">重练本题</button>
+          <button id="review" hidden>回放驾驶</button>
         </section>
       </div>
+      <div id="playback" class="glass" hidden>
+        <button id="play">暂停</button>
+        <input
+          id="seek"
+          type="range"
+          min="0"
+          max="1"
+          value="0"
+          step="1"
+          aria-label="驾驶回放进度"
+        />
+        <span id="elapsed"></span><button id="exit-replay">回到复盘</button>
+      </div>
+      <dialog id="settings">
+        <form method="dialog" id="preferences">
+          <h2>驾驶设置</h2>
+          <label id="topic-row"
+            >专项练习
+            <select id="topic">
+              <option value="lesson">路口指令</option>
+              <option value="right-before-left">右方优先</option>
+              <option value="roundabout">环岛通行</option>
+              <option value="merge">高速汇入</option>
+              <option value="works">施工路段</option>
+            </select>
+          </label>
+          <label id="route-row">模拟路线<select id="route"></select></label>
+          <label
+            >交通密度
+            <select id="density">
+              <option value="0">无</option>
+              <option value="1">少量</option>
+              <option value="2">适中</option>
+              <option value="3">较多</option>
+            </select>
+          </label>
+          <label id="seed-row"
+            >场景编号<input
+              type="number"
+              id="seed"
+              min="0"
+              max="999999"
+              required
+          /></label>
+          <label id="inference-row"
+            ><input type="checkbox" id="show-inferred" /> 显示推断补牌</label
+          >
+          <label id="feedback-row"
+            ><input type="checkbox" id="feedback" /> 实时动作反馈</label
+          >
+          <label id="hazard-row"
+            ><input type="checkbox" id="hazard" /> 突发行人横穿练习</label
+          >
+          <label id="speed-row"
+            ><input type="checkbox" id="score-speed" />
+            评估超速（仅限已验证区间）</label
+          >
+          <label id="voice-row"
+            ><input type="checkbox" id="voice" /> 本地德语语音指令</label
+          >
+          <p id="topic-help">
+            右方优先、环岛和汇入专项中，奇数编号有来车，偶数编号畅通。右方优先 3
+            号练习连续车流。突发行人建议选施工路段。
+          </p>
+          <p id="exam-help">
+            已排除已知冲突路段。路线仅供模拟，未核实的停止线和灯组不扣分。设备没有本地德语语音时显示文字。
+          </p>
+          <p>
+            相同场景编号可以重复练习。信号周期与动态交通由程序模拟。按住 A / S /
+            D 看后视镜，Z / C 过肩观察。
+          </p>
+          <div>
+            <button type="button" id="cancel-settings">取消</button
+            ><button type="submit">应用并重开</button>
+          </div>
+        </form>
+      </dialog>
     </main>
     <main class="layout" hidden>
       <div class="stage">

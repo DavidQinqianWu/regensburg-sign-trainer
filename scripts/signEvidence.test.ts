@@ -92,6 +92,8 @@ test("lane indices require explicit matching lane evidence", () => {
   assert.deepEqual(match.match.lanes, [1]);
 });
 test("stacks retain all plates and speed faces use explicit regulatory values", () => {
+  assert.equal(displayCode("warning--road-narrows-left--g1", null), "121-20");
+  assert.equal(displayCode("warning--road-narrows-right--g1", null), "121-10");
   assert.deepEqual(osmSignStack("DE:240,1000-31,1022-11"), [
     "240",
     "1000-31",
