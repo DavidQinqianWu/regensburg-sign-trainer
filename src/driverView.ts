@@ -1,7 +1,23 @@
 import * as T from "three";
 import type { View } from "./examiner.ts";
+import { shoulderSeconds } from "./observation.ts";
 
 const shoulderAngle = T.MathUtils.degToRad(112);
+
+// Keep 62° vertically on wide displays, 90° across near-square screens,
+// and at least 74° across tall phones to show the kerbside signal at the
+// line. Maintain a constant focal length throughout each drive.
+export function driverFieldOfView(aspect: number) {
+  const minHalfWidth = Math.tan(T.MathUtils.degToRad(37));
+  const halfHeight = T.MathUtils.clamp(
+    1 / aspect,
+    Math.tan(T.MathUtils.degToRad(31)),
+    1,
+  );
+  return T.MathUtils.radToDeg(
+    2 * Math.atan(Math.max(halfHeight, minHalfWidth / aspect)),
+  );
+}
 
 // Rotate about the driver's eye, never about the centre of the road. Use
 // simulation time so holding a key works at rest and pausing freezes the view.
@@ -17,7 +33,7 @@ export function headTurn() {
           : 0;
     const dt = time - last;
     last = time;
-    const step = (shoulderAngle * dt) / 0.165;
+    const step = (shoulderAngle * dt) / shoulderSeconds;
     if (
       snap ||
       dt < 0 ||
@@ -131,7 +147,7 @@ export function driverCabin() {
       .copy(eye)
       .applyQuaternion(cabin.quaternion)
       .add(cabin.position);
-    camera.rotation.set(-0.09, -look, 0, "YXZ");
+    camera.rotation.set(-0.035, -look, 0, "YXZ");
     camera.quaternion.premultiply(cabin.quaternion);
   }
   return { cabin, place };

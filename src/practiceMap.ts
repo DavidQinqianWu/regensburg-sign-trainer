@@ -28,9 +28,11 @@ const coordinates = ([x, z]: Point) => ({
   lng: 12.13 + x / 72945,
 });
 
-// Set the pole beyond the stop bar, on the outside of the rounded kerb.
+// The low repeaters must remain in the driver's view at the stop bar.
+// At this setback the masts still stand outside the rounded kerbs.
+const signalAdvance = 2.85;
 export const practiceSignalPole = (line: Point, yaw: number, edge: number) =>
-  move(line, yaw, 1.48, edge + 0.53);
+  move(line, yaw, signalAdvance, edge + 0.53);
 function arc(
   cx: number,
   cz: number,
@@ -388,7 +390,7 @@ export function practiceMap() {
       if (r === south)
         traffic.observations.push({
           ...head,
-          ...coordinates(move(p, yaw, 1.48, 0)),
+          ...coordinates(move(p, yaw, signalAdvance, 0)),
           id: "head-left-" + node,
           movement: "left",
         });
@@ -564,7 +566,7 @@ export function practiceMap() {
   return {
     city,
     traffic,
-    version: "v3 · 参考快照 " + course.version.slice(0, 12),
+    version: "v4 · 参考快照 " + course.version.slice(0, 12),
     start,
   };
 }

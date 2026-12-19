@@ -1,5 +1,12 @@
 import type { approachMap } from "./approaches.ts";
 import { CAR_LENGTH } from "./config.ts";
+import { cityCycleTrack } from "./cityPaths.ts";
+import {
+  courtTurnSpeed,
+  gardenEvidence,
+  gardenSite,
+  type GardenSite,
+} from "./gardenPriority.ts";
 import { driveAcceleration } from "./drivingSession.ts";
 import type { ControlGroups, Facility } from "./controlGroups.ts";
 import {
@@ -11,7 +18,15 @@ import {
   laneWidth,
 } from "./lanes.ts";
 import { priorityRule, roadLimit } from "./roadRules.ts";
-import { bearing, clamp, distance, local, move, type Point } from "./roads.ts";
+import {
+  bearing,
+  clamp,
+  distance,
+  local,
+  move,
+  type Point,
+  type Road,
+} from "./roads.ts";
 import type { DirectedEdge as Edge } from "./routing.ts";
 import type { Scenario } from "./scenario.ts";
 import type { SignalCycle } from "./signalCycle.ts";
@@ -58,6 +73,14 @@ export type TrafficEvent = {
   actor: number;
   scorable: boolean;
 };
+export type PriorityEvent = {
+  time: number;
+  p: Point;
+  road: Road;
+  node: number;
+  result: "conflict" | "clear" | "unknown";
+  basis: string;
+};
 type Leg = {
   edge: Edge;
   a: Point;
@@ -76,6 +99,7 @@ type Mobile = Actor & {
   crossing?: Facility;
   hazard?: boolean;
   conflict?: boolean;
+  track?: boolean;
   hit?: boolean;
 };
 // Bias ordinary traffic towards passenger cars. These are simulation
@@ -139,6 +163,39 @@ function corridor(model: Model, first: Edge, at: number, lane: number) {
   return path;
 }
 
+// Drive into the opposite lane of Garden Street along a tangent left turn,
+// then rejoin the ordinary lane and obey the yield line at its western end.
+function fromCourt(model: Model, site: GardenSite, approach: number) {
+  const { court, exit, center, right, lane, curve } = site;
+  const points = [move(center, right, -approach, lane.offset), ...curve];
+  let at = 0;
+  const path: Leg[] = points.slice(1).map((b, i) => {
+    const a = points[i]!,
+      start = at;
+    at += distance(a, b);
+    return {
+      edge: court,
+      a,
+      yaw: bearing(a, b),
+      lane: 0,
+      offset: 0,
+      start,
+      end: at,
+      turn: -1,
+    };
+  });
+  const onward = corridor(model, exit, 0, 0);
+  const first = onward[0]!;
+  const trim = local(curve.at(-1)!, first.a, first.yaw).ahead;
+  first.a = move(first.a, first.yaw, trim);
+  for (const leg of onward) {
+    leg.start += at - trim;
+    leg.end += at - trim;
+  }
+  first.start = at;
+  return path.concat(onward);
+}
+
 function position(path: Leg[], at: number) {
   const i = path.findIndex((l) => l.end >= at);
   const leg = path[i < 0 ? path.length - 1 : i]!;
@@ -179,6 +236,7 @@ export function createTrafficSimulation(
   const { scenario } = options;
   const actors: Mobile[] = [];
   const events: TrafficEvent[] = [];
+  const priorityEvents: PriorityEvent[] = [];
   const context: NonNullable<TimingFrame["context"]> = {
     known: false,
     conflict: false,
@@ -188,6 +246,16 @@ export function createTrafficSimulation(
     node: scenario?.node,
   };
   const density = clamp(Math.floor(options.density), 0, 3);
+  const practice = !scenario && !options.hazard;
+  const track =
+    practice && density >= 2 ? cityCycleTrack(model.roads) : undefined;
+  const garden = practice ? gardenSite(model) : undefined;
+  let priorityCar: Mobile | undefined;
+  let lastFront: number | undefined;
+  let pending: PriorityEvent | undefined;
+  let priorityEntry: PriorityEvent | undefined;
+  let scheduled = false;
+  let nearTrack = false;
   let seed = options.seed | 0,
     serial = 0;
   const random = () =>
@@ -322,6 +390,40 @@ export function createTrafficSimulation(
     }
   }
 
+  // The separate cycle track has its own two directions. It is not a
+  // lane of a turning motor vehicle or a continuation of its signal plan.
+  function riders(ego: Ego, edge: Edge) {
+    if (!track) return;
+    const { x, laneOffset, end, outer } = track;
+    const nearby = Math.abs(ego.p[0] - x) < 28 && Math.abs(ego.p[1]) < end + 12;
+    if (!nearby) {
+      nearTrack = false;
+      return;
+    }
+    if (nearTrack || actors.some((a) => a.track)) return;
+    if (edge.road !== outer && Math.sin(ego.yaw) > 0) return;
+    nearTrack = true;
+    const segment = outer.points.findIndex(
+      (p, i) => p[1] < 0 && outer.points[i + 1]?.[1] === 0,
+    );
+    for (const side of [-1, 1]) {
+      const parallel = model.junctions.edge(outer.id, segment, side > 0);
+      if (!parallel) continue;
+      const leg: Leg = {
+        edge: parallel,
+        a: [x + laneOffset * side, end * side],
+        yaw: side > 0 ? 0 : Math.PI,
+        lane: 0,
+        offset: 0,
+        start: 0,
+        end: end * 2,
+        turn: 0,
+      };
+      const bike = add(ego, "bicycle", [leg], 1, 4 + random());
+      if (bike) bike.track = true;
+    }
+  }
+
   function populate(ego: Ego, edge: Edge) {
     const at = clamp(
       local(ego.p, start(edge), bearing(start(edge), end(edge))).ahead,
@@ -422,11 +524,13 @@ export function createTrafficSimulation(
     }
     if (
       !density ||
-      actors.length ||
+      actors.some((a) => !a.track) ||
       (lastOrigin && distance(lastOrigin, ego.p) < 45)
     )
       return;
     lastOrigin = ego.p;
+    // Keep an ordinary leading queue out of the authored crossing.
+    if (garden && path.some((l) => l.edge === garden.incoming)) return;
     const cross = path.find(
       (l) =>
         l.end >= 15 &&
@@ -541,7 +645,23 @@ export function createTrafficSimulation(
     const heavy = motor && a.kind !== "car";
     let target = ego.time < a.depart ? 0 : a.cruise;
     let gap = Infinity;
-    if (walk) {
+    if (a.track) {
+      // Do not ride through vehicles that are already blocking the crossing.
+      function stopBefore(
+        vehicle: Pick<Actor, "p" | "yaw">,
+        box: typeof driver,
+      ) {
+        const q = local(vehicle.p, a.p, a.yaw);
+        const { front, side } = projected(box, vehicle.yaw - a.yaw);
+        if (q.ahead > 0 && Math.abs(q.right) < side + size.width / 2)
+          gap = Math.min(gap, Math.max(0, q.ahead - front - half - 0.65));
+      }
+      if (Math.abs(ego.speed) < 0.2) stopBefore(ego, driver);
+      for (const other of actors)
+        if (!other.track) stopBefore(other, footprint[other.kind]);
+      if (gap < 1e-6) gap = 0;
+      target = Math.min(target, Math.sqrt(5 * gap));
+    } else if (walk) {
       const f = a.crossing;
       if (f && a.at === 0) {
         if (f.observation.crossing === "traffic_signals" || f.heads.length) {
@@ -618,9 +738,33 @@ export function createTrafficSimulation(
           )
             gap = Math.min(gap, ahead.ahead - half - 1.9);
         }
-        if (
+        if (motor && other.track && track && Math.abs(Math.sin(a.yaw)) > 0.9) {
+          // A queue can continue through either crossing. Wait behind the
+          // strip if the rider will reach it before the rear bumper clears.
+          const crossing = track.crossings.find(
+            (c) => Math.abs(a.p[1] - c.z) <= c.half,
+          );
+          const toEdge =
+            (track.x - a.p[0]) * Math.sign(Math.sin(a.yaw)) -
+            track.halfWidth -
+            half;
+          if (crossing && toEdge >= 0 && toEdge < 25) {
+            const rider = local(a.p, other.p, other.yaw).ahead;
+            const margin = (footprint.bicycle.length + size.width) / 2 + 0.5;
+            const budget =
+              (toEdge + size.length + 2 * track.halfWidth) /
+                Math.max(3, a.speed) +
+              1;
+            if (
+              rider > -margin &&
+              rider < margin + budget * Math.max(other.speed, other.cruise)
+            )
+              gap = Math.min(gap, Math.max(0, toEdge - 0.55));
+          }
+        } else if (
           motor &&
           other.kind === "bicycle" &&
+          !other.track &&
           leg.turn === 1 &&
           other.at < leg.end + 3
         )
@@ -698,6 +842,7 @@ export function createTrafficSimulation(
       arrival > crossingTime;
   }
   function step(dt: number, ego: Ego) {
+    priorityEntry = undefined;
     if (dt < 0) return;
     const current = ego.currentEdge;
     if (
@@ -706,10 +851,37 @@ export function createTrafficSimulation(
         (options.hazard && !hazard && !context.conflict && ego.speed >= 4) ||
         (!scenario &&
           density &&
-          !actors.length &&
+          !actors.some((a) => !a.track) &&
           (!lastOrigin || distance(lastOrigin, ego.p) >= 45)))
     )
       populate(ego, current);
+    if (current && track) riders(ego, current);
+    const atGarden = garden && current === garden.incoming && ego.speed >= 0;
+    if (atGarden && lastFront === undefined) {
+      if (density && (!priorityCar || !actors.includes(priorityCar))) {
+        priorityCar = add(
+          ego,
+          "car",
+          fromCourt(model, garden, 22 + random() * 4),
+          0,
+          courtTurnSpeed,
+        );
+        // In heavy traffic a minibus departing down the opposite lane can
+        // obscure the approach. Visibility uses its actual pose every tick.
+        const away = model.junctions.edge(
+          garden.court.road.id,
+          garden.court.i,
+          false,
+        );
+        if (
+          density === 3 &&
+          away &&
+          laneWidth(away.road) >= footprint.schoolBus.width + 0.55
+        )
+          add(ego, "schoolBus", corridor(model, away, 0, 0), 13, 5, 6);
+      }
+      scheduled = !density || !!priorityCar;
+    }
     if (drill && ego.time >= (drill.launches[0] ?? Infinity)) {
       drill.launches.shift();
       const car = add(ego, "car", drill.cross, 0, 7);
@@ -723,7 +895,10 @@ export function createTrafficSimulation(
     context.conflict = context.blocked = false;
     for (let i = actors.length - 1; i >= 0; i--) {
       const a = actors[i]!;
-      if ((dt > 0 && !driveActor(a, ego, dt)) || distance(ego.p, a.p) > 150) {
+      if (
+        (dt > 0 && !driveActor(a, ego, dt)) ||
+        distance(ego.p, a.p) > (a.track ? 200 : 150)
+      ) {
         actors.splice(i, 1);
         continue;
       }
@@ -734,6 +909,7 @@ export function createTrafficSimulation(
       }
       const { front, side } = projected(footprint[a.kind], a.yaw - ego.yaw);
       if (
+        a !== priorityCar &&
         ahead > 0 &&
         ahead - front < 13 &&
         Math.abs(right) < driver.width / 2 + side + 0.2
@@ -800,6 +976,75 @@ export function createTrafficSimulation(
         ? context.clearSeconds + dt
         : 0;
     gapEvidence(ego);
+    if (atGarden) {
+      const front = local(
+        move(ego.p, ego.yaw, CAR_LENGTH / 2),
+        garden.center,
+        garden.yaw,
+      );
+      const result = gardenEvidence(
+        garden,
+        ego,
+        actors,
+        priorityCar && actors.includes(priorityCar) ? priorityCar : undefined,
+        scheduled,
+        context,
+      );
+      if (
+        !pending &&
+        lastFront !== undefined &&
+        lastFront < -garden.half &&
+        front.ahead >= -garden.half &&
+        ego.speed > 0 &&
+        front.right > 0 &&
+        front.right <= roadWidth(garden.incoming.road) / 2 &&
+        Math.cos(ego.yaw - garden.yaw) > 0.94
+      ) {
+        priorityEntry = pending = {
+          time: ego.time,
+          p: [...ego.p],
+          road: garden.incoming.road,
+          node: garden.incoming.to,
+          ...result,
+        };
+      }
+      lastFront = front.ahead;
+    } else if (lastFront !== undefined) {
+      lastFront = undefined;
+      context.known = false;
+      context.clearSeconds = 0;
+      delete context.node;
+    }
+    // Right turns and through traffic share an approach. Keep the evidence
+    // from entry but score only the through movement, including a terminal
+    // collision with the incoming car before the far kerb is reached.
+    if (pending && garden) {
+      const { ahead, right } = local(ego.p, garden.center, garden.yaw);
+      if (
+        (current !== garden.incoming && current !== garden.through) ||
+        ego.speed < 0 ||
+        Math.cos(ego.yaw - garden.yaw) < 0.94 ||
+        right <= 0 ||
+        right > roadWidth(garden.incoming.road) / 2
+      ) {
+        pending = undefined;
+      } else if (
+        (current === garden.through && ahead >= garden.half) ||
+        priorityCar?.hit
+      ) {
+        priorityEvents.push(pending);
+        pending = undefined;
+      }
+    }
   }
-  return { actors: visible, events, context, step };
+  return {
+    actors: visible,
+    events,
+    priorityEvents,
+    context,
+    step,
+    get priorityEntry() {
+      return priorityEntry;
+    },
+  };
 }

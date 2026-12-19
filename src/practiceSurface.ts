@@ -10,7 +10,10 @@ import {
 
 const pi = Math.PI;
 const corner = 3.7;
-const solidLength = 13;
+// Longitudinal paint ends short of each control bar. The examiner uses
+// these same distances to distinguish a solid separator from a dashed one.
+export const solidLength = 13;
+export const barClearance = 0.55;
 const islandRim = 0.65;
 // Each cross section measures positive offsets towards the pavement.
 type Section = (offset: number) => Point;
@@ -262,7 +265,7 @@ export function practiceSurface(net: Network) {
     const living = road.kind === "living_street";
     const gate = 14;
     if (living) breaks.push(gate, total - gate);
-    for (const { at, sign } of controls) breaks.push(at - sign * 0.55);
+    for (const { at, sign } of controls) breaks.push(at - sign * barClearance);
     // Align dash phase so a gap always precedes the final solid line.
     for (let d = solid % 3; d < total; d += 3) breaks.push(d);
     breaks.sort((a, b) => a - b);
@@ -341,7 +344,8 @@ export function practiceSurface(net: Network) {
         }
         // The three-lane arms are bounded by a control or an open seam.
         // Keep paint out of the junction beyond each stop or yield bar.
-        if (controls.some((c) => (c.at - middle) * c.sign < 0.55)) continue;
+        if (controls.some((c) => (c.at - middle) * c.sign < barClearance))
+          continue;
         const medianA: Section = (d) => a(backward * width - ha + d);
         const medianB: Section = (d) => b(backward * width - hb + d);
         for (const offset of [-0.12, 0.12])

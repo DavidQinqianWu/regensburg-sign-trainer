@@ -104,5 +104,5 @@ export function approachMap(city: MapData, traffic: Traffic) {
         length - clamp(local(p, start, yaw).ahead, 0, firstLength),
     };
   }
-  return { graph, junctions, branches, unresolved, preview };
+  return { roads: city.roads, graph, junctions, branches, unresolved, preview };
 }
