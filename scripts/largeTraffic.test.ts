@@ -43,13 +43,13 @@ test("practice routes render the three large vehicles and replay the same models
     ["school", 30, "schoolBus", "Schulbus"],
   ] as const) {
     const { sim, session, step } = drive(street, seed);
-    const actors = sim.actors.slice();
+    const actors = sim.actors.slice(0, 1);
     assert.equal(actors[0]!.kind, kind);
     show(actors, 0);
     const body = scene.getObjectByName(name)!;
     const start = body.position.clone();
     step();
-    show(sim.actors, session.time);
+    show(sim.actors.slice(0, 1), session.time);
     assert.ok(body.position.distanceTo(start) > 0);
     show(actors, 0);
     assert.ok(body.visible);
@@ -73,10 +73,16 @@ for (const [kind, seed] of [
       for (const density of [1, 2]) {
         const { sim, step, session } = drive("central", seed, density);
         assert.equal(sim.actors[0]!.kind, kind);
-        assert.equal(sim.actors.length, density);
+        // Inspect the starting queue separately from nearby traffic.
+        const queue = () =>
+          sim.actors.filter((a) => {
+            const q = local(a.p, session.p, session.yaw);
+            return q.ahead > 0 && q.ahead < 36 && Math.abs(q.right) < 1;
+          });
+        assert.equal(queue().length, density);
         while (session.time < 7.9) {
           step();
-          const [heavy, leader] = sim.actors;
+          const [heavy, leader] = queue();
           const nose = move(heavy!.p, heavy!.yaw, size.length / 2);
           assert.ok(local(nose, line.point, line.yaw).ahead <= -0.37);
           if (leader) {
@@ -89,7 +95,7 @@ for (const [kind, seed] of [
         const stopped = sim.actors[0]!;
         assert.equal(stopped.speed, 0);
         assert.ok(stopped.braking);
-        const lead = sim.actors.at(-1)!;
+        const lead = queue().at(-1)!;
         const front = move(lead.p, lead.yaw, footprint[lead.kind].length / 2);
         assert.ok(
           Math.abs(local(front, line.point, line.yaw).ahead + 0.55) < 0.001,
@@ -185,7 +191,7 @@ test("the same street can host any vehicle in either queue position, with stable
     const { sim } = drive("central", seed, 2);
     assert.deepEqual(sim.actors, drive("central", seed, 2).sim.actors);
     assert.ok(sim.actors.filter((a) => a.kind !== "car").length <= 1);
-    sim.actors.forEach((a, i) => {
+    sim.actors.slice(0, 2).forEach((a, i) => {
       kinds[i]!.add(a.kind);
       if (a.kind === "car") colours.add(a.variant % 12);
     });

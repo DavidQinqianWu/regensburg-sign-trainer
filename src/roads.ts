@@ -12,6 +12,8 @@ export type Road = {
   kind?: string;
   nodeIds?: number[];
   roundabout?: boolean;
+  /** Background vehicles may enter the practice network along this road. */
+  trafficSource?: boolean;
   layer?: number;
   tunnel?: boolean;
   bridge?: boolean;

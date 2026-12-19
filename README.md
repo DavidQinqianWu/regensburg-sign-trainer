@@ -15,6 +15,8 @@ The original Three.js model follows the [first-generation BMW iX3 dimensions](ht
 
 The [traffic models](src/models/) use metres, face −Z and stand on Y = 0. Each model has its own TypeScript file. The viewer fits each one to the screen individually. Use 换色 to preview 12 hatchback colours, eight coats and six liveries each for the city bus and truck. Practice defaults to medium traffic. Large vehicles are limited to suitable routes with enough room. Use [an empty road](http://localhost:5173/?density=0) for solo practice. The simulation uses oriented body rectangles for collision checks and measures queues from bumper to bumper. Contact stops the drive even with live feedback off. See [trafficFootprint.ts](src/trafficFootprint.ts) for the dimensions.
 
+Practice only simulates nearby traffic. The course marks roads that can supply background cars. Every half second, the simulation checks for free entry points 65–120 m away, with shorter side and rear ranges. Existing cars can travel farther before recycling. The default targets are 12 motor vehicles on ordinary roads and 20 near the signals or roundabout. At 30 motor vehicles the simulation stops adding more. Riders and pedestrians are counted separately. Hatchbacks share geometry while retaining independent paint, lamps and wheel motion.
+
 Try [Garden Street](http://localhost:5173/?street=garden&density=2) for the right-hand approach at the unsigned T or [the western ring road](http://localhost:5173/?street=west&density=2) for cyclists on the two-way red track. Only the eastbound approach at that T currently assesses crossing gaps in free driving. A long wait alone never counts as an error.
 
 ## Course references

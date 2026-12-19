@@ -38,9 +38,15 @@ function separated(a: Pose, size: Size, b: Pose, other: Size) {
 
 // Test both pairs of axes. A crossing bus can hit the driver with its tail
 // after its centre has already left the lane.
-export function touchesDriver(ego: Pose, actor: Pose & { kind: TrafficKind }) {
+export function overlaps(
+  ego: Pose,
+  box: Size,
+  actor: Pose & { kind: TrafficKind },
+) {
   const size = footprint[actor.kind];
-  return (
-    !separated(ego, driver, actor, size) && !separated(actor, size, ego, driver)
-  );
+  return !separated(ego, box, actor, size) && !separated(actor, size, ego, box);
+}
+
+export function touchesDriver(ego: Pose, actor: Pose & { kind: TrafficKind }) {
+  return overlaps(ego, driver, actor);
 }

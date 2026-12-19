@@ -270,6 +270,20 @@ export function practiceMap() {
     ],
     { ...residential, "turn:lanes:forward": "right" },
   );
+  // Keep the scripted Garden Street right-of-way exercise and the ring
+  // itself free of spontaneous arrivals. Traffic enters from the approaches.
+  for (const r of [
+    south,
+    north,
+    across,
+    outer,
+    northEnd,
+    school,
+    connector,
+    alley,
+    stone,
+  ])
+    r.trafficSource = true;
   routing.restrictions.push({
     id: 1,
     from: court.id,
@@ -566,7 +580,7 @@ export function practiceMap() {
   return {
     city,
     traffic,
-    version: "v4 · 参考快照 " + course.version.slice(0, 12),
+    version: "v5 · 参考快照 " + course.version.slice(0, 12),
     start,
   };
 }

@@ -20,13 +20,16 @@ export const models = {
   bicycle: createCyclist,
 };
 type Kind = keyof typeof models;
-export type TrafficModel = ReturnType<(typeof models)[Kind]>;
+type Hatchback = ReturnType<typeof createCar>;
+export type TrafficModel =
+  ReturnType<(typeof models)[Kind]> | ReturnType<Hatchback["copy"]>;
 
 export function createTrafficModels(scene: T.Scene, net: Network) {
   const track = cityCycleTrack(net.roads);
   // Reuse a mesh for each visible instance. Its own paint material can
   // change without rebuilding geometry or changing any other vehicle.
   const pool = new Map<Kind, TrafficModel[]>();
+  let hatchback: Hatchback | undefined;
   return (actors: Actor[], time: number) => {
     for (const entries of pool.values())
       for (const entry of entries) entry.body.visible = false;
@@ -38,7 +41,9 @@ export function createTrafficModels(scene: T.Scene, net: Network) {
       const entries = pool.get(key) ?? [];
       let entry = entries.find((e) => !e.body.visible);
       if (!entry) {
-        entry = models[key]();
+        if (key === "car" && hatchback) entry = hatchback.copy();
+        else if (key === "car") entry = hatchback = createCar();
+        else entry = models[key]();
         entries.push(entry);
         pool.set(key, entries);
         scene.add(entry.body);

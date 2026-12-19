@@ -96,5 +96,6 @@ export function createCar(color: number = palette[0][1]) {
   m.plate(0.577, 2.075);
   m.mirror(0.779, 1.011, -0.642);
   m.lights(-2.066, 2.068, 0.625, 0.589, 0.765);
-  return { ...m.build(), paint, palette };
+  const copy = () => ({ ...m.copy(paint), palette });
+  return { ...m.build(), paint, palette, copy };
 }

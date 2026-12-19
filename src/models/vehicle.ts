@@ -71,8 +71,12 @@ export function vehicle(
         radius * 0.26,
       );
     }
-  function updateMotion(travel: number, curvature: number) {
-    for (const pivot of wheels) {
+  function rotateWheels(
+    pivots: T.Object3D[],
+    travel: number,
+    curvature: number,
+  ) {
+    for (const pivot of pivots) {
       const wheelbase = axles[1]! - axles[0]!;
       pivot.rotation.y =
         pivot.position.z === axles[0]
@@ -234,19 +238,58 @@ export function vehicle(
       }
     });
   }
-  function updateLights(
-    braking: boolean,
-    indicator: number,
-    reversing = false,
+  function animate(
+    body: T.Group,
+    pivots: T.Object3D[],
+    brake: T.MeshBasicMaterial,
+    signals: T.MeshBasicMaterial[],
+    reverse: T.MeshBasicMaterial,
   ) {
-    brake.color.setHex(braking ? 0xff3726 : 0xb71626);
-    signals.forEach((signal, i) => (signal.visible = indicator === sides[i]));
-    reverse.visible = reversing;
+    function updateLights(
+      braking: boolean,
+      indicator: number,
+      reversing = false,
+    ) {
+      brake.color.setHex(braking ? 0xff3726 : 0xb71626);
+      signals.forEach((signal, i) => (signal.visible = indicator === sides[i]));
+      reverse.visible = reversing;
+    }
+    updateLights(false, 0);
+    return {
+      body,
+      updateLights,
+      updateMotion: (travel: number, curvature: number) =>
+        rotateWheels(pivots, travel, curvature),
+    };
   }
   function build() {
     m.mount(body);
-    updateLights(false, 0);
-    return { body, updateMotion, updateLights };
+    return animate(body, wheels, brake, signals, reverse);
   }
-  return { ...m, shell, mirror, plate, label, lights, brake, build };
+  // Share the meshes' geometry, decals and fixed materials. Each car needs
+  // its own wheel transforms, paint and lamps, including during replay.
+  function copy(paint: T.MeshStandardMaterial) {
+    const clone = body.clone();
+    const pivots = wheels.map((w) => clone.children[body.children.indexOf(w)]!);
+    const mutable = new Map<T.Material, T.Material>();
+    function duplicate<M extends T.Material>(material: M) {
+      const instance = material.clone();
+      mutable.set(material, instance);
+      return instance;
+    }
+    const model = animate(
+      clone,
+      pivots,
+      duplicate(brake),
+      signals.map(duplicate),
+      duplicate(reverse),
+    );
+    const color = duplicate(paint);
+    clone.traverse((part) => {
+      if (part instanceof T.Mesh && mutable.has(part.material))
+        part.material = mutable.get(part.material);
+    });
+    return { ...model, paint: color };
+  }
+  return { ...m, shell, mirror, plate, label, lights, brake, build, copy };
 }
