@@ -26,9 +26,12 @@ export function drivingInput(keys: ReadonlySet<string>): Input {
 export type VehiclePose = ReturnType<DrivingSession["pose"]>;
 type Junctions = ReturnType<typeof buildJunctions>;
 
+// Keep the incoming direction through brief matching gaps mid-turn.
+export const approachGraceSeconds = 1;
+
 // One session per restart. The caller supplies simulation time and controls.
 export class DrivingSession {
-  private readonly net: Network;
+  readonly net: Network;
   readonly lesson?: Lesson;
   readonly free: boolean;
   currentRoad: Road;
@@ -225,7 +228,7 @@ export class DrivingSession {
       alignment = Math.abs(cosine);
     }
     if (!matched) {
-      if (this.time - this.matchTime > 1) {
+      if (this.time - this.matchTime > approachGraceSeconds) {
         this.approach = undefined;
         this.junctionEntry = undefined;
       }
@@ -242,22 +245,21 @@ export class DrivingSession {
     }
     if (this.free && prev && prev !== matched && this.speed > 0) {
       let action = junctions.movement(prev, matched);
-      // A wide left turn can briefly project onto the straight exit before
-      // the heading swings round. Retain the actual approach at this node.
-      if (
+      // A wide left turn can briefly project onto the straight exit or
+      // the cross street's incoming arm. Keep the original approach and
+      // indicator until the car actually takes an exit at that same node.
+      if (this.junctionEntry?.edge.to === matched.from) {
+        action = junctions.movement(this.junctionEntry.edge, matched);
+        this.approachSignal = this.junctionEntry.signal;
+      } else if (
         !this.lesson &&
+        !this.junctionEntry &&
         !prev.road.roundabout &&
-        action === "straight" &&
+        (action === "straight" ||
+          (prev.to === matched.to && prev.road !== matched.road)) &&
         junctions.at(prev.road.id, prev.i, prev.reverse)?.incoming === prev
       ) {
         this.junctionEntry = { edge: prev, signal: this.approachSignal };
-      }
-      if (
-        action === "unknown" &&
-        this.junctionEntry?.edge.to === matched.from
-      ) {
-        action = junctions.movement(this.junctionEntry.edge, matched);
-        this.approachSignal = this.junctionEntry.signal;
       }
       // The centre of a car turning through a flared exit can skip the
       // last short chord of a ring. Accept only the actual exit edge of

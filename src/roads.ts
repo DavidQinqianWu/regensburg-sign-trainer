@@ -20,6 +20,8 @@ export type Road = {
   forward: number;
   profile?: LaneProfile;
   rules?: Record<string, string>;
+  /** Authored 267 sign facing traffic entering the exit of a one-way street. */
+  noEntryIndex?: number;
   crossings?: { node: number; index: number; zebra: boolean }[];
   marked: boolean;
   points: Point[];
@@ -233,6 +235,7 @@ export function roadNetwork(data: MapData) {
     height,
     grade,
     roads,
+    restrictions: data.routing?.restrictions ?? [],
     segments,
     nearest,
     nearby,

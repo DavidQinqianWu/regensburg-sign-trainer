@@ -302,6 +302,7 @@ export function practiceMap() {
         ? -shift
         : (code === "220-10" ? -1 : 1) * (roadWidth(r) / 2 + 0.65);
     const position = move(p, yaw, -advance, offset);
+    if (code === "267" && reverse && advance === 0) r.noEntryIndex = index;
     const faces: Face[] = ring ? ["205", "215"] : [code];
     const control = r.controls?.find(
       (c) =>

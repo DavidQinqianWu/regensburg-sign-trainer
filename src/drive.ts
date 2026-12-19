@@ -20,6 +20,7 @@ import { practiceGuide } from "./practiceGuide.ts";
 import { createTrafficSimulation } from "./trafficSimulation.ts";
 import {
   createExaminer,
+  visibleErrors,
   viewFor,
   views,
   type Frame,
@@ -486,12 +487,12 @@ function display(frame?: Frame) {
         ? "左侧车道即将结束，留意右侧合流"
         : (photo.stack ?? [photo.code]).map(signLabel).join(" · ")) + "。"
     : "";
-  const errors =
-    !options.feedback && !frame
-      ? []
-      : examiner.findings.filter(
-          (e) => e.t <= time && time - e.t < 3 && e.kind === "error",
-        );
+  const errors = visibleErrors(
+    examiner.findings,
+    time,
+    options.feedback,
+    !!frame,
+  );
 
   const cue = signal?.stop
     ? "请在停止线前完全停稳。"
