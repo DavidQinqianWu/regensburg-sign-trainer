@@ -1,4 +1,4 @@
-import { AREA } from "./config.ts";
+import { AREA, CAR_LENGTH } from "./config.ts";
 import { lightPhase, TurnJudge } from "./judge.ts";
 import { labels, type Lesson } from "./lessons.ts";
 import type { buildJunctions } from "./junctions.ts";
@@ -85,7 +85,7 @@ export class DrivingSession {
 
   private get front() {
     const c = this.lesson.control;
-    return local(move(this.p, this.yaw, 2.14), c.point, c.yaw);
+    return local(move(this.p, this.yaw, CAR_LENGTH / 2), c.point, c.yaw);
   }
 
   get currentEdge() {
