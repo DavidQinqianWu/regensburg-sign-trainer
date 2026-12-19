@@ -1,6 +1,5 @@
 import { createScene } from "./scene.ts";
 import {
-  bearing,
   clamp,
   distance,
   local,
@@ -9,10 +8,10 @@ import {
   roadNetwork,
   width,
   type MapData,
-  type Point,
 } from "./roads.ts";
-import { lightPhase, TurnJudge } from "./judge.ts";
-import { AREA } from "./config.ts";
+import { lightPhase } from "./judge.ts";
+import { DrivingSession } from "./drivingSession.ts";
+import { buildLessons, labels } from "./lessons.ts";
 import { SIGN_TYPES } from "./signs.ts";
 import type { Traffic } from "./traffic.ts";
 
@@ -22,44 +21,8 @@ const [data, traffic]: [MapData, Traffic] = (await Promise.all(
 )) as [MapData, Traffic];
 const net = roadNetwork(data);
 const scene = await createScene(el("world") as HTMLCanvasElement, net, traffic);
-const lessons = [
-  { id: 253066923, exit: 83250007, lane: 1, target: 0, run: 43 },
-  { id: 402789644, exit: 705296338, lane: 3, target: 1, run: 37 },
-  { id: 211531924, exit: -995622674, lane: 3, target: 1, run: 34 },
-  { id: 1194469971, exit: 148688857, lane: 0, target: 1, run: 33 },
-  { id: 995622674, exit: 211531925, lane: 0, target: -1, run: 33 },
-  { id: 401007157, exit: -995622676, lane: 1, target: 1, run: 36 },
-  { id: 5098134, exit: 894539605, lane: 0, target: -1, run: 27 },
-  { id: 253066923, exit: 240615971, lane: 2, target: 1, run: 44 },
-].map((l) => {
-  // A negative ID means the exit follows the OSM way in reverse.
-  const exit = net.roads.find((r) => r.id === Math.abs(l.exit))!;
-  const points = l.exit < 0 ? [...exit.points].reverse() : exit.points;
-  const lanes = l.exit < 0 ? exit.lanes - exit.forward : exit.forward;
-  let left = 14;
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]!,
-      b = points[i]!,
-      len = distance(a, b);
-    if (left <= len) {
-      const yaw = bearing(a, b);
-      const gate = move(a, yaw, left, (width * (exit.lanes - lanes)) / 2);
-      return {
-        ...l,
-        control: net.controls.find((c) => c.road.id === l.id)!,
-        gate,
-        yaw,
-        half: (lanes * width) / 2,
-        name: exit.name,
-      };
-    }
-    left -= len;
-  }
-  throw Error("Exit way too short: " + l.exit);
-});
-let currentRoad = lessons[0]!.control.road;
+const lessons = buildLessons(net);
 const select = el("source") as HTMLSelectElement;
-const labels = ["左转", "直行", "右转"];
 lessons.forEach(({ control, target }, i) =>
   select.add(
     new Option(
@@ -74,8 +37,6 @@ free.onchange = () => {
   reset(index);
   free.blur();
 };
-let entryYaw: number | undefined,
-  turnTime = 0;
 let photo: (typeof scene.signs)[number] | undefined;
 function showPhoto(q: typeof photo) {
   photo = q;
@@ -83,43 +44,24 @@ function showPhoto(q: typeof photo) {
   if (q) link.href = "?quiz&id=" + q.id;
   el("focus-sign").replaceChildren();
   const code =
-    q?.code ?? (!free.checked && lesson.control.stop ? "206" : undefined);
+    q?.code ??
+    (!free.checked && session.lesson.control.stop ? "206" : undefined);
   if (code && scene.faces.has(code))
     el("focus-sign").append(scene.faces.get(code)!);
 }
-let index = 0,
-  lesson = lessons[0]!,
-  p: Point = [0, 0],
-  yaw = 0,
-  speed = 0,
-  indicator = 0,
-  time = 0;
+let index = 0;
+let session: DrivingSession;
 let paused = false,
-  finished = false,
-  hint = false,
-  stopped = false,
-  crossed = false,
-  reverseLock = false;
-let judge = new TurnJudge(),
-  errors: string[] = [],
-  lane = -1,
-  steer = 0;
+  hint = false;
 const radar = (el("radar") as HTMLCanvasElement).getContext("2d")!;
 const link = el("original") as HTMLAnchorElement;
 function reset(i: number) {
   index = i % lessons.length;
-  lesson = lessons[index]!;
-  const { control: c, run, target } = lesson;
+  const lesson = lessons[index]!;
+  session = new DrivingSession(net, lesson, free.checked);
+  const { control: c, target } = lesson;
   el("progress").hidden = free.checked;
-  currentRoad = c.road;
-  yaw = c.yaw;
-  p = move(c.point, yaw, -run, c.edge - width * (c.lanes - lesson.lane - 0.5));
-  speed = indicator = time = steer = turnTime = 0;
-  entryYaw = undefined;
-  paused = finished = hint = stopped = crossed = reverseLock = false;
-  errors = [];
-  judge = new TurnJudge();
-  lane = -1;
+  paused = hint = false;
   keys.clear();
   select.hidden = false;
   select.value = String(index);
@@ -136,15 +78,12 @@ function reset(i: number) {
           (q) =>
             q.direction === "camera" &&
             distance(mapPoint(q), c.point) < 12 &&
-            Math.cos(((q.heading ?? 0) * Math.PI) / 180 - yaw) > 0.8,
+            Math.cos(((q.heading ?? 0) * Math.PI) / 180 - c.yaw) > 0.8,
         ),
   );
 }
-function report(error: string) {
-  if (!errors.includes(error)) errors.push(error);
-}
-function overlay(done: boolean) {
-  finished = done;
+function overlay() {
+  const { finished: done, errors, currentRoad } = session;
   paused = true;
   keys.clear();
   el("overlay").hidden = false;
@@ -168,14 +107,14 @@ function overlay(done: boolean) {
   el("pause").textContent = "▷";
 }
 function pause() {
-  if (finished) return;
-  if (!paused) return overlay(false);
+  if (session.finished) return;
+  if (!paused) return overlay();
   paused = false;
   el("overlay").hidden = true;
   el("pause").textContent = "Ⅱ";
 }
 function signal(direction: number) {
-  if (!paused) indicator = indicator === direction ? 0 : direction;
+  if (!paused) session.signal(direction);
 }
 el("left").onclick = () => signal(-1);
 el("right").onclick = () => signal(1);
@@ -186,7 +125,7 @@ function restart() {
 el("restart").onclick = el("retry").onclick = restart;
 el("skip").onclick = () => reset(index + 1);
 el("pause").onclick = pause;
-el("continue").onclick = () => (finished ? reset(index + 1) : pause());
+el("continue").onclick = () => (session.finished ? reset(index + 1) : pause());
 el("hint").onclick = () => {
   hint = !hint;
 };
@@ -234,89 +173,10 @@ window.onkeydown = (e) => {
 window.onkeyup = (e) => keys.delete(e.code);
 window.onblur = () => {
   keys.clear();
-  if (!paused && speed !== 0) pause();
+  if (!paused && session.speed !== 0) pause();
 };
-function advance(dt: number) {
-  const { control: c, target } = lesson;
-  const down = keys.has("ArrowDown"),
-    up = keys.has("ArrowUp");
-  if (!down) reverseLock = false;
-  if (down && speed > 0) reverseLock = true;
-  const brake = keys.has("Space") || (down && reverseLock) || (up && speed < 0);
-  if (brake || (!down && !up))
-    speed =
-      Math.sign(speed) * Math.max(0, Math.abs(speed) - dt * (brake ? 8 : 1.55));
-  else speed = clamp(speed + dt * (up ? 3.6 : -2.7), -4, 13.8);
-  time += dt;
-  const turn = Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft"));
-  steer += (turn - steer) * Math.min(1, dt * 10);
-  yaw += (speed * dt * steer) / Math.max(5.2, Math.abs(speed) * 0.95);
-  p = move(p, yaw, speed * dt);
-  const pos = local(move(p, yaw, 2.14), c.point, c.yaw);
-  const dist = distance(p, c.point);
-  const roadAtCar = net.nearest(p, free.checked ? currentRoad : undefined);
-  if (roadAtCar.way) currentRoad = roadAtCar.way;
-  if (
-    roadAtCar.gap > 0.45 ||
-    (!free.checked && dist > lesson.run + 16) ||
-    p[0] < (AREA.west - 12.13) * 72945 ||
-    p[0] > (AREA.east - 12.13) * 72945 ||
-    p[1] < (49.028 - AREA.north) * 111195 ||
-    p[1] > (49.028 - AREA.south) * 111195
-  ) {
-    report("驶出练习道路");
-    overlay(true);
-    return;
-  }
-  if (free.checked) {
-    const near = net.junctions.some(
-      (j) => Math.abs(j[0] - p[0]) < 20 && distance(j, p) < 20,
-    );
-    if (!near || (judge.turn && time - turnTime > 2.5)) {
-      if (judge.turn) indicator = 0;
-      entryYaw = undefined;
-      judge = new TurnJudge();
-    } else if (speed > 0 && !judge.turn) {
-      entryYaw ??= yaw;
-      const problem = judge.update(yaw, entryYaw, indicator);
-      if (judge.turn) turnTime = time;
-      if (problem) report(problem);
-    }
-    if (time - turnTime > 3) errors = [];
-    return;
-  }
-  if (!crossed && pos.ahead < -3) stopped = false;
-  if (!crossed && pos.ahead >= -3 && pos.ahead <= 0 && speed === 0)
-    stopped = true;
-  if (!crossed && pos.ahead > 0) {
-    crossed = true;
-    lane = Math.floor((pos.right - c.edge) / width) + c.lanes;
-    if (lane < 0 || lane >= c.lanes) report("从错误的车道进入路口");
-    if (c.stop && !stopped) report("STOP 线前没有完全停稳");
-    const phase = lightPhase(time);
-    if (!c.stop && (phase === 0 || phase === 3)) report("红灯越线");
-  }
-  if (speed > 0) {
-    const problem = judge.update(yaw, c.yaw, indicator);
-    if (problem) report(problem);
-  }
-  const exit = local(p, lesson.gate, lesson.yaw);
-  const reached =
-    exit.ahead >= 0 &&
-    Math.abs(exit.right) <= lesson.half &&
-    Math.cos(yaw - lesson.yaw) > 0.75;
-  if (crossed && (reached || dist > distance(c.point, lesson.gate) + 4)) {
-    if (!reached) report("没有驶入指定出口的正确行驶方向");
-    const actual = judge.turn;
-    if (actual !== target)
-      report("指令要求" + labels[target + 1] + "，本次" + labels[actual + 1]);
-    const allowed = c.turn?.[lane]?.split(";");
-    if (allowed && !allowed.includes(["left", "through", "right"][actual + 1]!))
-      report("行驶方向与车道箭头不符");
-    overlay(true);
-  }
-}
 function drawMap() {
+  const { p, yaw, lesson } = session;
   radar.fillStyle = "#23364a";
   radar.fillRect(0, 0, 360, 360);
   radar.save();
@@ -364,9 +224,20 @@ function drawMap() {
   radar.stroke();
 }
 function display() {
+  const {
+    lesson,
+    p,
+    yaw,
+    time,
+    speed,
+    indicator,
+    currentRoad,
+    crossed,
+    errors,
+    remaining: remain,
+  } = session;
   const { control: c } = lesson;
   const blink = time % 0.8 < 0.42 || time === 0;
-  const remain = Math.max(0, -local(move(p, yaw, 2.14), c.point, c.yaw).ahead);
   if (free.checked) {
     const q = scene.signs
       .filter((q) => {
@@ -444,7 +315,13 @@ function frame(now: number) {
   last = now;
   while (dt > 0 && !paused) {
     const step = Math.min(1 / 60, dt);
-    advance(step);
+    session.advance(step, {
+      up: keys.has("ArrowUp"),
+      down: keys.has("ArrowDown"),
+      brake: keys.has("Space"),
+      steering: Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft")),
+    });
+    if (session.finished) overlay();
     dt -= step;
   }
   if (!paused) display();
@@ -461,10 +338,7 @@ function startOnMap() {
   if (!spawn) return;
   free.checked = true;
   reset(0);
-  const along = clamp(Number(params.get("at")) || 0, 0, spawn.length);
-  p = move(spawn.a, spawn.yaw, along, ((spawn.road.lanes - 1) * width) / 2);
-  currentRoad = spawn.road;
-  yaw = spawn.yaw;
+  session.spawn(spawn, Number(params.get("at")) || 0);
   el("instruction").textContent = "自由驾驶 · 路网选点";
   el("round").textContent = "";
   select.selectedIndex = -1;
