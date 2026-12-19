@@ -15,6 +15,15 @@ import {
 } from "./roads.ts";
 
 type Input = { up: boolean; down: boolean; brake: boolean; steering: number };
+export function drivingInput(keys: ReadonlySet<string>): Input {
+  return {
+    up: keys.has("ArrowUp"),
+    down: keys.has("ArrowDown"),
+    brake: keys.has("Space"),
+    steering: Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft")),
+  };
+}
+export type VehiclePose = ReturnType<DrivingSession["pose"]>;
 type Junctions = ReturnType<typeof buildJunctions>;
 
 // One session per restart. The caller supplies simulation time and controls.
@@ -36,6 +45,7 @@ export class DrivingSession {
   lessonPhase?: (seconds: number) => number;
 
   private steer = 0;
+  private travel = 0;
   private reverseLock = false;
   private judge = new TurnJudge();
   private readonly junctions?: Junctions;
@@ -105,12 +115,30 @@ export class DrivingSession {
     if (!this.errors.includes(error)) this.errors.push(error);
   }
 
+  private isBraking({ brake, up, down }: Input) {
+    return (
+      brake ||
+      (down && (this.speed > 0 || this.reverseLock)) ||
+      (up && this.speed < 0)
+    );
+  }
+
+  private get curvature() {
+    return this.steer / Math.max(5.2, Math.abs(this.speed) * 0.95);
+  }
+
+  // Capture absolute wheel travel so replay can jump to any frame without
+  // integrating from the beginning. Keep brake and reverse independent.
+  pose(input: Input) {
+    const { p, yaw, speed, travel, curvature } = this;
+    return { p, yaw, speed, travel, curvature, braking: this.isBraking(input) };
+  }
+
   private drive(dt: number, input: Input) {
     const { up, down } = input;
     if (!down) this.reverseLock = false;
     if (down && this.speed > 0) this.reverseLock = true;
-    const brake =
-      input.brake || (down && this.reverseLock) || (up && this.speed < 0);
+    const brake = this.isBraking(input);
     if (brake || (!down && !up))
       this.speed =
         Math.sign(this.speed) *
@@ -119,10 +147,10 @@ export class DrivingSession {
     this.time += dt;
     const turn = input.steering;
     this.steer += (turn - this.steer) * Math.min(1, dt * 10);
-    this.yaw +=
-      (this.speed * dt * this.steer) /
-      Math.max(5.2, Math.abs(this.speed) * 0.95);
-    this.p = move(this.p, this.yaw, this.speed * dt);
+    const metres = this.speed * dt;
+    this.travel += metres;
+    this.yaw += metres * this.curvature;
+    this.p = move(this.p, this.yaw, metres);
   }
 
   advance(dt: number, input: Input) {

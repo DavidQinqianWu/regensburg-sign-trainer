@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { approachMap } from "../src/approaches.ts";
 import { buildControlGroups } from "../src/controlGroups.ts";
-import { DrivingSession } from "../src/drivingSession.ts";
+import { DrivingSession, drivingInput } from "../src/drivingSession.ts";
 import { createExaminer, viewFor } from "../src/examiner.ts";
 import { lanesFor } from "../src/lanes.ts";
 import type { Lesson } from "../src/lessons.ts";
@@ -179,6 +179,26 @@ function setup(options: Options = {}) {
     controls,
   };
 }
+
+test("replay captures wheel pose and the end of reverse braking between samples", () => {
+  const { session, examiner, sim } = setup();
+  function step(...pressed: string[]) {
+    const keys = new Set(pressed);
+    session.advance(1 / 60, drivingInput(keys));
+    examiner.step(keys, sim, "Rechts abbiegen.");
+  }
+  for (let i = 0; i < 4; i++) step("ArrowDown", "ArrowRight");
+  step("ArrowUp");
+  const braking = examiner.frames.at(-1)!;
+  assert.ok(braking.speed < 0 && braking.braking);
+  assert.ok(braking.travel < 0 && braking.curvature > 0);
+  step("ArrowUp");
+  const stopped = examiner.frames.at(-1)!;
+  assert.ok(stopped.t > braking.t && stopped.t - braking.t < 0.095);
+  assert.ok(stopped.speed === 0 && !stopped.braking);
+  assert.ok(stopped.curvature < braking.curvature);
+  assert.equal(stopped.travel, braking.travel);
+});
 
 test("view keys, instruction and indicator changes are recorded between ordinary samples", () => {
   const { sample, session, examiner } = setup();

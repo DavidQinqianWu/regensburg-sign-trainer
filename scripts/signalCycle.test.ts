@@ -118,6 +118,8 @@ test("unverified simulated signals cannot score and wrong-facing lamps never gra
   assert.equal(testCycle.verified(unresolved), false);
   assert.equal(testCycle.verified(a), false);
   assert.equal(testCycle.forControl(200, 200, Math.PI, green), 0);
+  assert.equal(testCycle.clockFor(200, 200, Math.PI), undefined);
+  assert.equal(testCycle.clockFor(undefined, 200, 0), undefined);
   assert.equal(testCycle.forControl(200, 200, 0, green, 5), 0);
   assert.equal(testCycle.phase(unresolved, Infinity), 0);
 });

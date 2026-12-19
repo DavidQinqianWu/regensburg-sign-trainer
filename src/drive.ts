@@ -10,12 +10,17 @@ import {
   roadNetwork,
   type Point,
 } from "./roads.ts";
-import { DrivingSession } from "./drivingSession.ts";
-import { buildLessons, labels } from "./lessons.ts";
+import { DrivingSession, drivingInput } from "./drivingSession.ts";
+import { buildLessons, exitSignal, labels } from "./lessons.ts";
+import { CAR_LENGTH } from "./config.ts";
 import { SIGN_TYPES } from "./signs.ts";
 import { loadSnapshot } from "./snapshot.ts";
 import { buildControlGroups } from "./controlGroups.ts";
-import { createSignalCycle, type SignalCycle } from "./signalCycle.ts";
+import {
+  createSignalCycle,
+  signalStatus,
+  type SignalCycle,
+} from "./signalCycle.ts";
 import { createScenario } from "./scenario.ts";
 import { createTrafficSimulation } from "./trafficSimulation.ts";
 import {
@@ -167,6 +172,7 @@ function startParams() {
   };
 }
 let activeCycle: SignalCycle;
+let downstream: ReturnType<typeof exitSignal>;
 let started = false,
   enteredRing = false,
   passedTarget = false;
@@ -230,9 +236,10 @@ function reset(i: number) {
     nav = navigator.update(route.path[0], session.p);
   }
   const control = lesson.control;
+  downstream = lessonMode ? exitSignal(net, lesson) : undefined;
   activeCycle =
     lessonMode && !control.stop
-      ? createSignalCycle(controls, seed, control)
+      ? createSignalCycle(controls, seed, { ...control, exit: downstream })
       : cycle;
   session.lessonPhase = (t) =>
     activeCycle.forControl(
@@ -345,6 +352,15 @@ function finish() {
   el("retry").hidden = !lessonMode;
 }
 const seek = el("seek") as HTMLInputElement;
+const sideView = el("replay-side");
+sideView.onclick = () => {
+  if (!replay) return;
+  sideView.setAttribute(
+    "aria-pressed",
+    String(sideView.getAttribute("aria-pressed") !== "true"),
+  );
+  playback(0);
+};
 function beginReplay(at = 0) {
   seek.max = String(examiner.frames.length - 1);
   replay = { playing: true, t: Math.max(0, at - 2.5), index: 0 };
@@ -391,6 +407,7 @@ seek.oninput = () => {
 };
 function exitReplay() {
   replay = undefined;
+  sideView.setAttribute("aria-pressed", "false");
   el("drive").classList.remove("replaying");
   el("playback").hidden = true;
   el("overlay").hidden = false;
@@ -559,15 +576,37 @@ function display(frame?: Frame) {
   const { p, yaw, speed, indicator } = frame ?? session;
   const currentRoad = frame ? byRoad.get(frame.way)! : session.currentRoad;
   const time = frame?.t ?? session.time;
-  const view = frame?.view ?? viewFor(keys);
+  const view =
+    frame && sideView.getAttribute("aria-pressed") === "true"
+      ? "side"
+      : (frame?.view ?? viewFor(keys));
   const pressed = frame ? new Set(frame.keys.split(" ")) : keys;
   const blink = time % 0.8 < 0.42;
   const { control: c } = lesson;
   const remain = session.remaining;
+  if (lessonMode && !c.stop) {
+    const front = move(p, yaw, CAR_LENGTH / 2);
+    const passed = frame
+      ? local(front, c.point, c.yaw).ahead > 0
+      : session.crossed;
+    const signal = passed ? downstream : c;
+    const status =
+      signal && local(front, signal.point, signal.yaw).ahead <= 0
+        ? signalStatus(activeCycle, signal, time)
+        : undefined;
+    const caption = el("mode-caption");
+    const phase = status && ["红灯", "黄灯", "绿灯", "红黄灯"][status.phase];
+    const label = status
+      ? "模拟" +
+        (passed ? "出口" : "入口") +
+        "灯 · " +
+        phase +
+        (status.remaining ? " " + status.remaining + " 秒" : "")
+      : "模拟信号与停车线";
+    if (caption.textContent !== label) caption.textContent = label;
+  }
   scene.render(
-    p,
-    yaw,
-    pressed.has("Space") || pressed.has("ArrowDown"),
+    frame ?? session.pose(drivingInput(keys)),
     blink ? indicator : 0,
     currentRoad,
     time,
@@ -660,12 +699,7 @@ function frame(now: number) {
   while (started && dt > 0 && !paused) {
     const step = Math.min(1 / 60, dt);
     examiner.setAssess(!nav?.offRoute);
-    session.advance(step, {
-      up: keys.has("ArrowUp"),
-      down: keys.has("ArrowDown"),
-      brake: keys.has("Space"),
-      steering: Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft")),
-    });
+    session.advance(step, drivingInput(keys));
     sim.step(step, session);
     if (navigator) {
       nav = navigator.update(session.currentEdge, session.p);

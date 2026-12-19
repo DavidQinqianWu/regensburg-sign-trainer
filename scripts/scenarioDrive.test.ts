@@ -3,12 +3,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { approachMap } from "../src/approaches.ts";
 import { buildControlGroups } from "../src/controlGroups.ts";
-import { DrivingSession } from "../src/drivingSession.ts";
+import { DrivingSession, drivingInput } from "../src/drivingSession.ts";
 import { createExaminer } from "../src/examiner.ts";
-import { buildLessons } from "../src/lessons.ts";
+import { buildLessons, exitSignal } from "../src/lessons.ts";
 import { roadNetwork, type MapData } from "../src/roads.ts";
 import { createScenario } from "../src/scenario.ts";
-import { createSignalCycle } from "../src/signalCycle.ts";
+import { createSignalCycle, signalStatus } from "../src/signalCycle.ts";
+import { conflictingGreens } from "../src/validation.ts";
 import type { Traffic } from "../src/traffic.ts";
 import { createTrafficSimulation } from "../src/trafficSimulation.ts";
 
@@ -88,7 +89,10 @@ test("every guided signal uses the same exercise phase as the driver's lamp", ()
   for (const lesson of buildLessons(net)) {
     const c = lesson.control;
     if (c.stop) continue;
-    const cycle = createSignalCycle(controls, 3, c);
+    const cycle = createSignalCycle(controls, 3, {
+      ...c,
+      exit: exitSignal(net, lesson),
+    });
     const groups = controls.groups.filter(
       (g) =>
         g.node === c.node &&
@@ -112,4 +116,106 @@ test("every guided signal uses the same exercise phase as the driver's lamp", ()
       for (const group of groups) assert.equal(cycle.phase(group, t), color);
     }
   }
+});
+
+test("Odessa-Ring through exercise cycles the Kalkwerkstraße exit while parked", () => {
+  const [lesson] = buildLessons(net);
+  assert.ok(lesson);
+  const entry = lesson.control;
+  const exit = exitSignal(net, lesson);
+  assert.equal(exit?.node, 320034094);
+  assert.ok(exit);
+  const cycle = createSignalCycle(controls, 1, { ...entry, exit });
+  assert.deepEqual(conflictingGreens(cycle), []);
+  assert.deepEqual(signalStatus(cycle, exit, 16.75), {
+    phase: 0,
+    remaining: 7,
+  });
+  const session = new DrivingSession(net, lesson, false);
+  const seen = new Set<number>();
+  const plan = cycle.plans.find((p) =>
+    p.slots.some((s) => s.groups.some((g) => g.node === entry.node)),
+  )!;
+  for (let second = 0; second < plan.period; second++) {
+    const bound: NonNullable<ReturnType<typeof signalStatus>> = signalStatus(
+      cycle,
+      exit,
+      session.time,
+    )!;
+    assert.ok((bound.remaining ?? Infinity) <= 39);
+    assert.equal(
+      bound.phase,
+      cycle.forControl(exit.node, exit.road.id, exit.yaw, second, 0),
+    );
+    if (bound.phase === 2) seen.add(second);
+    session.advance(1, { up: false, down: false, brake: true, steering: 0 });
+    assert.equal(session.speed, 0);
+  }
+  assert.equal(Math.min(...seen), 24);
+  for (let i = 24; i < plan.period; i += 48) assert.ok(seen.has(i));
+  // Every non-priority approach and pedestrian crossing still has a turn.
+  for (const slot of plan.slots) {
+    const ticks = Array.from({ length: plan.period }, (_, t) => t);
+    if (slot.mode === "motor") {
+      for (const group of slot.groups)
+        assert.ok(ticks.some((t) => cycle.phase(group, t) === 2));
+    } else {
+      const { mode, crossing } = slot;
+      assert.ok(ticks.some((t) => cycle.crossing(crossing!, mode, t) === 2));
+    }
+  }
+});
+
+test("opposing or distant exit signals never become the next training light", () => {
+  const lessons = buildLessons(net);
+  for (const index of [2, 3, 5])
+    assert.equal(exitSignal(net, lessons[index]!), undefined);
+});
+
+test("a driver can stop between both Odessa-Ring lights and finish on green", () => {
+  const lesson = buildLessons(net)[0]!;
+  const entry = lesson.control;
+  const exit = exitSignal(net, lesson)!;
+  const cycle = createSignalCycle(controls, 1, { ...entry, exit });
+  const session = new DrivingSession(net, lesson, false, model.junctions);
+  session.lessonPhase = (t) =>
+    cycle.forControl(entry.node, entry.road.id, entry.yaw, t, lesson.lane);
+  const sim = createTrafficSimulation(model, controls, cycle, {
+    seed: 1,
+    density: 0,
+  });
+  const examiner = createExaminer(session, controls, cycle, {
+    scoreSpeed: false,
+  });
+  const exitPhase = () => signalStatus(cycle, exit, session.time)?.phase;
+  function drive(frames: number, ...pressed: string[]) {
+    const keys = new Set(pressed);
+    const input = drivingInput(keys);
+    for (let i = 0; i < frames && !session.finished; i++) {
+      session.advance(1 / 60, input);
+      sim.step(1 / 60, session);
+      examiner.step(keys, sim, lesson.name);
+    }
+  }
+  drive(270);
+  drive(318, "ArrowUp");
+  drive(120, "Space");
+  assert.ok(session.crossed && !session.finished);
+  assert.equal(session.speed, 0);
+  assert.equal(exitPhase(), 0);
+  const stopped = [...session.p];
+  drive(738);
+  assert.deepEqual(session.p, stopped);
+  assert.equal(exitPhase(), 2);
+  // The mapped through lane bends left before meeting Kalkwerkstraße.
+  drive(48, "ArrowUp", "ArrowLeft");
+  drive(120, "ArrowUp");
+  drive(12, "ArrowUp", "ArrowRight");
+  drive(114, "ArrowUp");
+  assert.ok(session.finished);
+  assert.equal(exitPhase(), 2);
+  assert.deepEqual(
+    examiner.findings.filter((f) => f.kind === "error"),
+    [],
+  );
 });

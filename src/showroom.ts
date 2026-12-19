@@ -5,7 +5,7 @@ import { createTrainingCar } from "./trainingCar.ts";
 const canvas = document.querySelector<HTMLCanvasElement>("#car-stage")!;
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
 const scene = new T.Scene();
-const { car, updateLights } = createTrainingCar("showroom");
+const { car, updateLights, updateWheels } = createTrainingCar("showroom");
 const key = new T.DirectionalLight(0xfff6ea, 1.65);
 key.position.set(-5, 8, -4);
 const rim = new T.DirectionalLight(0xe4efff, 0.65);
@@ -125,9 +125,58 @@ canvas.onkeydown = (e) => {
 let braking = false,
   indicator = 0,
   lit = false;
+let motion = 0,
+  travel = 0,
+  steering = 0,
+  targetSteering = 0;
+let frame = 0,
+  last = 0;
+
+// Keep the body on the turntable. Wheel travel is signed in world metres.
+function animateWheels(now: number) {
+  const dt = T.MathUtils.clamp((now - last) / 1000, 0, 0.08);
+  last = now;
+  const speed = braking ? 0 : motion * 1.2;
+  travel += speed * dt;
+  steering += T.MathUtils.clamp(targetSteering - steering, -3 * dt, 3 * dt);
+  updateWheels(travel, steering / 5.2);
+  render();
+  frame =
+    speed || steering !== targetSteering
+      ? requestAnimationFrame(animateWheels)
+      : 0;
+}
+function startWheels() {
+  if (frame) return;
+  last = performance.now();
+  frame = requestAnimationFrame(animateWheels);
+}
+function choices(name: "motion" | "steer", select: (value: number) => void) {
+  const options = document.querySelectorAll<HTMLButtonElement>(
+    `#showroom [data-${name}]`,
+  );
+  for (const option of options) {
+    const value = Number(option.dataset[name]);
+    option.setAttribute("aria-pressed", String(value === 0));
+    option.onclick = () => {
+      for (const other of options)
+        other.setAttribute("aria-pressed", String(other === option));
+      select(value);
+      startWheels();
+    };
+  }
+}
+choices("motion", (value) => {
+  motion = value;
+  lights();
+});
+choices("steer", (value) => {
+  targetSteering = value;
+});
+
 let interval: number | undefined;
 function lights() {
-  updateLights(braking, lit ? indicator : 0);
+  updateLights(braking, lit ? indicator : 0, motion < 0);
   render();
 }
 function signal(direction: number) {
@@ -148,8 +197,10 @@ button("right").onclick = () => signal(1);
 button("brake").onclick = () => {
   braking = !braking;
   button("brake").setAttribute("aria-pressed", String(braking));
+  startWheels();
   lights();
 };
+updateWheels(0, 0);
 lights();
 document.getElementById("car-status")!.hidden = true;
 document.querySelector<HTMLElement>(".car-tools")!.hidden = false;

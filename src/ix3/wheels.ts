@@ -1,10 +1,12 @@
 import * as T from "three";
-import { axles } from "./body.ts";
+import { axles, modelScale } from "./body.ts";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 type XY = [number, number];
 type XYZ = [number, number, number];
 const turn = 2 * Math.PI;
+const radius = 0.365;
+const wheelbase = (axles[1] - axles[0]) * modelScale;
 
 // Local XY is the wheel face. Positive Z points outboard. The closed
 // meridian describes both sidewalls, the shoulder rolls and the bead seat.
@@ -22,8 +24,8 @@ function tyre(envMap: T.Texture) {
       [0.344, -0.115],
       [0.359, -0.105],
       [0.364, -0.091],
-      [0.365, -0.064],
-      [0.365, 0.064],
+      [radius, -0.064],
+      [radius, 0.064],
       [0.364, 0.091],
       [0.359, 0.105],
       [0.344, 0.115],
@@ -119,9 +121,11 @@ function cylinder(radius: number, z: number, depth: number, steps = 32) {
     .translate(0, 0, z);
 }
 
-export function createWheels(envMap: T.Texture, badge: T.Material): T.Group {
+export function createWheels(envMap: T.Texture, badge: T.Material) {
   const prototype = new T.Group();
+  prototype.name = "rolling wheel";
   const alloy: T.BufferGeometry[] = [],
+    fixed: T.BufferGeometry[] = [],
     enamel: T.BufferGeometry[] = [];
   function add(parts: T.BufferGeometry[], g: T.BufferGeometry, color: number) {
     const geo = g.index ? g.toNonIndexed() : g;
@@ -168,8 +172,18 @@ export function createWheels(envMap: T.Texture, badge: T.Material): T.Group {
     ),
     silver,
   );
-  // Closed dust shield, rotor with two machined bands, hub and blue caliper.
-  add(enamel, cylinder(0.224, -0.079, 0.018, 48), shadow);
+  // The shield and caliper steer with the hub but never spin with the rotor.
+  add(fixed, cylinder(0.222, -0.079, 0.018, 48), shadow);
+  add(
+    fixed,
+    new T.BoxGeometry(0.052, 0.124, 0.024).translate(-0.169, 0, 0.041),
+    0x155a94,
+  );
+  add(
+    fixed,
+    new T.BoxGeometry(0.013, 0.124, 0.061).translate(-0.197, 0, 0.004),
+    0x155a94,
+  );
   add(alloy, cylinder(0.188, 0.011, 0.029, 48), 0x777b80);
   add(
     alloy,
@@ -182,11 +196,6 @@ export function createWheels(envMap: T.Texture, badge: T.Material): T.Group {
     0xa4a3a0,
   );
   add(alloy, cylinder(0.105, 0.027, 0.02), 0x4d525a);
-  add(
-    enamel,
-    new T.BoxGeometry(0.046, 0.124, 0.047).translate(-0.166, 0, 0.03),
-    0x155a94,
-  );
   for (let i = 0; i < 24; i++) {
     const a = (turn * i) / 24;
     const r = i % 2 ? 0.155 : 0.168;
@@ -321,29 +330,54 @@ export function createWheels(envMap: T.Texture, badge: T.Material): T.Group {
     );
   }
   prototype.add(tyre(envMap));
-  for (const [parts, metalness, roughness] of [
-    [enamel, 0.41, 0.235],
-    [alloy, 0.78, 0.28],
-  ] as const) {
-    const mat = new T.MeshStandardMaterial({
-      vertexColors: true,
-      metalness,
-      roughness,
-      envMap,
-    });
-    prototype.add(new T.Mesh(mergeGeometries(parts), mat));
-  }
+  const paint = new T.MeshStandardMaterial({
+    vertexColors: true,
+    metalness: 0.41,
+    roughness: 0.235,
+    envMap,
+  });
+  const metal = paint.clone();
+  metal.metalness = 0.78;
+  metal.roughness = 0.28;
+  prototype.add(new T.Mesh(mergeGeometries(enamel), paint));
+  prototype.add(new T.Mesh(mergeGeometries(alloy), metal));
+  const brake = new T.Mesh(mergeGeometries(fixed), paint);
+  brake.name = "caliper";
   const cap = new T.Mesh(new T.CircleGeometry(0.032, 32), badge);
   cap.position.z = 0.115;
   prototype.add(cap);
   const wheels = new T.Group();
   wheels.name = "iX3 wheels";
+  const assemblies: { pivot: T.Group; rolling: T.Group; side: number }[] = [];
   for (const side of [-1, 1])
     for (const z of axles) {
-      const wheel = prototype.clone();
-      wheel.position.set(side * 0.81, 0.365, z);
-      wheel.rotation.y = (side * Math.PI) / 2;
-      wheels.add(wheel);
+      const pivot = new T.Group();
+      pivot.position.set(side * 0.81, radius, z);
+      const rolling = prototype.clone();
+      const caliper = brake.clone();
+      if (side < 0) caliper.rotation.z = Math.PI;
+      pivot.add(rolling, caliper);
+      wheels.add(pivot);
+      assemblies.push({ pivot, rolling, side });
     }
-  return wheels;
+
+  function updateWheels(travel: number, curvature: number) {
+    // Signed absolute distance keeps replay seeks and steering at rest stable.
+    const spin = travel / (radius * modelScale);
+    for (const { pivot, rolling, side } of assemblies) {
+      // Ackermann about the rear axle. Right is +X and forward is -Z,
+      // so positive curvature decreases yaw and tightens the right wheel.
+      const steer =
+        pivot.position.z === axles[0]
+          ? Math.atan2(
+              wheelbase * curvature,
+              1 - pivot.position.x * modelScale * curvature,
+            )
+          : 0;
+      pivot.rotation.y = (side * Math.PI) / 2 - steer;
+      rolling.rotation.z = -side * spin;
+    }
+  }
+  updateWheels(0, 0);
+  return { wheels, updateWheels };
 }

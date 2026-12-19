@@ -18,6 +18,7 @@ import {
 } from "./roads.ts";
 import type { Traffic } from "./traffic.ts";
 import type { View } from "./examiner.ts";
+import type { VehiclePose } from "./drivingSession.ts";
 import type { Actor } from "./trafficSimulation.ts";
 import { createTrafficModels } from "./trafficModels.ts";
 import type { SignalCycle } from "./signalCycle.ts";
@@ -446,7 +447,7 @@ export async function createScene(
       );
     }
   }
-  const { car, updateLights } = createTrainingCar();
+  const { car, updateLights, updateWheels } = createTrainingCar();
   scene.add(car);
   let previous = "";
   function resize() {
@@ -459,25 +460,29 @@ export async function createScene(
   resize();
   new ResizeObserver(resize).observe(canvas);
   function render(
-    p: Point,
-    yaw: number,
-    braking: boolean,
+    vehicle: VehiclePose,
     blink: number,
     active: Road,
     seconds: number,
-    view: View,
+    view: View | "side",
     actors: Actor[],
     cycle: SignalCycle,
   ) {
+    const { p, yaw, braking, speed, travel, curvature } = vehicle;
     loadArea(p, active);
-    const phases = lamps.map((l) =>
-      cycle.forControl(l.node, l.way, l.yaw, seconds),
+    // Keep an unassigned signal dark. A permanently red bulb would imply a
+    // working clock and leave drivers waiting for a green that cannot occur.
+    const phases = lamps.map(
+      (l) => cycle.clockFor(l.node, l.way, l.yaw)?.(seconds) ?? -1,
     );
     const state = [
       p[0],
       p[1],
       yaw,
       braking,
+      speed < 0,
+      travel,
+      curvature,
       blink,
       ...phases,
       view,
@@ -493,7 +498,8 @@ export async function createScene(
     car.position.set(p[0], y, p[1]);
     const pitch = Math.atan(net.grade(p, yaw));
     car.rotation.set(pitch, -yaw, 0, "YXZ");
-    updateLights(braking, blink);
+    updateLights(braking, blink, speed < 0);
+    updateWheels(travel, curvature);
     for (const [index, lamp] of lamps.entries()) {
       const state = phases[index]!;
       lamp.bulbs.forEach((m, j) => {
@@ -506,6 +512,18 @@ export async function createScene(
       });
     }
     for (const marker of undirected) marker.rotation.y = -yaw;
+    if (view === "side") {
+      // Frame both bumpers and the stop line even on portrait screens.
+      const span =
+        2 * Math.tan(T.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+      const eye = move(p, yaw, -1.6, -Math.max(4.5, 6.4 / span));
+      car.visible = true;
+      camera.position.set(eye[0], y + 2.35, eye[1]);
+      camera.lookAt(p[0], y + 0.69, p[1]);
+      canvas.style.transform = "";
+      renderer.render(scene, camera);
+      return;
+    }
     const chase = view === "chase";
     car.visible = chase;
     const shoulder = view.endsWith("Shoulder");
