@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DrivingSession } from "../src/drivingSession.ts";
 import { buildLessons } from "../src/lessons.ts";
-import { roadNetwork, type Road } from "../src/roads.ts";
+import { local, move, roadNetwork, width, type Road } from "../src/roads.ts";
+import { buildJunctions } from "../src/junctions.ts";
+import { buildRouting } from "../src/routing.ts";
 import roads from "./fixtures/driving-roads.json" with { type: "json" };
 
 const net = roadNetwork({ roads: roads as Road[], heights: [] });
@@ -13,6 +15,84 @@ const forward = { ...idle, up: true };
 function drive(s: DrivingSession, frames: number, input = idle) {
   for (let i = 0; i < frames; i++) s.advance(1 / 60, input);
 }
+
+function mappedSession(network = net) {
+  const graph = buildRouting(network.roads, {
+    ways: {},
+    restrictions: [],
+    unsupported: [],
+  });
+  return new DrivingSession(network, lessons[7]!, true, buildJunctions(graph));
+}
+
+test("reverse map starts keep the clicked distance and move to the opposite lane", () => {
+  const s = mappedSession();
+  const segment = net.segments.find((r) => r.road.id === 5098134 && r.i === 1)!;
+  s.spawn(segment, 8, true);
+  const { ahead, right } = local(s.p, segment.a, segment.yaw);
+  assert.ok(Math.abs(ahead - 8) < 1e-8);
+  assert.ok(Math.abs(right + width / 2) < 1e-8);
+  drive(s, 30, forward);
+  assert.ok(local(s.p, segment.a, segment.yaw).ahead < ahead);
+});
+
+test("a mapped Hunsrückstraße lap needs no left signal, the exit needs the right one", () => {
+  const ring = net.segments.filter((seg) => seg.road.id === 28923694);
+  const approach = net.segments.find((seg) => seg.road.id === 1084459486)!;
+  for (const indicator of [0, -1, 1]) {
+    const s = mappedSession();
+    s.spawn(approach, 2);
+    drive(s, 1, forward);
+    // Replay centreline samples independently of the vehicle steering model.
+    for (const segment of ring) {
+      s.p = move(segment.a, segment.yaw, Math.min(5, segment.length / 2));
+      s.yaw = segment.yaw;
+      drive(s, 1, forward);
+      assert.deepEqual(s.errors, []);
+      assert.equal(s.finished, false);
+    }
+    if (indicator) s.signal(indicator);
+    drive(s, 1, forward);
+    s.p = move(approach.a, approach.yaw, 2);
+    s.yaw = approach.yaw + Math.PI;
+    drive(s, 1, forward);
+    assert.deepEqual(
+      s.errors,
+      indicator === 1
+        ? []
+        : [indicator === 0 ? "驶出环岛前未打转向灯" : "驶出环岛前打错了方向灯"],
+    );
+  }
+});
+
+test("a mapped bend becomes a turn only when a third arm forms a T", () => {
+  const arms: Road[] = [
+    [0, 15],
+    [15, 0],
+    [0, -15],
+  ].map(([x, y], i) => ({
+    id: i + 1,
+    name: String(i),
+    lanes: 2,
+    forward: 1,
+    marked: true,
+    points: [
+      [0, 0],
+      [x!, y!],
+    ],
+    nodeIds: [0, i + 1],
+  }));
+  for (const count of [2, 3]) {
+    const network = roadNetwork({ roads: arms.slice(0, count), heights: [] });
+    const s = mappedSession(network);
+    s.spawn(network.segments[0]!, 6, true);
+    drive(s, 1, forward);
+    s.p = [6, 0];
+    s.yaw = Math.PI / 2;
+    drive(s, 1, forward);
+    assert.deepEqual(s.errors, count === 2 ? [] : ["右转前未打转向灯"]);
+  }
+});
 
 test("all eight exercises start on their recorded approaches with the original instructions", () => {
   const starts = lessons.map((lesson) => {

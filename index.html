@@ -37,6 +37,8 @@
     <main id="city" hidden>
       <div id="atlas"></div>
       <section id="finder">
+        <h2>路口试驾</h2>
+        <div id="pilots" aria-label="试驾路段"></div>
         <form>
           <input
             type="search"
@@ -57,9 +59,21 @@
         >
         <p id="map-status">正在读取本地路网…</p>
         <p class="legend">
-          蓝线为环岛 · 橙点为未知牌面 · 绿点为信号灯 · 虚线为隧道<br />点击道路可从该处进入
-          3D。灯色与牌面朝向非实测。
+          蓝色箭头为起点 · 绿色线段为可选出口 · 虚线为隧道<br />点击道路选择来向。灯色与牌面朝向非实测。
         </p>
+        <p id="coverage"></p>
+      </section>
+      <section id="selected-road" hidden aria-live="polite">
+        <button id="close-road" aria-label="关闭路段">×</button>
+        <div id="road-id"></div>
+        <h2 id="road-title"></h2>
+        <strong id="road-ahead"></strong>
+        <ul id="branches"></ul>
+        <p id="road-note"></p>
+        <div class="road-actions">
+          <button id="switch-direction">切换方向</button>
+          <a id="start-drive">从这里开始驾驶 →</a>
+        </div>
       </section>
     </main>
     <main id="drive" hidden>
@@ -75,6 +89,7 @@
           <span id="distance"></span><a id="original" hidden>街景原图 ↗</a>
         </div>
         <div id="progress"></div>
+        <a id="pick-road" href="?map&amp;pilot=2">在地图选择试驾路口 →</a>
       </section>
       <canvas id="radar" width="360" height="360"></canvas>
       <div id="notice" role="status"></div>

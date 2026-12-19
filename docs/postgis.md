@@ -26,7 +26,6 @@ docker compose exec -T postgres psql -U trainer -d sign_trainer -c "select to_re
 docker compose exec -T postgres pg_restore --exit-on-error --single-transaction --no-owner -U trainer -d sign_trainer < "$archive"
 npm run db:migrate
 npm run db:check
-npm run data:verify
 ```
 
 Compare source IDs and cache contents before rebuilding exports. Run this query on each database with psql. The C collation keeps key ordering consistent between images.
@@ -38,7 +37,7 @@ SELECT count(*), md5(string_agg(id, ',' ORDER BY id COLLATE "C")) FROM mapillary
 SELECT count(*), md5(string_agg(key || md5(content), ',' ORDER BY key COLLATE "C")) FROM downloads;
 ```
 
-An updated checkout can include newer static maps. If their bytes differ from the old backup, compare the source and cache checksums first, run `npm run data:offline` to rebuild from the restored cache, then repeat `npm run data:verify`. Restart the dev server to use port 5439.
+After comparing checksums, run `npm run data:offline` to publish a paired snapshot from the restored cache, then `npm run data:verify`. Older backups lack the new manifest and routing graph. Restart the dev server to use port 5439.
 
 ## Failure and recovery
 

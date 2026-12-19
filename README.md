@@ -21,6 +21,14 @@ Open [the road atlas](http://localhost:5173/?map), [3D](http://localhost:5173/) 
 - Drive with arrow keys. Release Down and press again to reverse. Space brakes, Q/E toggle indicators, H gives hints, R restarts and P pauses. The green line marks the requested exit. The eight exercises use selected local junctions. Free drive only checks turn indications near junctions.
 - Training heuristics sample the indicator at about 6 degrees of heading change, classify turns around 30 degrees and accept a stop up to 3 m before the model line. They cannot assess observation, other traffic or right of way. Traffic lights run on a simulated 24-second cycle. Speed signs are displayed without grading. See [StVO §9](https://www.gesetze-im-internet.de/stvo_2013/__9.html) and [§37](https://www.gesetze-im-internet.de/stvo_2013/__37.html).
 
+## Road preview
+
+Open [the Odessa-Ring roundabout](http://localhost:5173/?map&pilot=2) or choose a residential crossing, arterial, A 93 merge or A 93 exit. Click a road to inspect an approach, switch direction on a two-way road and start driving. The blue arrow is the start, green branches are modeled choices. Numbered ring exits start after the selected entrance. The map and driving HUD estimate distance along the road to the next matched junction.
+
+The routing graph uses exported OSM node order, access tags, directions and static turn restrictions through a single node. It models an ordinary passenger car without special access. It excludes conditional access and uncertain directions. Check `city.routing.unsupported` for lane-specific access, multi-way and conditional turn restrictions and unresolved references. These rules are not fully modeled. Split junction detection uses names, geometry and direction. Road geometry remains visible even where the car cannot start. Steering is free and the simulator does not enforce every restriction.
+
+In free drive the indicator check uses matched incoming and outgoing segments. It skips uncertain transitions and ordinary bends. Following a roundabout does not require a left indicator in the model. The exit check looks for the right indicator. Sparse, ambiguous or stale map data can still cause missed or incorrect feedback. The eight lessons retain their earlier scoring. Missing signs and simulated signals are unsuitable for navigation.
+
 ## Storage and recovery
 
 PostgreSQL 18 with PostGIS listens on 127.0.0.1 port 5439. Database sign_trainer, user trainer, password TRAINER_DB_PASSWORD in the ignored .env file. The Compose volume trainer-postgis persists across restarts. Avoid deleting the volume. The app does not schedule downloads or expire stored data.
