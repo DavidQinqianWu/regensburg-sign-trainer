@@ -1,22 +1,39 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { connect } from "./db.ts";
+import { snapshotFiles } from "./snapshots.ts";
 import { mapPoint, type MapData } from "../src/roads.ts";
 import { type Traffic } from "../src/traffic.ts";
 const sql = connect();
 try {
-  for (const name of ["city.json", "traffic.json", "questions.json", "snapshot.json"]) {
+  const cityBytes = await readFile("public/city.json");
+  const trafficBytes = await readFile("public/traffic.json");
+  const city: MapData = JSON.parse(cityBytes.toString());
+  const traffic: Traffic = JSON.parse(trafficBytes.toString());
+  const { version, files } = snapshotFiles(city, traffic);
+  const current: Record<string, Buffer> = {
+    "city.json": cityBytes,
+    "traffic.json": trafficBytes,
+    "snapshot.json": await readFile("public/snapshot.json"),
+  };
+  for (const [name, bytes] of Object.entries(files))
+    assert.ok(
+      current[name]?.equals(bytes),
+      name + " differs from the computed snapshot",
+    );
+  const [pair] = await sql`select version from map_snapshots
+    where version = ${version}
+      and city = (select content from downloads where key = 'local/city.json')
+      and traffic = (select content from downloads where key = 'local/traffic.json')`;
+  assert.ok(pair, "Missing or inconsistent published snapshot " + version);
+  for (const [name, bytes] of Object.entries({
+    ...current,
+    "questions.json": await readFile("public/questions.json"),
+  })) {
     const [row] =
       await sql`select content from downloads where key=${"local/" + name}`;
-    assert.ok(
-      row?.content.equals(await readFile("public/" + name)),
-      name + " differs from database",
-    );
+    assert.ok(row?.content.equals(bytes), name + " differs from database");
   }
-  const city: MapData = JSON.parse(await readFile("public/city.json", "utf8"));
-  const traffic: Traffic = JSON.parse(
-    await readFile("public/traffic.json", "utf8"),
-  );
   const rows =
     await sql`select id,tags,feature->'nodes' nodes,feature->'geometry' points from osm_features where kind='way'`;
   const ways = new Map(rows.map((r) => [Number(r.id), r]));
@@ -62,6 +79,7 @@ try {
     checked++;
   }
   console.log({
+    version,
     matchedWays: city.roads.length,
     vertices,
     matchedSigns: raw.length,

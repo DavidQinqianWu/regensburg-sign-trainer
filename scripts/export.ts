@@ -1,7 +1,18 @@
 import { connect, initialize } from "./db.ts";
+import { mapillaryTiles, overpassQueries, terrainTiles } from "./cache-inputs.ts";
 import { exportCity } from "./city.ts";
 import { exportTraffic } from "./placements.ts";
 import { publishStatic, snapshotFiles } from "./snapshots.ts";
+
+// Only the active query and tile set feeds this export. The cache may also
+// contain older Overpass responses or tiles outside the current area.
+const inputKeys = [
+  ...overpassQueries,
+  ...terrainTiles,
+  ...mapillaryTiles("traffic_sign"),
+  ...mapillaryTiles("point"),
+  { key: "local/questions.json" },
+].map(({ key }) => key);
 
 const sql = connect();
 try {
@@ -19,8 +30,7 @@ try {
           jsonb_agg(jsonb_build_object('key', key, 'fetchedAt', fetched_at,
             'sha256', encode(sha256(content), 'hex')) order by key)
         from downloads
-        where key like 'overpass/%' or key like 'terrain/%' or key like 'mapillary/%'
-          or key = 'local/questions.json'
+        where key in ${tx(inputKeys)}
         on conflict (version) do nothing`;
       for (const [file, bytes] of Object.entries(files)) {
         await tx`insert into downloads (key, content) values (${"local/" + file}, ${bytes})
