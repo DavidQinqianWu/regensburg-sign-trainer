@@ -1,3 +1,4 @@
+import { exportRouting } from "./export-routing.ts";
 import { PNG } from "pngjs";
 import type { TransactionSql } from "postgres";
 import { mapPoint, type Point, type Road, type MapData } from "../src/roads.ts";
@@ -94,9 +95,17 @@ export async function exportCity(sql: TransactionSql): Promise<MapData> {
               10,
           ) / 10;
     }
-  const city: MapData = { roads, heights, origin: [773.87156, 343.1796] };
+  const routing = await exportRouting(sql, roads);
+  const city: MapData = {
+    roads,
+    heights,
+    origin: [773.87156, 343.1796],
+    routing,
+  };
   console.log({
     ways: roads.length,
+    turnRestrictions: routing.restrictions.length,
+    unresolved: routing.unsupported.length,
     roundaboutWays: roads.filter((r) => r.roundabout).length,
     controlNodes: new Set(
       roads.flatMap((r) => r.controls?.map((c) => c.node) ?? []),
