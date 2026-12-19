@@ -99,7 +99,7 @@ function reset() {
     limitAt,
   });
   sim = createTrafficSimulation(model, controls, activeCycle, {
-    seed: 0,
+    seed: Math.floor(Math.random() * 2 ** 32),
     density: options.density,
   });
   paused = hint = finished = false;

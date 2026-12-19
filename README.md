@@ -4,7 +4,7 @@
 
 ## Run locally
 
-Use Node 24, run `npm ci` and `npm run dev`, then open the [traffic map](http://localhost:5173/?city) or [3D streets](http://localhost:5173/). Both use a bundled course and need no database, map download or API token. Older quiz, atlas and driving mode links open the same practice drive. The [car viewer](http://localhost:5173/?car) is still available.
+Use Node 24, run `npm ci` and `npm run dev`, then open the [traffic map](http://localhost:5173/?city) or [3D streets](http://localhost:5173/). Both use a bundled course and need no database, map download or API token. Older quiz, atlas and driving mode links open the same practice drive. Open [看模型](http://localhost:5173/?car) to rotate the BMW or choose another road user from the menu at the top.
 
 - Use the traffic map to inspect 12 locations. Click a sign to see its meaning and approach direction. Choose a street in the sidebar and use the header link to enter 3D at the blue arrow. The plan and street view share the road surface and paint geometry.
 - Start in the through/right lane. The left arrow has its own signal. The through lane first turns green eight simulation seconds after restart, even if the car is stationary. Stop-line feedback, the dashboard, both lamp heights, background traffic and replay use the same lane clocks.
@@ -12,6 +12,8 @@ Use Node 24, run `npm ci` and `npm run dev`, then open the [traffic map](http://
 - Use arrow keys to drive, Space to brake, Q/E for indicators and V for the camera. Hold A/S/D for the mirrors and Z/C for shoulder checks. H shows hints, R restarts and P pauses. Settings control traffic density and live feedback. End a drive to review or replay actions until restart or navigation. See the [driving guide in Chinese](docs/driving.md).
 
 The original Three.js model follows the [first-generation BMW iX3 dimensions](https://www.press.bmwgroup.com/united-kingdom/article/attachment/T0311014EN_GB/488907#page=1), uniformly scaled to the trainer's 4.28 m bumper-to-bumper length. The driving camera and viewer share the same body panels, wheel positions and lights. The viewer tessellates curved surfaces more finely. The model, materials and reflections are generated locally without external model or image requests.
+
+The [traffic models](src/models/) use metres, face −Z and stand on Y = 0. Each model has its own TypeScript file. The viewer fits each one to the screen individually. Use 换色 to preview 12 hatchback colours, eight coats and six liveries each for the city bus and truck. Practice defaults to medium traffic. Each restart varies vehicle types, spacing and colours while replay preserves the original choices. Large vehicles are limited to suitable routes with enough room. Use [an empty road](http://localhost:5173/?density=0) for solo practice. The simulation uses oriented body rectangles for collision checks and measures queues from bumper to bumper. See [trafficFootprint.ts](src/trafficFootprint.ts) for the dimensions.
 
 ## Course references
 

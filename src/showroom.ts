@@ -1,11 +1,12 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { createTrainingCar } from "./trainingCar.ts";
+import { showroomModel } from "./showroomModel.ts";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#car-stage")!;
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
 const scene = new T.Scene();
-const { car, updateLights, updateWheels } = createTrainingCar("showroom");
+const { car, centreY, frameWidth, updateLights, updateWheels } =
+  showroomModel(render);
 const key = new T.DirectionalLight(0xfff6ea, 1.65);
 key.position.set(-5, 8, -4);
 const rim = new T.DirectionalLight(0xe4efff, 0.65);
@@ -14,7 +15,7 @@ scene.add(car, key, rim, new T.HemisphereLight(0xfffcfa, 0xd9d8d6, 1.35));
 
 const camera = new T.PerspectiveCamera(20, 1, 0.1, 50);
 const controls = new OrbitControls(camera, canvas);
-const centre = new T.Vector3(0, 0.74, 0);
+const centre = new T.Vector3(0, centreY, 0);
 controls.target.copy(centre);
 controls.cursor.copy(centre);
 controls.maxTargetRadius = 1.95;
@@ -61,7 +62,7 @@ function fit() {
   camera.aspect = w / h;
   const height = Math.max(
     h < 480 ? 3.9 : 3.24,
-    (w < 650 ? 5.15 : 5.53) / camera.aspect,
+    Math.min(w < 650 ? 5.15 : 5.53, frameWidth) / camera.aspect,
   );
   camera.fov = T.MathUtils.radToDeg(2 * Math.atan(height / (2 * radius)));
   camera.updateProjectionMatrix();
@@ -139,7 +140,7 @@ function animateWheels(now: number) {
   const speed = braking ? 0 : motion * 1.2;
   travel += speed * dt;
   steering += T.MathUtils.clamp(targetSteering - steering, -3 * dt, 3 * dt);
-  updateWheels(travel, steering / 5.2);
+  updateWheels(travel, steering / 5.2, speed !== 0);
   render();
   frame =
     speed || steering !== targetSteering
@@ -176,7 +177,7 @@ choices("steer", (value) => {
 
 let interval: number | undefined;
 function lights() {
-  updateLights(braking, lit ? indicator : 0, motion < 0);
+  updateLights?.(braking, lit ? indicator : 0, motion < 0);
   render();
 }
 function signal(direction: number) {
