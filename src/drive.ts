@@ -1,4 +1,5 @@
 import { approachMap, shapes } from "./approaches.ts";
+import { roadWidth } from "./lanes.ts";
 import { createScene } from "./scene.ts";
 import {
   clamp,
@@ -7,7 +8,6 @@ import {
   mapPoint,
   move,
   roadNetwork,
-  width,
 } from "./roads.ts";
 import { lightPhase } from "./judge.ts";
 import { DrivingSession } from "./drivingSession.ts";
@@ -194,7 +194,7 @@ function drawMap() {
     )
       continue;
     radar.strokeStyle = "#708298";
-    radar.lineWidth = width * s.road.lanes;
+    radar.lineWidth = roadWidth(s.road);
     radar.beginPath();
     radar.moveTo(...s.a);
     radar.lineTo(...s.b);

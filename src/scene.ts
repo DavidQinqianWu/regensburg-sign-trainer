@@ -1,6 +1,9 @@
+import { laneArrows, zebraOffsets } from "./roadPaint.ts";
+import { roadWidth, laneWidth, sidePaths } from "./lanes.ts";
 import { createTrainingCar } from "./trainingCar.ts";
 import * as T from "three";
 import { signFace, supportedFace } from "./roadSigns.ts";
+import { representsControl } from "./signEvidence.ts";
 import { createRoadCutaway, roadLayer } from "./roadVisibility.ts";
 
 import {
@@ -8,7 +11,7 @@ import {
   move,
   clamp,
   mapPoint,
-  width,
+  bearing,
   type Road,
   type Network,
   type Point,
@@ -62,7 +65,7 @@ export async function createScene(
     "205",
     "206",
     ...traffic.signs.flatMap((s) =>
-      s.code && supportedFace(s.code) ? [s.code] : [],
+      (s.stack ?? [s.code ?? "?"]).filter(supportedFace),
     ),
   ]);
   await Promise.all(
@@ -106,6 +109,9 @@ export async function createScene(
     const radius = 315;
     const ground: number[] = [],
       asphalt: number[] = [],
+      pavements: number[] = [],
+      cycle: number[] = [],
+      shared: number[] = [],
       lines: number[] = [];
     function quad(
       out: number[],
@@ -138,12 +144,30 @@ export async function createScene(
         move(p, yaw, from, r),
         move(p, yaw, to, r),
         move(p, yaw, to, l),
-        out === lines ? 0.045 : 0,
+        out === lines ? 0.045 : out === asphalt ? 0 : -0.035,
       );
     }
     const junctions = net.junctions.filter(
       (p) => distance(p, center) < radius + 6,
     );
+    for (const path of net.paths) {
+      const mesh =
+        path.kind === "sidewalk"
+          ? pavements
+          : path.kind === "cycleway"
+            ? cycle
+            : shared;
+      for (let i = 1; i < path.points.length; i++) {
+        const a = path.points[i - 1]!,
+          b = path.points[i]!;
+        const len = distance(a, b);
+        if (distance(a, center) > radius + len) continue;
+        const yaw = bearing(a, b);
+        for (let x = 0; x < len; x += 3)
+          strip(mesh, a, yaw, x, Math.min(x + 3, len), 0, path.width);
+      }
+    }
+    const painted = new Set<number>();
     for (const { road, a, yaw, length } of net.segments) {
       if (
         Math.abs(a[0] - center[0]) > radius + length ||
@@ -151,11 +175,54 @@ export async function createScene(
       )
         continue;
       if (road.tunnel && road.kind === "service") continue;
-      const edge = (road.lanes * width) / 2;
+      const width = laneWidth(road);
+      const edge = roadWidth(road) / 2;
+      if (!painted.has(road.id)) {
+        painted.add(road.id);
+        for (const arrow of laneArrows(road)) {
+          const { point: base, yaw: heading, paths, scale } = arrow;
+          if (distance(base, center) > radius || isHidden(base, road)) continue;
+          strip(lines, base, heading, -2, 0, 0, 0.2);
+          for (const path of paths) {
+            const angle = heading + path;
+            const len = path === 0 ? 2 : 1.26 * scale;
+            strip(lines, base, angle, -0.08, len, 0, 0.21);
+            const tip = move(base, angle, len);
+            for (const sign of [-1, 1])
+              strip(
+                lines,
+                tip,
+                angle + sign * 0.57,
+                -0.78 * scale,
+                0.07,
+                0,
+                0.21,
+              );
+          }
+        }
+      }
       for (let i = 0; i < length; i += 3) {
         const end = Math.min(length, i + 3);
         if (isHidden(move(a, yaw, (i + end) / 2), road)) continue;
-        strip(asphalt, a, yaw, i - 0.45, end + 0.45, 0, edge * 2);
+        strip(
+          road.kind === "pedestrian" ? pavements : asphalt,
+          a,
+          yaw,
+          i - 0.45,
+          end + 0.45,
+          0,
+          edge * 2,
+        );
+        for (const path of sidePaths(road))
+          strip(
+            path.kind === "sidewalk" ? pavements : cycle,
+            a,
+            yaw,
+            i - 0.18,
+            end + 0.18,
+            path.offset,
+            path.width,
+          );
         if (
           !road.marked ||
           junctions.some((j) => distance(j, move(a, yaw, i + 1.5)) < 5)
@@ -176,22 +243,31 @@ export async function createScene(
         }
       }
     }
+    for (const { point, yaw, zebra, road } of net.crossings) {
+      if (!zebra || distance(point, center) > radius || isHidden(point, road))
+        continue;
+      for (const offset of zebraOffsets(road))
+        strip(lines, point, yaw, -1.5, 1.5, offset, 0.5);
+    }
     function board(
       p: Point,
       yaw: number,
-      code: string,
+      stack: string[],
       y: number,
       estimated: boolean,
     ) {
       const group = new T.Group();
       group.position.set(p[0], height(p), p[1]);
       group.rotation.y = -yaw;
-      const sign = new T.Mesh(panel, boards.get(code) ?? boards.get("?")!);
-      sign.position.y = y;
-      group.add(sign);
+      const top = y + (stack.length - 1) * 1.3;
+      stack.forEach((code, index) => {
+        const sign = new T.Mesh(panel, boards.get(code) ?? boards.get("?")!);
+        sign.position.y = top - index * 1.3;
+        group.add(sign);
+      });
       if (net.nearest(p).gap >= 0)
-        shape(group, slate, 0, y / 2, -0.08, 0.07, y, 0.07);
-      else shape(group, slate, 0, y + 0.73, -0.08, 1.36, 0.055, 0.06);
+        shape(group, slate, 0, top / 2, -0.08, 0.07, top, 0.07);
+      else shape(group, slate, 0, top + 0.73, -0.08, 1.36, 0.055, 0.06);
       if (estimated) shape(group, 0xffae25, 0, y - 0.8, 0, 0.49, 0.09, 0.04);
       city.add(group);
       return group;
@@ -202,20 +278,23 @@ export async function createScene(
     );
     for (const q of visibleSigns) {
       const pos = mapPoint(q);
+      const stack = q.stack ?? [q.code ?? "?"];
       let y = net.nearest(pos).gap < -0.5 ? 4.8 : 2.55;
       while (
         placed.some(
-          (b) => distance(b.p, pos) < 1.15 && Math.abs(b.y - y) < 1.25,
+          (b) =>
+            distance(b.p, pos) < 1.15 &&
+            stack.some((_, i) => Math.abs(b.y - y - i * 1.3) < 1.25),
         )
       )
         y += 1.3;
-      placed.push({ p: pos, y });
+      stack.forEach((_, i) => placed.push({ p: pos, y: y + i * 1.3 }));
       const marker = board(
         pos,
         ((q.heading ?? 0) * Math.PI) / 180,
-        q.code ?? "?",
+        stack,
         y,
-        q.direction !== "feature",
+        q.direction !== "feature" && q.direction !== "manual",
       );
       if (q.heading === null) undirected.push(marker);
     }
@@ -249,12 +328,13 @@ export async function createScene(
       yaw,
       edge,
       lanes,
-      turn,
+      road,
       stop,
       giveWay,
       node,
     } of net.controls) {
-      if (distance(p, center) > radius) continue;
+      if (distance(p, center) > radius || !lanes || isHidden(p, road)) continue;
+      const width = laneWidth(road);
       if (node !== undefined) {
         if (seen.has(node)) continue;
         seen.add(node);
@@ -262,12 +342,8 @@ export async function createScene(
       const side = move(p, yaw, 0, edge + 0.35);
       if (giveWay || stop) {
         const code = stop ? "206" : "205";
-        if (
-          !visibleSigns.some(
-            (s) => s.code === code && distance(mapPoint(s), side) < 7,
-          )
-        )
-          board(side, yaw, code, 2.6, false);
+        if (!visibleSigns.some((s) => representsControl(s, node, road.id)))
+          board(side, yaw, [code], 2.6, false);
         if (stop)
           strip(
             lines,
@@ -311,36 +387,13 @@ export async function createScene(
         }
       }
       lamps.push({ bulbs, yaw });
-      if (!turn || turn.length !== lanes) continue;
-      turn.forEach((value, i) => {
-        for (const d of [9, 24]) {
-          const base = move(p, yaw, -d, edge - width * (lanes - i - 0.5));
-          if (net.nearest(base).gap > 0) continue;
-          const paths = value
-            .split(";")
-            .filter((v) => ["through", "left", "right"].includes(v));
-          if (!paths.length) continue;
-          strip(lines, base, yaw, -2, 0, 0, 0.2);
-          for (const path of paths) {
-            const angle =
-              yaw +
-              (path === "through"
-                ? 0
-                : path === "left"
-                  ? -Math.PI / 2
-                  : Math.PI / 2);
-            const len = angle === yaw ? 2 : 1.26;
-            strip(lines, base, angle, -0.08, len, 0, 0.21);
-            const tip = move(base, angle, len);
-            for (const s of [-1, 1])
-              strip(lines, tip, angle + s * 0.57, -0.78, 0.07, 0, 0.21);
-          }
-        }
-      });
     }
     for (const [vertices, color] of [
       [ground, 0xa2bd85],
       [asphalt, 0x515968],
+      [pavements, 0xb9b7ac],
+      [cycle, 0xb77b6c],
+      [shared, 0xb69b87],
       [lines, white],
     ] as const) {
       const geo = new T.BufferGeometry();
@@ -389,9 +442,7 @@ export async function createScene(
     previous = state;
     const y = height(p);
     car.position.set(p[0], y, p[1]);
-    const pitch = Math.atan(
-      (height(move(p, yaw, 2)) - height(move(p, yaw, -2))) / 4,
-    );
+    const pitch = Math.atan(net.grade(p, yaw));
     car.rotation.set(pitch, -yaw, 0, "YXZ");
     updateLights(braking, blink);
     for (const lamp of lamps) {

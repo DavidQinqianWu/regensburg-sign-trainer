@@ -55,14 +55,14 @@ const pictures: Record<string, string> = {
   "357": "1680",
 };
 export const supportedFace = (code: string) =>
-  /^274-(30|40|50|60|70|80|100|120)$/.test(code) ||
+  /^274-[1-9]\d{0,2}$/.test(code) ||
   code === "209-30" ||
   Object.hasOwn(pictures, code);
 export async function signFace(code: string) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 256;
   const c = canvas.getContext("2d")!;
-  if (code.startsWith("274-")) {
+  if (code.startsWith("274-") && supportedFace(code)) {
     c.beginPath();
     c.arc(128, 128, 110, 0, 2 * Math.PI);
     c.fillStyle = "white";

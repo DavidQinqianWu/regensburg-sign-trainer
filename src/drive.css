@@ -812,3 +812,63 @@ kbd {
     display: none;
   }
 }
+#finder {
+  max-height: calc(100% - 35px);
+  overflow: auto;
+}
+#evidence {
+  margin-top: 12px;
+  color: #245284;
+}
+#evidence summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+#lane-info,
+#approach-evidence,
+#audit-counts {
+  font-size: 12px;
+  margin-top: 7px;
+  color: #566a80;
+  line-height: 1.55;
+}
+#lane-chart {
+  display: flex;
+  background: #394e66;
+  border-radius: 6px;
+  margin-top: 6px;
+  color: white;
+  font-size: 18px;
+}
+#lane-chart span {
+  flex: 1;
+  text-align: center;
+  line-height: 28px;
+}
+#lane-chart span + span {
+  border-left: 1px dashed #cbd9ea;
+}
+#branches small {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 11px;
+  color: #536981;
+}
+#atlas .leaflet-popup-content p,
+#audit-counts {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+#atlas .leaflet-popup-content p {
+  margin: 6px 0;
+  line-height: 1.55;
+}
+@media (min-width: 761px) {
+  #selected-road {
+    left: auto;
+    right: 15px;
+    top: 15px;
+    bottom: auto;
+    max-height: calc(100% - 140px);
+  }
+}

@@ -53,10 +53,22 @@
           <button id="stops">下一个 STOP</button>
           <button id="extent">全区</button>
         </div>
-        <label
-          ><input id="observations" type="checkbox" />
-          显示原始识别点（放大后）</label
-        >
+        <details id="evidence">
+          <summary>图层与数据质量</summary>
+          <label
+            ><input id="observed" type="checkbox" checked />
+            观测和人工修正</label
+          >
+          <label
+            ><input id="inferred" type="checkbox" checked />
+            推测朝向和模拟补牌</label
+          >
+          <label
+            ><input id="observations" type="checkbox" />
+            原始识别点（放大后）</label
+          >
+          <p id="audit-counts"></p>
+        </details>
         <p id="map-status">正在读取本地路网…</p>
         <p class="legend">
           蓝色箭头为起点 · 绿色线段为可选出口 · 虚线为隧道<br />点击道路选择来向。灯色与牌面朝向非实测。
@@ -68,6 +80,9 @@
         <div id="road-id"></div>
         <h2 id="road-title"></h2>
         <strong id="road-ahead"></strong>
+        <div id="lane-info"></div>
+        <div id="lane-chart" aria-label="按行驶方向从左到右排列的车道"></div>
+        <div id="approach-evidence"></div>
         <ul id="branches"></ul>
         <p id="road-note"></p>
         <div class="road-actions">

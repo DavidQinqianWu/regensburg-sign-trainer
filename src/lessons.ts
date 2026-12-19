@@ -1,4 +1,5 @@
-import { bearing, distance, move, width, type Network } from "./roads.ts";
+import { laneWidth, lanesFor } from "./lanes.ts";
+import { bearing, distance, move, type Network } from "./roads.ts";
 
 export const labels = ["左转", "直行", "右转"];
 const routes = [
@@ -20,7 +21,8 @@ export function buildLessons(net: Network) {
     if (!control) throw Error("Missing lesson control on way " + l.id);
     if (!exit) throw Error("Missing lesson exit way " + l.exit);
     const points = l.exit < 0 ? [...exit.points].reverse() : exit.points;
-    const lanes = l.exit < 0 ? exit.lanes - exit.forward : exit.forward;
+    const lanes = lanesFor(exit, l.exit < 0).length;
+    const width = laneWidth(exit);
     let left = 14;
     for (let i = 1; i < points.length; i++) {
       const a = points[i - 1]!,

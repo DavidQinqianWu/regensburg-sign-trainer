@@ -1,4 +1,5 @@
 import { AREA, CAR_LENGTH } from "./config.ts";
+import { laneWidth, lanesFor, roadWidth } from "./lanes.ts";
 import { lightPhase, TurnJudge } from "./judge.ts";
 import { labels, type Lesson } from "./lessons.ts";
 import type { buildJunctions } from "./junctions.ts";
@@ -8,7 +9,6 @@ import {
   distance,
   local,
   move,
-  width,
   type Network,
   type Point,
   type Road,
@@ -62,7 +62,7 @@ export class DrivingSession {
       c.point,
       c.yaw,
       -lesson.run,
-      c.edge - width * (c.lanes - lesson.lane - 0.5),
+      c.edge - laneWidth(c.road) * (c.lanes - lesson.lane - 0.5),
     );
   }
 
@@ -74,7 +74,8 @@ export class DrivingSession {
       segment.a,
       segment.yaw,
       clamp(at, 0, segment.length),
-      ((reverse ? -1 : 1) * ((segment.road.lanes - 1) * width)) / 2,
+      (reverse ? -1 : 1) *
+        (lanesFor(segment.road, reverse).at(-1)?.offset ?? 0),
     );
   }
 
@@ -162,7 +163,7 @@ export class DrivingSession {
     }
     let matched: DirectedEdge | undefined;
     // A looping way can also have distant segments aligned with the car.
-    let best = (this.currentRoad.lanes * width) / 2 + 0.45;
+    let best = roadWidth(this.currentRoad) / 2 + 0.45;
     let alignment = 0;
     for (const s of this.net.nearby(this.p)) {
       if (s.road !== this.currentRoad) continue;
@@ -230,7 +231,8 @@ export class DrivingSession {
       this.stopped = true;
     if (!this.crossed && pos.ahead > 0) {
       this.crossed = true;
-      this.lane = Math.floor((pos.right - c.edge) / width) + c.lanes;
+      this.lane =
+        Math.floor((pos.right - c.edge) / laneWidth(c.road)) + c.lanes;
       if (this.lane < 0 || this.lane >= c.lanes)
         this.report("从错误的车道进入路口");
       if (c.stop && !this.stopped) this.report("STOP 线前没有完全停稳");

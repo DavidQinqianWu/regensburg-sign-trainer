@@ -1,6 +1,9 @@
 import type { TransactionSql } from "postgres";
 import { roadNetwork, distance, mapPoint, type MapData } from "../src/roads.ts";
-import { place, type Traffic, type Marker } from "../src/traffic.ts";
+import type { Traffic, Marker } from "../src/traffic.ts";
+import { linkSigns, placeSign } from "../src/signEvidence.ts";
+import { displayCode, osmSignStack } from "../src/signs.ts";
+import { controlObservations } from "./controlObservations.ts";
 import { supportedFace } from "../src/roadSigns.ts";
 
 export async function exportTraffic(
@@ -10,24 +13,20 @@ export async function exportTraffic(
   const net = roadNetwork(city);
   const rows =
     await sql`select t.value,t.id,t.lat,t.lng,t.code,t.source,t.category,t.last_seen_at,
+     t.details->>'maxspeed' as speed,
+     coalesce(t.details->>'traffic_sign:direction',t.details->>'direction') as sign_direction,
+     t.details->>'traffic_sign:lanes' as lane_signs,
      c.id::text AS correction_id,c.code AS manual_code,c.heading AS manual_heading,
      (t.details->>'aligned_direction')::float8 as facing,(q.question->'camera'->>'heading')::float8 as camera
      from traffic_inventory t left join quiz_questions q on t.source='mapillary_sign' and t.id=q.id
      left join sign_corrections c on c.sign_id = (case when t.source='osm_node' then 'osm-' else '' end || t.id)
        and c.revoked_at is null
      where source='mapillary_sign' or category='street_lamp' or (source='osm_node' and category='sign' and details->>'highway' is distinct from 'stop') order by source desc,t.id`;
-  const result: Traffic = { signs: [], lamps: [], observations: [] };
-  const observations =
-    await sql`select id,lat,lng,category,value,source from traffic_inventory where category in ('signal_head','signal_node','mini_roundabout','sign_observation','lane_arrow') or (category='marking' and value='marking--discrete--stop-line') order by source,id`;
-  for (const r of observations)
-    result.observations.push({
-      id: r.id,
-      lat: r.lat,
-      lng: r.lng,
-      category: r.category,
-      value: r.value,
-      source: r.source,
-    });
+  const result: Traffic = {
+    signs: [],
+    lamps: [],
+    observations: await controlObservations(sql),
+  };
   for (const r of rows) {
     const point = {
       id: r.source === "osm_node" ? "osm-" + r.id : r.id,
@@ -41,28 +40,27 @@ export async function exportTraffic(
       result.lamps.push({ ...point, source: r.source });
       continue;
     }
-    const name = String(r.value).replace(/--g\d+$/, "");
-    const extra: Record<string, string> = {
-      "information--parking": "314",
-      "information--motorway": "330.1",
-      "information--end-of-motorway": "330.2",
-      "information--limited-access-road": "331.1",
-      "information--tunnel": "327",
-      "regulatory--no-pedestrians": "259",
-      "regulatory--dual-path-pedestrians-and-bicycles": "241",
-      "warning--road-narrows-left": "121-10",
-      "regulatory--one-way-left": "220-10",
-    };
-    const osmCode = /^DE:([0-9.]+)$/.exec(name)?.[1];
-    const code = r.manual_code ?? extra[name] ?? osmCode ?? r.code;
+    const stack = r.source === "osm_node" ? osmSignStack(r.value, r.speed) : [];
+    const code = r.manual_code ?? stack[0] ?? displayCode(r.value, r.code);
     const heading =
       r.manual_heading ??
       (r.facing === null ? r.camera : (r.facing + 180) % 360);
-    const match = place(net, point, heading);
+    const match = placeSign(
+      net,
+      { ...point, heading },
+      r.source === "osm_node"
+        ? {
+            direction: r.sign_direction,
+            reversedWays: city.routing?.ways,
+            laneSigns: r.lane_signs,
+            value: r.value,
+          }
+        : undefined,
+    );
     const direction: Marker["direction"] =
       r.manual_heading !== null
         ? "manual"
-        : r.facing !== null
+        : r.facing !== null || match.match.mappedDirection
           ? "feature"
           : r.camera !== null
             ? "camera"
@@ -76,9 +74,11 @@ export async function exportTraffic(
       observed: r.last_seen_at?.toISOString() ?? null,
       direction,
       ...match,
+      ...(stack.length > 1 ? { stack: [code, ...stack.slice(1)] } : {}),
       ...(r.correction_id ? { correctionId: r.correction_id } : {}),
     });
   }
+  linkSigns(result.signs, net.controls);
   const display = result.signs.filter((s) => s.code && supportedFace(s.code));
   console.log({
     records: result.signs.length,

@@ -1,7 +1,7 @@
+import { roadWidth } from "./lanes.ts";
 import {
   distance,
   local,
-  width,
   type Network,
   type Point,
   type Road,
@@ -33,9 +33,7 @@ export function createRoadCutaway(
       if (roadLayer(s.road) !== activeLayer) return false;
       const { ahead, right } = local(point, s.a, s.yaw);
       return (
-        ahead > 0 &&
-        ahead < s.length &&
-        Math.abs(right) < (s.road.lanes * width) / 2
+        ahead > 0 && ahead < s.length && Math.abs(right) < roadWidth(s.road) / 2
       );
     });
   };
