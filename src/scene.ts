@@ -1,10 +1,10 @@
 import * as T from "three";
 import { signFace, supportedFace } from "./roadSigns.ts";
+import { createRoadCutaway, roadLayer } from "./roadVisibility.ts";
 
 import {
   distance,
   move,
-  local,
   clamp,
   mapPoint,
   width,
@@ -83,38 +83,10 @@ export async function createScene(
   scene.add(city);
   let center: Point = [Infinity, Infinity];
   let activeLayer = 0;
-  const level = (road: Road) =>
-    road.layer ?? (road.tunnel ? -1 : road.bridge ? 1 : 0);
   function loadArea(p: Point, active: Road) {
-    if (distance(p, center) < 95 && activeLayer === level(active)) return;
-    activeLayer = level(active);
-    // Cutaway at grade-separated crossings. Avoid inventing deck elevations.
-    const spans = net.segments.filter(
-      (s) => level(s.road) !== 0 && distance(s.a, p) < 350 + s.length,
-    );
-    function onOtherLevel(pt: Point, road: Road) {
-      if (level(road) === activeLayer) return false;
-      if (level(road) < 0 && activeLayer >= 0) return true;
-      if (activeLayer !== 0)
-        return spans.some((s) => {
-          if (level(s.road) !== activeLayer) return false;
-          const { ahead, right } = local(pt, s.a, s.yaw);
-          return (
-            ahead > 0 &&
-            ahead < s.length &&
-            Math.abs(right) < (s.road.lanes * width) / 2
-          );
-        });
-      return net.nearby(pt).some((s) => {
-        if (level(s.road) !== 0) return false;
-        const { ahead, right } = local(pt, s.a, s.yaw);
-        return (
-          ahead > 0 &&
-          ahead < s.length &&
-          Math.abs(right) < (s.road.lanes * width) / 2
-        );
-      });
-    }
+    if (distance(p, center) < 95 && activeLayer === roadLayer(active)) return;
+    activeLayer = roadLayer(active);
+    const isHidden = createRoadCutaway(net, p, activeLayer);
     for (const light of lamps) light.bulbs.forEach((m) => m.dispose());
     lamps.length = 0;
     undirected.length = 0;
@@ -182,7 +154,7 @@ export async function createScene(
       const edge = (road.lanes * width) / 2;
       for (let i = 0; i < length; i += 3) {
         const end = Math.min(length, i + 3);
-        if (onOtherLevel(move(a, yaw, (i + end) / 2), road)) continue;
+        if (isHidden(move(a, yaw, (i + end) / 2), road)) continue;
         strip(asphalt, a, yaw, i - 0.45, end + 0.45, 0, edge * 2);
         if (
           !road.marked ||
