@@ -6,7 +6,7 @@ See the [development roadmap (中文)](docs/roadmap.md), [data and validation pl
 
 ## Run locally
 
-Use Node 24 and Docker Compose. Keep the existing .env file and its database password. On a new machine copy .env.example to .env and add a Mapillary Client Token for online imports.
+Use Node 24 and Docker Compose. If upgrading an existing installation on port 5438, follow [the migration guide](docs/postgis.md) **before** running the commands below. Keep the existing .env file and its database password. On a new machine copy .env.example to .env and add a Mapillary Client Token for online imports.
 
 ```sh
 npm install
@@ -23,11 +23,13 @@ Open [the road atlas](http://localhost:5173/?map), [3D](http://localhost:5173/) 
 
 ## Storage and recovery
 
-PostgreSQL 18 listens on 127.0.0.1 port 5438. Database sign_trainer, user trainer, password TRAINER_DB_PASSWORD in the ignored .env file. The Compose volume trainer-data persists across restarts. Avoid deleting the volume. The app does not schedule downloads or expire stored data.
+PostgreSQL 18 with PostGIS listens on 127.0.0.1 port 5439. Database sign_trainer, user trainer, password TRAINER_DB_PASSWORD in the ignored .env file. The Compose volume trainer-postgis persists across restarts. Avoid deleting the volume. The app does not schedule downloads or expire stored data.
 
 | Command | Purpose |
 | --- | --- |
-| `npm run db:up` | Generate a password if absent and start PostgreSQL |
+| `npm run db:up` | Generate a password if absent and start and migrate the spatial database |
+| `npm run db:migrate` | Apply pending migrations and verify migration history |
+| `npm run db:check` | Check spatial indexes and projection against a local sample |
 | `npm run data:sync` | Load local snapshots and fetch missing OSM, Mapillary and elevation entries, then regenerate the atlas |
 | `npm run data:offline` | Reprocess cached data with external downloads prohibited. Missing source entries fail the run |
 | `npm run data:export` | Regenerate public/city.json and public/traffic.json only from PostgreSQL |
