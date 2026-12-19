@@ -63,7 +63,7 @@ function practiceDrive(point = start) {
       tick(code === "ArrowUp" && car.speed * 3.6 >= 29 ? coast : keys);
     assert.ok(reached(), "Did not reach " + reached);
   }
-  return { car, exam, holdUntil };
+  return { car, exam, holdUntil, tick };
 }
 
 test("all starts face the intended approaches and the first driver sees 30 on the right", () => {
@@ -242,8 +242,16 @@ test("the south approach splits left from through/right, each STOP or yield has 
 
 test("turning right on green checks C independently of the D mirror and E indicator", () => {
   const south = controls.groups.find((g) => g.separatePhase)!;
-  for (const shoulder of [true, false]) {
-    const { car, exam, holdUntil } = practiceDrive();
+  for (const [mode, expected] of [
+    ["early", []],
+    ["no-shoulder", ["右转前缺少过肩观察"]],
+    ["tap", ["右转后视镜观察时间过短", "右转过肩观察时间过短"]],
+    ["late", ["右转后视镜观察过晚", "右转过肩观察过晚"]],
+    ["late-signal", ["右转转向灯开启过晚"]],
+    ["cancel-restore", ["右转时未保持正确转向灯"]],
+    ["switch-restore", ["右转时未保持正确转向灯"]],
+  ] as const) {
+    const { car, exam, holdUntil, tick } = practiceDrive();
     // Brake to a standstill with the car centre 4 m before the line.
     holdUntil(() => car.p[1] - car.speed ** 2 / 16 <= 14, "ArrowUp");
     holdUntil(() => car.speed === 0, "Space");
@@ -252,19 +260,55 @@ test("turning right on green checks C independently of the D mirror and E indica
       () => signalStatus(clock, south, car.time, 1)?.phase === 2,
       "Space",
     );
-    car.signal(1);
+    if (mode !== "late-signal") car.signal(1);
     const observedAt = car.time;
-    holdUntil(() => car.time >= observedAt + 0.4, "KeyD");
-    holdUntil(() => car.time >= observedAt + 0.7, shoulder ? "KeyC" : "KeyD");
+    function tap(...keys: string[]) {
+      for (const key of ["KeyD", "KeyC"]) {
+        tick(new Set([...keys, key]));
+        tick(new Set([...keys, key]));
+      }
+    }
+    if (mode === "tap") tap();
+    else if (mode !== "late") {
+      holdUntil(() => car.time >= observedAt + 0.4, "KeyD");
+      holdUntil(
+        () => car.time >= observedAt + 0.7,
+        mode === "no-shoulder" ? "KeyD" : "KeyC",
+      );
+    }
     holdUntil(() => car.p[1] <= 7.5, "ArrowUp");
     assert.equal(signalStatus(clock, south, car.time, 1)?.phase, 2);
+    if (mode === "late-signal") {
+      holdUntil(() => car.yaw >= Math.PI / 45, "ArrowRight");
+      car.signal(1);
+    }
+    if (mode === "cancel-restore" || mode === "switch-restore") {
+      holdUntil(() => car.yaw >= Math.PI / 15, "ArrowRight");
+      car.signal(mode === "cancel-restore" ? 1 : -1);
+      holdUntil(() => car.yaw >= (2 * Math.PI) / 9, "ArrowRight");
+      car.signal(1);
+    }
+    if (mode === "late") {
+      holdUntil(() => car.yaw >= Math.PI / 6, "ArrowRight");
+      tap("ArrowRight");
+    }
     holdUntil(() => car.yaw >= Math.PI / 2 - 0.08, "ArrowRight");
     holdUntil(() => car.p[0] >= 12, "ArrowUp");
     assert.ok(!car.finished && Math.abs(car.yaw - Math.PI / 2) < 0.02);
     assert.deepEqual(
       exam.findings.map((f) => f.message),
-      shoulder ? [] : ["右转前缺少过肩观察"],
+      expected,
+      mode,
     );
+    if (mode === "late" || mode === "tap") {
+      assert.deepEqual(
+        exam.frames
+          .filter((f) => f.view === "rightMirror" || f.view === "rightShoulder")
+          .map((f) => f.view),
+        ["rightMirror", "rightShoulder"],
+      );
+      assert.ok(exam.findings.every((f) => f.basis.includes("右转约从")));
+    }
   }
 });
 
@@ -352,7 +396,9 @@ test("a full lap catches each missed turn once and accepts the same route with o
       car.signal(side);
       for (const key of ["KeyS", side > 0 ? "KeyC" : "KeyZ"]) {
         exam.step(new Set([key]), sim, "");
+        car.time += 0.25;
       }
+      exam.step(new Set(), sim, "");
     }
     function straight(x: number, z: number) {
       let [px, pz] = point;

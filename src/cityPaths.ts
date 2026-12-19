@@ -1,5 +1,42 @@
 import { roadWidth } from "./lanes.ts";
-import type { Network, Point } from "./roads.ts";
+import type { Network, Point, Road } from "./roads.ts";
+
+// The two-way track runs east of the western section of the orbital road.
+// The lane centres, crossings and kerb ramps are also used by moving riders.
+export function cityCycleTrack(roads: readonly Road[]) {
+  const outer = roads.find((r) => r.id === 4 && r.name === "环城路");
+  if (!outer) return;
+  const west = Math.min(...outer.points.map((p) => p[0]));
+  const halfWidth = 1,
+    laneOffset = 0.46;
+  const x = west + roadWidth(outer) / 2 + 2 + halfWidth;
+  const end = 78,
+    high = 0.132,
+    low = 0.027;
+  const crossings = roads
+    .filter((r) => r !== outer)
+    .flatMap((road) =>
+      road.points.slice(1).flatMap((b, i) => {
+        const a = road.points[i]!;
+        if (
+          Math.abs(a[1]) >= end ||
+          a[1] !== b[1] ||
+          Math.min(a[0], b[0]) !== west
+        )
+          return [];
+        return [{ road, z: a[1], half: roadWidth(road) / 2 }];
+      }),
+    )
+    .sort((a, b) => a.z - b.z);
+  const height = (z: number) => {
+    for (const c of crossings) {
+      const inset = c.half - Math.abs(z - c.z);
+      if (inset > 0) return high - (high - low) * Math.min(1, inset / 1.5);
+    }
+    return high;
+  };
+  return { outer, x, end, halfWidth, laneOffset, high, low, crossings, height };
+}
 
 // Shared by the street plan and the inclined 3D scene. Heights are offsets
 // above the local ground plane, before scene.ts applies the course grade.
@@ -69,34 +106,10 @@ export function cityPaths(net: Network) {
     stroke(0.34, 0.5, 0.21, 0);
   }
 
-  // Follow the eastern pavement of the west side of the orbital road.
-  // Only streets leaving the junction to the east cross the cycle track.
-  const outer = net.roads.find((r) => r.id === 4);
-  if (outer) {
-    const west = Math.min(...outer.points.map((p) => p[0]));
-    const x = west + roadWidth(outer) / 2 + 2 + 1;
-    const end = 78,
-      high = 0.132,
-      low = 0.027;
-    const crossings = net.segments
-      .flatMap(({ a, b, road }) => {
-        if (
-          road === outer ||
-          Math.abs(a[1]) >= end ||
-          a[1] !== b[1] ||
-          Math.min(a[0], b[0]) !== west
-        )
-          return [];
-        return [{ z: a[1], half: roadWidth(road) / 2 }];
-      })
-      .sort((a, b) => a.z - b.z);
-    const height = (z: number) => {
-      for (const c of crossings) {
-        const inset = c.half - Math.abs(z - c.z);
-        if (inset > 0) return high - (high - low) * Math.min(1, inset / 1.5);
-      }
-      return high;
-    };
+  const track = cityCycleTrack(net.roads);
+  if (track) {
+    const { x, end, high, low, halfWidth, laneOffset, crossings, height } =
+      track;
     // Finish each 1.5 m ramp before the kerb. Split painted dashes at
     // the same stations so they follow the surface through the change of grade.
     const cuts = [
@@ -135,7 +148,7 @@ export function cityPaths(net: Network) {
         start = z;
       }
     }
-    strip(cycle, x - 1, x + 1, -end, end, 0);
+    strip(cycle, x - halfWidth, x + halfWidth, -end, end, 0);
     for (const { z, half } of crossings) {
       for (const side of [-1, 1]) {
         const edge = x + side * 0.9;
@@ -150,7 +163,7 @@ export function cityPaths(net: Network) {
           );
         // A small arrow in the right half of each approach makes both
         // directions legible without adding a centre line to the crossing.
-        const lane = x + side * 0.46;
+        const lane = x + side * laneOffset;
         const base = z + side * (half + 4);
         const head = base - side * 0.45;
         const y = high + 0.012;

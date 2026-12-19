@@ -41,7 +41,7 @@
           </svg>
           <span>看模型</span>
         </a>
-        <button id="restart" title="重新练习 (R)" aria-label="重新练习">
+        <button id="restart" title="同题重练 (R)" aria-label="同题重练">
           <svg viewBox="0 0 24 24">
             <path d="M4 10a8 8 0 1 1 1 7M4 4v6h6" />
           </svg>
@@ -220,9 +220,20 @@
           <h1 id="headline"></h1>
           <p id="reason"></p>
           <p id="advice"></p>
+          <div class="practice-actions">
+            <button id="continue">继续驾驶</button>
+            <button id="review" hidden>回放驾驶</button>
+            <button id="retry">同题重练</button>
+            <button id="shuffle">换一组车流</button>
+          </div>
           <div id="report" hidden></div>
-          <button id="continue"></button><button id="retry">重新练习</button>
-          <button id="review" hidden>回放驾驶</button>
+          <div id="run-controls">
+            <span id="run-summary"></span>
+            <button id="save-run">保存此场景</button>
+            <button id="load-run" hidden>载入已存场景</button>
+            <button id="remove-run" hidden>清除存档</button>
+            <small id="save-status" role="status"></small>
+          </div>
         </section>
       </div>
       <div id="playback" class="glass" hidden>
@@ -269,7 +280,8 @@
               向左或向右过肩观察。V 切换车内与跟车视角。
             </p>
             <p>
-              H 显示提示，P 暂停或继续，R 重新练习。手机可按住屏幕按钮操作。
+              H 显示提示，P 暂停或继续，R 同题重练，N 更换车流。手机可按住屏幕按钮操作。
+              暂停或结束后可在本机保存、载入场景。碰撞会立即停止练习，即使关闭实时反馈也会提示。
             </p>
           </section>
           <section>

@@ -1,3 +1,6 @@
+import { places } from "./cityStreets.ts";
+import { readRun, runParams, type PracticeRun } from "./practiceRun.ts";
+
 export function driveOptions(params: URLSearchParams) {
   const density = params.get("density") ?? "";
   return {
@@ -34,8 +37,71 @@ export function installOptions(
       feedback: feedback.checked ? "1" : "0",
       view: camera.getAttribute("aria-pressed") === "true" ? "driver" : "chase",
     });
-    const street = new URLSearchParams(location.search).get("street");
+    const current = new URLSearchParams(location.search);
+    const street = current.get("street");
     if (street) next.set("street", street);
+    const run = current.get("run");
+    if (run && current.get("density") === density.value) next.set("run", run);
     location.search = "?" + next;
   };
+}
+
+const storageKey = "rainbow-city.practice";
+export function showRunControls(
+  run: PracticeRun,
+  version: string,
+  runLink: (query: URLSearchParams) => string,
+) {
+  const el = (id: string) => document.getElementById(id)!;
+  const place = places.find((p) => p.id === run.street)!;
+  const status = el("save-status");
+  const save = el("save-run") as HTMLButtonElement;
+  const load = el("load-run");
+  const remove = el("remove-run");
+  const current = runParams(run, version).toString();
+  el("run-summary").textContent =
+    place.label +
+    " · " +
+    ["无车流", "少量车流", "适中车流", "较多车流"][run.density] +
+    (run.density ? " · 场景 " + run.seed.toString(36).toUpperCase() : "");
+  load.hidden = remove.hidden = true;
+  save.disabled = false;
+  status.textContent = "";
+  try {
+    const raw = localStorage.getItem(storageKey);
+    const saved = raw && readRun(new URLSearchParams(raw), version);
+    remove.hidden = !raw;
+    save.disabled = raw === current;
+    save.textContent = save.disabled
+      ? "已保存到本机"
+      : raw
+        ? "替换已存场景"
+        : "保存此场景";
+    if (saved && !save.disabled) {
+      load.hidden = false;
+      load.textContent =
+        "载入 · " + places.find((p) => p.id === saved.street)!.label;
+      load.onclick = () => {
+        location.search = runLink(runParams(saved, version));
+      };
+    } else if (raw && !saved)
+      status.textContent = "旧存档与当前路线不兼容，可清除或替换。";
+  } catch {
+    save.disabled = true;
+    status.textContent = "本机存储不可用，仍可收藏当前网址。";
+  }
+  function store(value: string | null) {
+    try {
+      if (value) localStorage.setItem(storageKey, value);
+      else localStorage.removeItem(storageKey);
+      showRunControls(run, version, runLink);
+      status.textContent = value
+        ? "已保存起点、信号和车流。下次暂停时可载入。"
+        : "已清除本机存档。";
+    } catch {
+      status.textContent = "无法更新本机存档，仍可收藏当前网址。";
+    }
+  }
+  save.onclick = () => store(current);
+  remove.onclick = () => store(null);
 }

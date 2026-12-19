@@ -59,11 +59,11 @@ function check(
     for (const [i, p] of points.entries()) {
       const keys = new Set<string>();
       if (turn && !omit) {
-        if (i === prepareAt) {
-          car.signal(turn === "左转" ? -1 : 1);
-          keys.add("KeyS");
-        }
-        if (i === prepareAt + 1) keys.add(turn === "左转" ? "KeyZ" : "KeyC");
+        const elapsed = i - prepareAt;
+        if (elapsed === 0) car.signal(turn === "左转" ? -1 : 1);
+        if (elapsed >= 0 && elapsed < 12) keys.add("KeyS");
+        if (elapsed >= 12 && elapsed < 24)
+          keys.add(turn === "左转" ? "KeyZ" : "KeyC");
       }
       pose(
         p,

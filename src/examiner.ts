@@ -12,9 +12,12 @@ import { bearing, delta, distance, local, move, type Point } from "./roads.ts";
 import type { Scenario } from "./scenario.ts";
 import type { SignalCycle } from "./signalCycle.ts";
 import type { Actor, createTrafficSimulation } from "./trafficSimulation.ts";
+import type { TrafficKind } from "./trafficFootprint.ts";
 import type { TimingFrame } from "./timing.ts";
 import { priorityRule, signedLimit } from "./roadRules.ts";
 import { createOneWayCheck } from "./oneWayCheck.ts";
+import { createLaneDiscipline } from "./laneDiscipline.ts";
+import { checkObservation } from "./observation.ts";
 
 export type View = TimingFrame["view"];
 export const views: Record<string, View> = {
@@ -31,6 +34,7 @@ export function viewFor(keys: Set<string>): View {
 }
 export type Finding = {
   t: number;
+  confirmedAt?: number;
   p: Point;
   way: number;
   road: string;
@@ -38,6 +42,16 @@ export type Finding = {
   basis: string;
   kind: "error" | "skip" | "info";
   speedLimit?: number;
+  collision?: { actor: number; speedKmh: number };
+};
+
+const trafficNames: Record<TrafficKind, string> = {
+  bus: "公交车",
+  car: "小汽车",
+  truck: "卡车",
+  schoolBus: "校车",
+  pedestrian: "行人",
+  bicycle: "骑行者",
 };
 
 export function speedWarning(speed: number, limit: number) {
@@ -53,15 +67,18 @@ export function visibleErrors(
   feedback: boolean,
   replay: boolean,
 ) {
-  if (!feedback && !replay) return [];
-  return findings.filter(
-    // Speed has a live value and clears as soon as the car slows down.
-    (e) =>
+  return findings.filter((e) => {
+    // An exit can confirm a conflict after the car entered the junction.
+    // Show it now in the live drive and at the original entry on replay.
+    const start = replay ? e.t : (e.confirmedAt ?? e.t);
+    return (
       e.speedLimit === undefined &&
-      e.t <= time &&
-      time - e.t < 3 &&
-      e.kind === "error",
-  );
+      start <= time &&
+      time - start < 3 &&
+      (e.collision !== undefined ||
+        ((feedback || replay) && e.kind === "error"))
+    );
+  });
 }
 
 export type Frame = TimingFrame &
@@ -85,11 +102,21 @@ function position(edge: DirectedEdge, p: Point) {
   const end = edge.road.points[edge.i + Number(!edge.reverse)]!;
   const yaw = bearing(origin, end);
   const { right: offset, ahead } = local(p, origin, yaw);
-  const right = offset - laneShift(edge, ahead / (distance(origin, end) || 1));
-  const lane = lanesFor(edge.road, edge.reverse).find(
-    (l) => Math.abs(l.offset - right) <= l.width / 2,
-  );
-  return { lane, yaw, right, ahead, end };
+  const shift = laneShift(edge, ahead / (distance(origin, end) || 1));
+  const right = offset - shift;
+  const lanes = lanesFor(edge.road, edge.reverse);
+  // The outside lanes retain their width. The narrowing takes space
+  // from the inside forward lane, never from opposing traffic.
+  const median =
+    right -
+    roadWidth(edge.road) / 2 +
+    lanes.length * laneWidth(edge.road) +
+    (edge.reverse ? 0 : 2 * shift);
+  const lane =
+    median < 0
+      ? undefined
+      : lanes.find((l) => Math.abs(l.offset - right) <= l.width / 2);
+  return { lane, yaw, right, ahead, end, median };
 }
 
 // Observation windows are exercise parameters. They do not measure gaze.
@@ -101,8 +128,13 @@ export function createExaminer(
 ) {
   const findings: Finding[] = [],
     frames: Frame[] = [];
-  const observed = new Map<View, number>();
+  let firstUnusedFrame = 0;
   const checkOneWay = createOneWayCheck(session.net);
+  const discipline =
+    session.free &&
+    controls.facilities.some((f) => f.observation.source === "practice_node")
+      ? createLaneDiscipline(session.net)
+      : undefined;
   // Only authored restrictions pin the direction on a through road. Missing
   // routing edges by themselves are never evidence of a forbidden turn.
   const rightOnly = session.net.restrictions.filter(
@@ -123,6 +155,9 @@ export function createExaminer(
   let speeding = false,
     trafficEvents = 0;
   let overLimit: number | undefined;
+  let collision: Finding | undefined;
+  let priorityIndex = 0;
+  const clearCrossings: { t: number; basis: string }[] = [];
   let enabled = true;
   const seen = new Set<string>();
 
@@ -135,7 +170,7 @@ export function createExaminer(
   ) {
     const { time: t, p } = session;
     if (!enabled && kind === "error") kind = "skip";
-    findings.push({
+    const item: Finding = {
       t,
       p: [...p],
       way: road.id,
@@ -144,23 +179,27 @@ export function createExaminer(
       basis,
       kind,
       speedLimit,
-    });
+    };
+    findings.push(item);
+    return item;
   }
-  function observation(side: number, label: string) {
-    const recent = (v: View) =>
-      session.time - (observed.get(v) ?? -Infinity) < 5;
-    const shoulder = side < 0 ? "leftShoulder" : "rightShoulder",
-      mirror = side < 0 ? "leftMirror" : "rightMirror";
-    if (!recent(mirror) && !recent("rear"))
-      log(label + "前缺少后视镜观察", "模拟动作 · 前 5 秒未使用内镜或同侧外镜");
-    if (!recent(shoulder))
-      log(label + "前缺少过肩观察", "模拟动作 · 前 5 秒未使用同侧过肩键");
-    observed.clear();
+  function observation(side: number, label: string, signalValid = false) {
+    checkObservation(
+      frames,
+      firstUnusedFrame,
+      session.time,
+      session.yaw,
+      side,
+      label,
+      signalValid,
+      log,
+    );
+    firstUnusedFrame = frames.length;
   }
-  session.onTurn = (side, label) => {
+  session.onTurn = (side, label, signalValid) => {
     if (session.time - lastTurn < 1) return;
     lastTurn = session.time;
-    observation(side, label);
+    observation(side, label, signalValid);
   };
   session.onError = (text) => {
     const basis = text.includes("红灯")
@@ -199,9 +238,10 @@ export function createExaminer(
     )
       return;
     lastChange = session.time;
-    if (lastSignal !== side || session.indicator !== side)
+    const signalValid = lastSignal === side && session.indicator === side;
+    if (!signalValid)
       log("变道前未保持正确转向灯", "同向标线车道变化 · StVO §7(5)");
-    observation(side, "变道");
+    observation(side, "变道", signalValid);
   }
 
   function checkLine(
@@ -217,7 +257,19 @@ export function createExaminer(
     if (d < -3 || edge.to !== crossedNode) crossedNode = undefined;
     if (edge.to === crossedNode) return;
     if (d >= -3 && d <= 0 && session.speed === 0) stoppedAt = edge.to;
-    if (d <= 0 || before > 0 || !pos.lane) return;
+    if (d <= 0 || before > 0) return;
+    if (!pos.lane) {
+      if (
+        discipline &&
+        edge.road.controls?.some(
+          (c) => c.node === edge.to && c.reverse === edge.reverse,
+        )
+      ) {
+        crossedNode = edge.to;
+        log("越线时未匹配到本方向车道", "无法确认适用的灯组或停止线", "skip");
+      }
+      return;
+    }
     const node = edge.to;
     crossedNode = node;
     const control = edge.road.controls?.find(
@@ -388,8 +440,9 @@ export function createExaminer(
       currentRoad,
     } = session;
     const view = viewFor(keys);
-    if (view !== "chase") observed.set(view, t);
     const pos = edge && position(edge, p);
+    const laneIssue = discipline?.(edge, pos, p, speed);
+    if (laneIssue) log(laneIssue, "彩虹城 · 按车身中心轨迹和道路标线判断");
     const front = move(p, yaw, CAR_LENGTH / 2);
     const wrongWay = checkOneWay(session);
     if (wrongWay.message && wrongWay.basis)
@@ -482,17 +535,47 @@ export function createExaminer(
     previous = edge;
     previousFront = front;
     lastSignal = indicator;
+    while (priorityIndex < sim.priorityEvents.length) {
+      const { result, basis, time, p, road } =
+        sim.priorityEvents[priorityIndex++]!;
+      if (result === "clear") clearCrossings.push({ t: time, basis });
+      else {
+        const conflict = result === "conflict";
+        const finding = log(
+          conflict ? "未让右侧来车先行" : "路权或通行条件不明确",
+          basis,
+          conflict ? "error" : "skip",
+          road,
+        );
+        finding.confirmedAt = t;
+        finding.t = time;
+        finding.p = [...p];
+      }
+    }
     while (trafficEvents < sim.events.length) {
       const e = sim.events[trafficEvents++]!;
-      const action = {
-        hazard: "行人出现",
-        brake: "开始制动",
-        collision: "发生碰撞",
-      }[e.kind];
+      if (e.kind === "collision") {
+        const actor = sim.actors.find((a) => a.id === e.actor);
+        const who = actor ? trafficNames[actor.kind] : "交通参与者";
+        const speedKmh = Math.round(Math.abs(speed) * 3.6);
+        const hit = log(
+          "与" + who + "发生碰撞",
+          "本车 " +
+            speedKmh +
+            " km/h · " +
+            (e.scorable && enabled
+              ? "专项练习具备制动条件"
+              : "碰撞已确认，责任未判定"),
+          e.scorable ? "error" : "skip",
+        );
+        hit.collision = { actor: e.actor, speedKmh };
+        collision ??= hit;
+        continue;
+      }
       log(
-        action,
+        e.kind === "hazard" ? "行人出现" : "开始制动",
         "模拟参与者 " + e.actor + " · 距离 " + e.distance.toFixed(1) + " m",
-        e.kind !== "collision" ? "info" : e.scorable ? "error" : "skip",
+        "info",
       );
     }
     const last = frames.at(-1),
@@ -501,7 +584,7 @@ export function createExaminer(
     if (
       !force &&
       last &&
-      (last.t === t || findings.at(-1)?.t !== t) &&
+      (last.t === t || (!sim.priorityEntry && findings.at(-1)?.t !== t)) &&
       t - last.t < 0.095 &&
       last.view === view &&
       last.overLimit === overLimit &&
@@ -532,6 +615,10 @@ export function createExaminer(
     step,
     frames,
     findings,
+    clearCrossings,
+    get collision() {
+      return collision;
+    },
     get overLimit() {
       return overLimit;
     },

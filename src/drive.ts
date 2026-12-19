@@ -13,7 +13,14 @@ import { DrivingSession, drivingInput, topSpeed } from "./drivingSession.ts";
 import { CAR_LENGTH } from "./config.ts";
 import { signLabel } from "./signs.ts";
 import { practiceMap } from "./practiceMap.ts";
-import { approachControl, streetStart } from "./cityStreets.ts";
+import { approachControl, places, streetStart } from "./cityStreets.ts";
+import {
+  nextSeed,
+  practiceClock,
+  readRun,
+  runParams,
+  signalSeed,
+} from "./practiceRun.ts";
 import { citySpeedLimits } from "./citySpeed.ts";
 import { buildControlGroups } from "./controlGroups.ts";
 import { createSignalCycle, signalStatus } from "./signalCycle.ts";
@@ -28,22 +35,32 @@ import {
   type Frame,
   type Examiner,
 } from "./examiner.ts";
-import { driveOptions, installOptions } from "./driveOptions.ts";
+import {
+  driveOptions,
+  installOptions,
+  showRunControls,
+} from "./driveOptions.ts";
 import { showReport } from "./report.ts";
 const el = (id: string) => document.getElementById(id)!;
-const options = driveOptions(new URLSearchParams(location.search));
+const params = new URLSearchParams(location.search);
+const options = driveOptions(params);
 const { city, traffic, version, start: defaultStart } = practiceMap();
 const net = roadNetwork(city),
   model = approachMap(city, traffic);
 const { junctions, preview } = model;
 const controls = buildControlGroups(model, traffic);
 const limitAt = citySpeedLimits(city, traffic);
-const street = new URLSearchParams(location.search).get("street");
+const place =
+  places.find((p) => p.id === params.get("street")) ??
+  places.find((p) => p.id === "central")!;
+const street = place.id;
+const restored = readRun(params, version);
+const run = restored ?? { street, density: options.density, seed: nextSeed() };
 const start = streetStart(net, street) ?? defaultStart;
 const firstSignal = net.controls.find(
   (c) => c.road.id === defaultStart.way && !c.stop && !c.giveWay,
 )!;
-const activeCycle = createSignalCycle(controls, 0, {
+const activeCycle = createSignalCycle(controls, signalSeed, {
   ...firstSignal,
   rotation: "equal",
 });
@@ -87,7 +104,18 @@ function instruction() {
       : "路口内";
 }
 
-function reset() {
+function runLink(query: URLSearchParams) {
+  query.set("feedback", options.feedback ? "1" : "0");
+  query.set("view", driverView ? "driver" : "chase");
+  return "?" + query;
+}
+
+let advanceClock = practiceClock();
+function reset(shuffle = false) {
+  if (shuffle && run.density) run.seed = nextSeed(run.seed);
+  history.replaceState(null, "", runLink(runParams(run, version)));
+  advanceClock = practiceClock();
+  last = performance.now();
   previewEdge = nextJunction = replay = undefined;
   session = new DrivingSession(net, undefined, true, junctions);
   const s = net.segments.find(
@@ -98,14 +126,15 @@ function reset() {
     scoreSpeed: true,
     limitAt,
   });
-  sim = createTrafficSimulation(model, controls, activeCycle, {
-    seed: Math.floor(Math.random() * 2 ** 32),
-    density: options.density,
-  });
+  sim = createTrafficSimulation(model, controls, activeCycle, run);
   paused = hint = finished = false;
   keys.clear();
   el("overlay").hidden = true;
+  el("report").replaceChildren();
   el("playback").hidden = true;
+  el("drive").classList.remove("replaying");
+  sideView.setAttribute("aria-pressed", "false");
+  el("shuffle").hidden = !run.density;
   el("pause").textContent = "Ⅱ";
   showPhoto(undefined);
   session.advance(0, drivingInput(keys));
@@ -129,13 +158,14 @@ function pause() {
   el("report").hidden = el("review").hidden = true;
   el("headline").parentElement!.classList.remove("error");
   el("headline").textContent = "已暂停";
-  el("retry").hidden = false;
+  showRunControls(run, version, runLink);
   el("summary").textContent = session.currentRoad.name || "连接道路";
   el("reason").textContent =
     "方向键驾驶，空格刹车，Q / E 打灯。V 切换视角，按住 A / S / D 看后视镜，Z / C 过肩观察。";
   el("advice").textContent =
-    "观察键只记录模拟动作。信号周期和动态交通均为模拟。";
-  el("continue").textContent = "继续驾驶";
+    "同题重练会从原起点恢复信号和车流。观察键只记录模拟动作。";
+  el("continue").hidden = false;
+  el("headline").parentElement!.scrollTop = 0;
 }
 function finish() {
   if (finished || replay) return;
@@ -145,8 +175,9 @@ function finish() {
   el("overlay").hidden = false;
   el("pause").textContent = "▷";
   showReport(examiner, version, beginReplay);
-  el("continue").textContent = "重新驾驶";
-  el("retry").hidden = true;
+  el("continue").hidden = true;
+  showRunControls(run, version, runLink);
+  el("headline").parentElement!.scrollTop = 0;
 }
 const seek = el("seek") as HTMLInputElement;
 const sideView = el("replay-side");
@@ -218,12 +249,11 @@ function signal(direction: number) {
 }
 el("left").onclick = () => signal(-1);
 el("right").onclick = () => signal(1);
-el("restart").onclick = el("retry").onclick = () => {
-  if (!replay) reset();
-};
+el("restart").onclick = el("retry").onclick = () => reset();
+el("shuffle").onclick = () => reset(true);
 el("pause").onclick = pause;
 el("end").onclick = finish;
-el("continue").onclick = () => (finished ? reset() : pause());
+el("continue").onclick = pause;
 el("hint").onclick = () => {
   hint = !hint;
 };
@@ -284,7 +314,7 @@ window.onkeydown = (e) => {
     toggleCamera();
     return;
   }
-  if (replay) {
+  if (replay && e.code !== "KeyR" && e.code !== "KeyN") {
     if (e.code === "Escape") exitReplay();
     return;
   }
@@ -312,6 +342,9 @@ window.onkeydown = (e) => {
       break;
     case "KeyR":
       reset();
+      break;
+    case "KeyN":
+      if (run.density) reset(true);
       break;
   }
 };
@@ -522,20 +555,20 @@ function display(frame?: Frame) {
 }
 let last = performance.now();
 function frame(now: number) {
-  let dt = Math.min(0.12, (now - last) / 1000);
+  const dt = Math.min(0.12, Math.max(0, (now - last) / 1000));
   last = now;
   if (replay) playback(dt);
-  while (dt > 0 && !paused) {
-    const step = Math.min(1 / 60, dt);
-    session.advance(step, drivingInput(keys));
-    sim.step(step, session);
-    examiner.step(keys, sim, instruction());
-    if (session.finished) {
-      display();
-      finish();
-    }
-    dt -= step;
-  }
+  if (!paused)
+    advanceClock(dt, (step) => {
+      session.advance(step, drivingInput(keys));
+      sim.step(step, session);
+      examiner.step(keys, sim, instruction());
+      if (session.finished || examiner.collision) {
+        display();
+        finish();
+      }
+      return !paused;
+    });
   if (!paused) display();
   requestAnimationFrame(frame);
 }

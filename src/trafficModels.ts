@@ -1,6 +1,7 @@
 import type * as T from "three";
 import type { Actor } from "./trafficSimulation.ts";
 import type { Network } from "./roads.ts";
+import { cityCycleTrack } from "./cityPaths.ts";
 import { createCar } from "./models/car.ts";
 import { createChild } from "./models/child.ts";
 import { createCyclist } from "./models/cyclist.ts";
@@ -22,6 +23,7 @@ type Kind = keyof typeof models;
 export type TrafficModel = ReturnType<(typeof models)[Kind]>;
 
 export function createTrafficModels(scene: T.Scene, net: Network) {
+  const track = cityCycleTrack(net.roads);
   // Reuse a mesh for each visible instance. Its own paint material can
   // change without rebuilding geometry or changing any other vehicle.
   const pool = new Map<Kind, TrafficModel[]>();
@@ -47,7 +49,15 @@ export function createTrafficModels(scene: T.Scene, net: Network) {
       }
       const { body } = entry;
       body.visible = true;
-      body.position.set(actor.p[0], net.height(actor.p), actor.p[1]);
+      const [x, z] = actor.p;
+      const raised =
+        actor.kind === "bicycle" &&
+        track &&
+        Math.abs(x - track.x) <= track.halfWidth &&
+        Math.abs(z) <= track.end
+          ? track.height(z)
+          : 0;
+      body.position.set(x, net.height(actor.p) + raised, z);
       body.rotation.set(
         actor.kind === "pedestrian"
           ? 0

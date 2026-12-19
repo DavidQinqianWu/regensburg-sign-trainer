@@ -1,4 +1,5 @@
 import { AREA, CAR_LENGTH } from "./config.ts";
+import { cityCycleTrack } from "./cityPaths.ts";
 import { laneWidth, lanesFor, roadWidth } from "./lanes.ts";
 import { lightPhase, TurnJudge } from "./judge.ts";
 import { labels, type Lesson } from "./lessons.ts";
@@ -50,7 +51,7 @@ export class DrivingSession {
   crossed = false;
   errors: string[] = [];
   onError?: (error: string) => void;
-  onTurn?: (side: number, label: string) => void;
+  onTurn?: (side: number, label: string, signalValid?: boolean) => void;
   lessonPhase?: (seconds: number) => number;
 
   private steer = 0;
@@ -195,7 +196,17 @@ export class DrivingSession {
       this.p[1] < (49.028 - AREA.north) * 111195 ||
       this.p[1] > (49.028 - AREA.south) * 111195
     ) {
-      this.report("驶出练习道路");
+      const track =
+        this.free && this.speed > 0 && cityCycleTrack(this.net.roads);
+      // Leaving a side street along the track differs from driving across
+      // the marked cycle crossing on the street's own asphalt.
+      const [x, z] = this.p;
+      const onTrack =
+        track &&
+        Math.abs(x - track.x) <= track.halfWidth &&
+        Math.abs(z) <= track.end &&
+        !track.crossings.some((c) => Math.abs(z - c.z) <= c.half);
+      this.report(onTrack ? "驶入自行车道" : "驶出练习道路");
       this.finished = true;
       return;
     }
@@ -299,8 +310,16 @@ export class DrivingSession {
         const side = action === "left" ? -1 : 1;
         const label =
           action === "ring-exit" ? "驶出环岛" : side === 1 ? "右转" : "左转";
-        this.onTurn?.(side, label);
-        if (!this.approachSignal) this.report(label + "前未打转向灯");
+        this.onTurn?.(
+          side,
+          label,
+          this.approachSignal === side && this.indicator === side,
+        );
+        if (!this.approachSignal)
+          this.report(
+            label +
+              (this.indicator === side ? "转向灯开启过晚" : "前未打转向灯"),
+          );
         else if (this.approachSignal !== side)
           this.report(label + "前打错了方向灯");
         else if (this.indicator !== side)
