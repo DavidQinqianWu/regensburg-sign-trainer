@@ -66,18 +66,28 @@
       </div>
       <p id="car-status" role="status">正在加载车模…</p>
       <div class="car-tools" hidden>
-        <div class="car-pod" role="group" aria-label="视角">
+        <div class="car-pod car-angles" role="group" aria-label="视角">
           <button data-angle="-133">前侧</button>
           <button data-angle="-90">侧面</button>
           <button data-angle="-47">后侧</button>
         </div>
-        <div class="car-pod" role="group" aria-label="试灯">
-          <button id="car-left" aria-pressed="false">
+        <div class="car-pod" role="group" aria-label="车轮滚动">
+          <button data-motion="1">前进</button>
+          <button data-motion="0">停止</button>
+          <button data-motion="-1">后退</button>
+        </div>
+        <div class="car-pod" role="group" aria-label="前轮转向">
+          <button data-steer="-1">左转</button>
+          <button data-steer="0">回正</button>
+          <button data-steer="1">右转</button>
+        </div>
+        <div class="car-pod car-lamps" role="group" aria-label="试灯">
+          <button id="car-left" aria-label="左转灯" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3 12l9-8v5h9v6h-9v5z" /></svg
             >左转灯
           </button>
-          <button id="car-brake" aria-pressed="false">
+          <button id="car-brake" aria-label="刹车灯" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="7" />
               <path
@@ -85,7 +95,7 @@
               /></svg
             >刹车灯
           </button>
-          <button id="car-right" aria-pressed="false">
+          <button id="car-right" aria-label="右转灯" aria-pressed="false">
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M21 12l-9-8v5H3v6h9v5z" /></svg
             >右转灯
@@ -223,6 +233,7 @@
       </div>
       <div id="playback" class="glass" hidden>
         <button id="play">暂停</button>
+        <button id="replay-side" aria-pressed="false" title="切换到车辆侧面或返回原视角">侧视</button>
         <input
           id="seek"
           type="range"

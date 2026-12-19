@@ -143,9 +143,12 @@
   min-height: 40px;
 }
 .car-tools {
-  bottom: max(clamp(24px, 6vh, 68px), env(safe-area-inset-bottom));
+  bottom: max(clamp(14px, 4.5vh, 58px), env(safe-area-inset-bottom));
   justify-content: center;
-  gap: 16px;
+  gap: 12px;
+}
+#showroom .car-tools button {
+  padding-inline: clamp(12px, 1.2vw, 22px);
 }
 #showroom button:hover {
   background: #e6e6e4;
@@ -166,7 +169,7 @@
   color: #a4a4a4;
   background: transparent;
 }
-@media (max-width: 650px) {
+@media (max-width: 980px) {
   #showroom {
     font-size: 13px;
   }
@@ -177,25 +180,54 @@
     gap: 4px;
   }
   .car-tools {
-    flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
-  #showroom .car-tools button {
-    min-width: 28vw;
+  .car-angles {
+    position: fixed;
+    top: clamp(76px, 12vh, 110px);
   }
 }
-@media (max-height: 530px) and (min-width: 475px) {
+@media (max-width: 680px) {
+  .car-tools {
+    flex-wrap: wrap;
+  }
+  #showroom .car-tools button {
+    min-width: 13vw;
+    padding-inline: 8px;
+  }
+  #showroom .car-lamps button,
+  #showroom .car-angles button {
+    min-width: 26vw;
+  }
+}
+@media (max-height: 530px) and (min-width: 425px),
+  (max-height: 680px) and (min-width: 681px) and (max-width: 980px) {
   .car-top {
     top: 8px;
   }
+  .car-top h1 {
+    display: none;
+  }
   .car-tools {
     bottom: 10px;
-    flex-direction: row;
     gap: 6px;
+  }
+  .car-angles {
+    position: fixed;
+    top: 10px;
   }
   #showroom .car-tools button {
     padding: 0 10px;
     min-width: 0;
     min-height: 36px;
+  }
+}
+@media (max-height: 530px) and (min-width: 425px) and (max-width: 680px) {
+  #showroom .car-tools button {
+    padding-inline: 8px;
+  }
+  #showroom .car-lamps button {
+    font-size: 0;
+    gap: 0;
   }
 }

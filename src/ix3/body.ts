@@ -1,3 +1,4 @@
+import { CAR_LENGTH } from "../config.ts";
 import {
   mix,
   samples,
@@ -12,6 +13,7 @@ const nose = -1.945;
 export const tail = 1.829;
 export const cowl = -0.843;
 export const axles = [-1.49, 1.374] as const;
+export const modelScale = CAR_LENGTH / 4.734;
 const bottom = 0.215;
 export function belt(z: number) {
   return 1.047 + 0.038 * z - 0.045 * Math.max(0, -z - 0.86) ** 2;
@@ -149,12 +151,14 @@ export function body(m: Coachwork) {
         );
       }
       patch(trim, 44, 4, lip);
+      // Front tyres sweep inward when the wheels turn at full lock.
+      const inner = axle < 0 ? 0.52 : 0.63;
       patch(rubber, 44, 1, (u, v) => {
         const [x, y, z] = lip(u, 0);
-        return [mix(x, s * 0.63, v), y, z];
+        return [mix(x, s * inner, v), y, z];
       });
       patch(rubber, 44, 1, (u, v) => [
-        s * 0.629,
+        s * (inner - 0.001),
         0.365 + 0.416 * v * Math.sin(u * pi),
         axle - 0.416 * v * Math.cos(u * pi),
       ]);
@@ -267,7 +271,7 @@ export function body(m: Coachwork) {
         true,
       );
   }
-  box(rubber, [0, 0.27, 0], [1.303, 0.113, 4.14], 0.052);
+  box(rubber, [0, 0.27, 0], [1.032, 0.113, 4.14], 0.052);
   box(trim, [0, 0.271, 0], [1.731, 0.101, 1.88], 0.026);
   box(rubber, [0, 0.872, 0.38], [1.68, 0.086, 3.03], 0.032);
 }

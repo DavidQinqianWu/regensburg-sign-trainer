@@ -10,7 +10,7 @@ import {
   roadNetwork,
   type Point,
 } from "./roads.ts";
-import { DrivingSession } from "./drivingSession.ts";
+import { DrivingSession, drivingInput } from "./drivingSession.ts";
 import { buildLessons, exitSignal, labels } from "./lessons.ts";
 import { CAR_LENGTH } from "./config.ts";
 import { SIGN_TYPES } from "./signs.ts";
@@ -352,6 +352,15 @@ function finish() {
   el("retry").hidden = !lessonMode;
 }
 const seek = el("seek") as HTMLInputElement;
+const sideView = el("replay-side");
+sideView.onclick = () => {
+  if (!replay) return;
+  sideView.setAttribute(
+    "aria-pressed",
+    String(sideView.getAttribute("aria-pressed") !== "true"),
+  );
+  playback(0);
+};
 function beginReplay(at = 0) {
   seek.max = String(examiner.frames.length - 1);
   replay = { playing: true, t: Math.max(0, at - 2.5), index: 0 };
@@ -398,6 +407,7 @@ seek.oninput = () => {
 };
 function exitReplay() {
   replay = undefined;
+  sideView.setAttribute("aria-pressed", "false");
   el("drive").classList.remove("replaying");
   el("playback").hidden = true;
   el("overlay").hidden = false;
@@ -566,7 +576,10 @@ function display(frame?: Frame) {
   const { p, yaw, speed, indicator } = frame ?? session;
   const currentRoad = frame ? byRoad.get(frame.way)! : session.currentRoad;
   const time = frame?.t ?? session.time;
-  const view = frame?.view ?? viewFor(keys);
+  const view =
+    frame && sideView.getAttribute("aria-pressed") === "true"
+      ? "side"
+      : (frame?.view ?? viewFor(keys));
   const pressed = frame ? new Set(frame.keys.split(" ")) : keys;
   const blink = time % 0.8 < 0.42;
   const { control: c } = lesson;
@@ -593,9 +606,7 @@ function display(frame?: Frame) {
     if (caption.textContent !== label) caption.textContent = label;
   }
   scene.render(
-    p,
-    yaw,
-    pressed.has("Space") || pressed.has("ArrowDown"),
+    frame ?? session.pose(drivingInput(keys)),
     blink ? indicator : 0,
     currentRoad,
     time,
@@ -688,12 +699,7 @@ function frame(now: number) {
   while (started && dt > 0 && !paused) {
     const step = Math.min(1 / 60, dt);
     examiner.setAssess(!nav?.offRoute);
-    session.advance(step, {
-      up: keys.has("ArrowUp"),
-      down: keys.has("ArrowDown"),
-      brake: keys.has("Space"),
-      steering: Number(keys.has("ArrowRight")) - Number(keys.has("ArrowLeft")),
-    });
+    session.advance(step, drivingInput(keys));
     sim.step(step, session);
     if (navigator) {
       nav = navigator.update(session.currentEdge, session.p);

@@ -1,6 +1,10 @@
 import { CAR_LENGTH } from "./config.ts";
 import type { ControlGroups } from "./controlGroups.ts";
-import type { DrivingSession } from "./drivingSession.ts";
+import {
+  drivingInput,
+  type DrivingSession,
+  type VehiclePose,
+} from "./drivingSession.ts";
 import type { DirectedEdge } from "./routing.ts";
 import { lanesFor, laneWidth } from "./lanes.ts";
 import { bearing, local, move, type Point } from "./roads.ts";
@@ -32,14 +36,14 @@ export type Finding = {
   basis: string;
   kind: "error" | "skip" | "info";
 };
-export type Frame = TimingFrame & {
-  yaw: number;
-  way: number;
-  lane: number | null;
-  keys: string;
-  actors: Actor[];
-  instruction: string;
-};
+export type Frame = TimingFrame &
+  VehiclePose & {
+    way: number;
+    lane: number | null;
+    keys: string;
+    actors: Actor[];
+    instruction: string;
+  };
 type Simulation = ReturnType<typeof createTrafficSimulation>;
 type Options = {
   scoreSpeed: boolean;
@@ -313,11 +317,14 @@ export function createExaminer(
     }
     const last = frames.at(-1),
       pressed = [...keys].join(" ");
+    const pose = session.pose(drivingInput(keys));
     if (
       !force &&
       last &&
       t - last.t < 0.095 &&
       last.view === view &&
+      last.braking === pose.braking &&
+      last.speed < 0 === speed < 0 &&
       last.indicator === indicator &&
       last.keys === pressed &&
       last.instruction === instruction &&
@@ -326,10 +333,9 @@ export function createExaminer(
       return;
     frames.push({
       t,
+      ...pose,
       p: [...p],
-      yaw,
       view,
-      speed,
       indicator,
       way: currentRoad.id,
       lane: pos?.lane?.index ?? null,

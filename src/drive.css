@@ -901,6 +901,7 @@ kbd {
   gap: 4px;
 }
 #views button.down,
+#playback #replay-side[aria-pressed="true"],
 #playback button:hover,
 #options:hover {
   background: #2469de;
@@ -1002,6 +1003,9 @@ kbd {
 #playback input {
   min-width: 50px;
   flex: 1;
+}
+#playback button, #elapsed {
+  white-space: nowrap;
 }
 #elapsed {
   font-size: 13px;

@@ -53,15 +53,19 @@ test("iX3 signals stay independent of the brakes and on the correct side", () =>
   }
   const left = lamps("left"),
     right = lamps("right"),
+    reverse = lamps("reverse"),
     brake = lamps("brake");
   assert.ok(new T.Box3().setFromObject(left, true).max.x < 0);
   assert.ok(new T.Box3().setFromObject(right, true).min.x > 0);
   const dark = brake.material.color.getHex();
   assert.ok(!left.material.visible && !right.material.visible);
-  updateLights(true, -1);
+  assert.ok(!reverse.material.visible);
+  updateLights(true, -1, true);
+  assert.ok(reverse.material.visible);
   assert.notEqual(brake.material.color.getHex(), dark);
   assert.ok(left.material.visible && !right.material.visible);
   updateLights(false, 1);
+  assert.ok(!reverse.material.visible);
   assert.equal(brake.material.color.getHex(), dark);
   assert.ok(!left.material.visible && right.material.visible);
   updateLights(true, 0);

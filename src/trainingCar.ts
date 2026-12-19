@@ -1,8 +1,7 @@
 import * as T from "three";
-import { CAR_LENGTH } from "./config.ts";
 import { createWheels } from "./ix3/wheels.ts";
 import { createCoachwork, sides, pi, type Point } from "./ix3/mesh.ts";
-import { body, endZ } from "./ix3/body.ts";
+import { body, endZ, modelScale } from "./ix3/body.ts";
 import { cabin } from "./ix3/cabin.ts";
 import { fascia } from "./ix3/fascia.ts";
 
@@ -143,13 +142,14 @@ export function createTrainingCar(
   // component together so the bumpers stay at the examiner's stop offsets.
   const car = new T.Group();
   car.name = "BMW iX3 · 2021";
-  car.scale.setScalar(CAR_LENGTH / 4.734);
+  car.scale.setScalar(modelScale);
   const m = createCoachwork(view === "showroom");
   body(m);
   cabin(m);
   fascia(m);
   const { badge, registration, name, shadow } = decals;
-  car.add(createWheels(m.env, badge));
+  const { wheels, updateWheels } = createWheels(m.env, badge);
+  car.add(wheels);
   function sticker(
     mat: T.Material,
     w: number,
@@ -189,13 +189,15 @@ export function createTrainingCar(
   m.mount(car);
 
   m.brake.name = "brake";
+  m.reverse.name = "reverse";
   m.indicators[0]!.name = "left";
   m.indicators[1]!.name = "right";
-  function updateLights(braking: boolean, blink: number) {
+  function updateLights(braking: boolean, blink: number, reversing = false) {
+    m.reverse.visible = reversing;
     m.red.color.set(braking ? 0xff3d28 : 0xd70620);
     m.brake.color.set(braking ? 0xff3624 : 0x810618);
     m.indicators.forEach((lamp, i) => (lamp.visible = blink === i * 2 - 1));
   }
   updateLights(false, 0);
-  return { car, updateLights };
+  return { car, updateLights, updateWheels };
 }

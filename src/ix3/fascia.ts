@@ -15,6 +15,7 @@ export function fascia(m: Coachwork) {
     rubber,
     drl,
     red,
+    reverse,
     brake,
     indicators,
     lens,
@@ -277,6 +278,14 @@ export function fascia(m: Coachwork) {
     ];
     strip(1, steel, 0.011, 0.027, signal);
     strip(1, indicator, 0.023, 0.041, signal);
+    // The reversing lamp occupies the inboard part of each cluster.
+    const clear: Pair[] = [
+      [0.319, 0.938],
+      [0.366, 0.94],
+      [0.422, 0.943],
+    ];
+    strip(1, steel, 0.017, 0.031, clear);
+    strip(1, reverse, 0.016, 0.049, clear);
     strip(1, brake, 0.014, 0.03, [
       [0.4, 0.91],
       [0.661, 0.922],

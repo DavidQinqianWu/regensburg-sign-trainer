@@ -123,11 +123,18 @@ test("braking to a halt requires releasing Down before reversing", () => {
   const down = { ...idle, down: true };
   drive(s, 60, forward);
   assert.ok(s.speed > 0);
+  assert.ok(s.pose(down).braking);
   drive(s, 60, down);
   assert.equal(s.speed, 0);
+  const stopped = s.pose(down);
+  assert.ok(stopped.braking && stopped.travel > 0);
   drive(s, 1);
+  assert.ok(!s.pose(idle).braking);
   drive(s, 10, down);
   assert.ok(s.speed < 0);
+  assert.ok(!s.pose(down).braking);
+  assert.ok(s.pose(down).travel < stopped.travel);
+  assert.ok(s.pose(forward).braking);
 });
 
 test("Gärtnerstraße counts a full stop only within the model's last three metres", () => {

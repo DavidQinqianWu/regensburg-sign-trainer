@@ -74,6 +74,7 @@ export function createCoachwork(closeUp: boolean) {
   const lens = finish(0x8e0016, 0.35, 0.21, 0.53);
   const drl = light(0xeaffff),
     red = light(0xf30c24),
+    reverse = light(0xf1fbff),
     brake = light(0x8f0511);
   const indicators = [light(0xffa500), light(0xffa500)];
   const batches = new Map<T.Material, T.BufferGeometry[]>();
@@ -183,6 +184,7 @@ export function createCoachwork(closeUp: boolean) {
     lens,
     drl,
     red,
+    reverse,
     brake,
     indicators,
     patch,
