@@ -9,17 +9,20 @@ import {
   roadNetwork,
   type Point,
 } from "./roads.ts";
-import { DrivingSession, drivingInput } from "./drivingSession.ts";
+import { DrivingSession, drivingInput, topSpeed } from "./drivingSession.ts";
 import { CAR_LENGTH } from "./config.ts";
 import { signLabel } from "./signs.ts";
 import { practiceMap } from "./practiceMap.ts";
 import { approachControl, streetStart } from "./cityStreets.ts";
+import { citySpeedLimits } from "./citySpeed.ts";
 import { buildControlGroups } from "./controlGroups.ts";
 import { createSignalCycle, signalStatus } from "./signalCycle.ts";
 import { practiceGuide } from "./practiceGuide.ts";
 import { createTrafficSimulation } from "./trafficSimulation.ts";
 import {
   createExaminer,
+  speedWarning,
+  visibleErrors,
   viewFor,
   views,
   type Frame,
@@ -34,6 +37,7 @@ const net = roadNetwork(city),
   model = approachMap(city, traffic);
 const { junctions, preview } = model;
 const controls = buildControlGroups(model, traffic);
+const limitAt = citySpeedLimits(city, traffic);
 const street = new URLSearchParams(location.search).get("street");
 const start = streetStart(net, street) ?? defaultStart;
 const firstSignal = net.controls.find(
@@ -91,7 +95,8 @@ function reset() {
   )!;
   session.spawn(s, start.at, start.reverse);
   examiner = createExaminer(session, controls, activeCycle, {
-    scoreSpeed: false,
+    scoreSpeed: true,
+    limitAt,
   });
   sim = createTrafficSimulation(model, controls, activeCycle, {
     seed: 0,
@@ -474,7 +479,13 @@ function display(frame?: Frame) {
         " m"
       : currentRoad.name;
   el("speed").textContent = String(Math.round(Math.abs(speed) * 3.6));
-  el("meter").style.width = (Math.abs(speed) / 13.8) * 100 + "%";
+  const overLimit = frame
+    ? frame.overLimit
+    : options.feedback
+      ? examiner.overLimit
+      : undefined;
+  el("speed").classList.toggle("over-limit", overLimit !== undefined);
+  el("meter").style.width = (Math.abs(speed) / topSpeed) * 100 + "%";
   el("gear").textContent = speed < 0 ? "R" : "D";
   for (const [i, id] of ["left", "right"].entries()) {
     const on = indicator === i * 2 - 1;
@@ -486,22 +497,23 @@ function display(frame?: Frame) {
         ? "左侧车道即将结束，留意右侧合流"
         : (photo.stack ?? [photo.code]).map(signLabel).join(" · ")) + "。"
     : "";
-  const errors =
-    !options.feedback && !frame
-      ? []
-      : examiner.findings.filter(
-          (e) => e.t <= time && time - e.t < 3 && e.kind === "error",
-        );
+  const errors = visibleErrors(
+    examiner.findings,
+    time,
+    options.feedback,
+    !!frame,
+  );
 
   const cue = signal?.stop
     ? "请在停止线前完全停稳。"
     : turn === "left" || turn === "right"
       ? ""
       : "小地图绿线为建议路线，可自由转向。";
-  el("notice").textContent =
-    errors.map((e) => e.message).join("\n") ||
-    (hint && !frame ? sign + cue : "");
-  el("notice").classList.toggle("error", !!errors.length);
+  const warnings = errors.map((e) => e.message);
+  if (overLimit !== undefined) warnings.push(speedWarning(speed, overLimit));
+  const notice = warnings.join("\n") || (hint && !frame ? sign + cue : "");
+  if (el("notice").textContent !== notice) el("notice").textContent = notice;
+  el("notice").classList.toggle("error", !!warnings.length);
   el("focus-sign").hidden = !hint || !!frame || view !== "chase";
   buttons.forEach((b) =>
     b.classList.toggle("down", pressed.has(b.dataset.key!)),

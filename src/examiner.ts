@@ -1,6 +1,7 @@
 import { CAR_LENGTH } from "./config.ts";
 import type { ControlGroup, ControlGroups } from "./controlGroups.ts";
 import {
+  approachGraceSeconds,
   drivingInput,
   type DrivingSession,
   type VehiclePose,
@@ -13,6 +14,7 @@ import type { SignalCycle } from "./signalCycle.ts";
 import type { Actor, createTrafficSimulation } from "./trafficSimulation.ts";
 import type { TimingFrame } from "./timing.ts";
 import { priorityRule, signedLimit } from "./roadRules.ts";
+import { createOneWayCheck } from "./oneWayCheck.ts";
 
 export type View = TimingFrame["view"];
 export const views: Record<string, View> = {
@@ -35,11 +37,38 @@ export type Finding = {
   message: string;
   basis: string;
   kind: "error" | "skip" | "info";
+  speedLimit?: number;
 };
+
+export function speedWarning(speed: number, limit: number) {
+  return (
+    "超速 · 限速 " + limit + " km/h，当前 " + Math.round(speed * 3.6) + " km/h"
+  );
+}
+
+// Hiding live prompts must leave the recorded findings available on replay.
+export function visibleErrors(
+  findings: readonly Finding[],
+  time: number,
+  feedback: boolean,
+  replay: boolean,
+) {
+  if (!feedback && !replay) return [];
+  return findings.filter(
+    // Speed has a live value and clears as soon as the car slows down.
+    (e) =>
+      e.speedLimit === undefined &&
+      e.t <= time &&
+      time - e.t < 3 &&
+      e.kind === "error",
+  );
+}
+
 export type Frame = TimingFrame &
   VehiclePose & {
     way: number;
     lane: number | null;
+    overLimit?: number;
     keys: string;
     actors: Actor[];
     instruction: string;
@@ -47,6 +76,7 @@ export type Frame = TimingFrame &
 type Simulation = ReturnType<typeof createTrafficSimulation>;
 type Options = {
   scoreSpeed: boolean;
+  limitAt?: (edge: DirectedEdge, p: Point) => number | null;
   scenario?: Scenario;
   approach?: DirectedEdge;
 };
@@ -72,6 +102,14 @@ export function createExaminer(
   const findings: Finding[] = [],
     frames: Frame[] = [];
   const observed = new Map<View, number>();
+  const checkOneWay = createOneWayCheck(session.net);
+  // Only authored restrictions pin the direction on a through road. Missing
+  // routing edges by themselves are never evidence of a forbidden turn.
+  const rightOnly = session.net.restrictions.filter(
+    (r) => r.rule === "only_right_turn" && r.toReverse !== undefined,
+  );
+  let requiredTurn:
+    { incoming: DirectedEdge; rule: (typeof rightOnly)[number] } | undefined;
   const { scenario } = options;
   let previous: DirectedEdge | undefined;
   let lastMatched = -Infinity;
@@ -84,6 +122,7 @@ export function createExaminer(
   let entryLane: ControlGroup | undefined;
   let speeding = false,
     trafficEvents = 0;
+  let overLimit: number | undefined;
   let enabled = true;
   const seen = new Set<string>();
 
@@ -92,6 +131,7 @@ export function createExaminer(
     basis: string,
     kind: Finding["kind"] = "error",
     road = session.currentRoad,
+    speedLimit?: number,
   ) {
     const { time: t, p } = session;
     if (!enabled && kind === "error") kind = "skip";
@@ -103,6 +143,7 @@ export function createExaminer(
       message,
       basis,
       kind,
+      speedLimit,
     });
   }
   function observation(side: number, label: string) {
@@ -225,6 +266,52 @@ export function createExaminer(
     if (!options.approach && scenario?.node === node) checkPriority(sim);
   }
 
+  // The legal route graph deliberately excludes the other exit. Remember
+  // the incoming arm while turning, even when no edge matches in the middle.
+  function checkRequiredTurn(
+    edge: DirectedEdge | undefined,
+    pos: ReturnType<typeof position> | undefined,
+  ) {
+    if (!session.free || !rightOnly.length) return;
+    if (session.speed < 0) {
+      requiredTurn = undefined;
+      return;
+    }
+    if (!edge || !pos) return;
+    if (edge !== previous) {
+      const rule = rightOnly.find(
+        (r) => r.from === edge.road.id && r.via === edge.to,
+      );
+      if (rule) requiredTurn = { incoming: edge, rule };
+    }
+    if (!requiredTurn || edge === requiredTurn.incoming || session.speed === 0)
+      return;
+    const { incoming, rule } = requiredTurn;
+    if (edge.to === rule.via) return;
+    if (edge.from !== rule.via || edge.road.id !== rule.to) {
+      requiredTurn = undefined;
+      return;
+    }
+    // Wait for the car to leave the shared junction surface, facing the
+    // departure direction. A nose over the centre line is not a turn.
+    if (
+      pos.ahead < roadWidth(incoming.road) / 2 ||
+      Math.cos(session.yaw - pos.yaw) < 0.9
+    )
+      return;
+    requiredTurn = undefined;
+    if (edge.reverse !== rule.toReverse)
+      log(
+        "违反强制右转指示",
+        "模拟标志 209 · " +
+          incoming.road.name +
+          "出口只允许右转，实际左转进入" +
+          edge.road.name,
+        "error",
+        incoming.road,
+      );
+  }
+
   // Keep the lane selected at the line until the vehicle clears the shared
   // pavement. A momentary straight match while beginning a turn is ambiguous.
   function checkExit(edge: DirectedEdge | undefined, front: Point) {
@@ -304,7 +391,27 @@ export function createExaminer(
     if (view !== "chase") observed.set(view, t);
     const pos = edge && position(edge, p);
     const front = move(p, yaw, CAR_LENGTH / 2);
+    const wrongWay = checkOneWay(session);
+    if (wrongWay.message && wrongWay.basis)
+      log(wrongWay.message, wrongWay.basis);
+    checkRequiredTurn(edge, pos);
     checkExit(edge, front);
+    if (options.scoreSpeed && options.limitAt && !scenario) {
+      // Score the same integer the driver sees. A brief gap between matched
+      // roads cannot establish a second violation or a new numerical limit.
+      const limit = edge && speed > 0 ? options.limitAt(edge, p) : null;
+      overLimit =
+        limit !== null && Math.round(speed * 3.6) > limit ? limit : undefined;
+      if (overLimit !== undefined && !speeding)
+        log(
+          speedWarning(speed, overLimit),
+          "彩虹城 · 首次超过该路段限速时的表速",
+          "error",
+          currentRoad,
+          overLimit,
+        );
+      if (edge || speed <= 0) speeding = overLimit !== undefined;
+    }
     // At a wide junction the nearest road can switch before the bumper
     // reaches the incoming endpoint. Keep the scenario's own crossing plane.
     if (
@@ -361,7 +468,13 @@ export function createExaminer(
       lane = undefined;
       // Matching may switch roads a few frames before the car aligns with
       // the new edge. Only warn about a sustained loss of orientation.
-      if (speed > 0 && !edge && t - lastMatched > 0.3 && !seen.has("road")) {
+      if (
+        speed > 0 &&
+        !edge &&
+        !wrongWay.active &&
+        t - lastMatched > approachGraceSeconds &&
+        !seen.has("road")
+      ) {
         log("未匹配来向，相关动作不评分", "有向路网", "skip");
         seen.add("road");
       }
@@ -388,8 +501,10 @@ export function createExaminer(
     if (
       !force &&
       last &&
+      (last.t === t || findings.at(-1)?.t !== t) &&
       t - last.t < 0.095 &&
       last.view === view &&
+      last.overLimit === overLimit &&
       last.braking === pose.braking &&
       last.speed < 0 === speed < 0 &&
       last.indicator === indicator &&
@@ -406,6 +521,7 @@ export function createExaminer(
       indicator,
       way: currentRoad.id,
       lane: pos?.lane?.index ?? null,
+      overLimit,
       keys: pressed,
       instruction,
       actors: sim.actors.map(
@@ -426,6 +542,9 @@ export function createExaminer(
     step,
     frames,
     findings,
+    get overLimit() {
+      return overLimit;
+    },
     log,
     setAssess(value: boolean) {
       enabled = value;

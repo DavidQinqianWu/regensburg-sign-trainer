@@ -1,5 +1,6 @@
 import type { approachMap } from "./approaches.ts";
 import { CAR_LENGTH } from "./config.ts";
+import { driveAcceleration } from "./drivingSession.ts";
 import type { ControlGroups, Facility } from "./controlGroups.ts";
 import {
   laneConnections,
@@ -609,11 +610,11 @@ export function createTrafficSimulation(
       return;
     context.visibility = context.blocked ? "blocked" : "clear";
     context.priority = context.conflict || context.blocked ? "wait" : "go";
-    // Conservative exercise budget: start from rest at 2.5 m/s² and
-    // clear the far edge, plus 2s reaction and margin. Bound incoming
-    // cars by their cruise speed, including cars yet to be launched.
-    const crossingTime =
-      2 + Math.sqrt((2 * (-ahead + half + CAR_LENGTH / 2)) / 2.5);
+    // Take the lowest acceleration across this short crossing, using an
+    // upper bound on exit speed, then allow 2 s for reaction and margin.
+    const span = -ahead + half + CAR_LENGTH / 2;
+    const exitSpeed = Math.sqrt(2 * driveAcceleration(0) * span);
+    const crossingTime = 2 + Math.sqrt((2 * span) / driveAcceleration(exitSpeed));
     let arrival = launches.length
       ? launches[0]! - ego.time + (nodeAt - 6) / 7
       : Infinity;

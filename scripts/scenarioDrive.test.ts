@@ -6,7 +6,7 @@ import { buildControlGroups } from "../src/controlGroups.ts";
 import { DrivingSession, drivingInput } from "../src/drivingSession.ts";
 import { createExaminer } from "../src/examiner.ts";
 import { buildLessons, exitSignal } from "../src/lessons.ts";
-import { roadNetwork, type MapData } from "../src/roads.ts";
+import { local, roadNetwork, type MapData } from "../src/roads.ts";
 import { createScenario } from "../src/scenario.ts";
 import { createSignalCycle, signalStatus } from "../src/signalCycle.ts";
 import { conflictingGreens } from "../src/validation.ts";
@@ -42,6 +42,9 @@ function driveStraight(seed: number) {
     model.junctions,
   );
   session.spawn(start, at, reverse);
+  // Use the same rolling approach in both runs. From rest the cross traffic
+  // would already be clear by the time the car covered these 40 metres.
+  session.speed = 10 / 3.6;
   const cycle = createSignalCycle(controls, seed);
   const sim = createTrafficSimulation(model, controls, cycle, {
     seed,
@@ -188,30 +191,40 @@ test("a driver can stop between both Odessa-Ring lights and finish on green", ()
     scoreSpeed: false,
   });
   const exitPhase = () => signalStatus(cycle, exit, session.time)?.phase;
-  function drive(frames: number, ...pressed: string[]) {
+  function driveUntil(done: () => boolean, ...pressed: string[]) {
     const keys = new Set(pressed);
     const input = drivingInput(keys);
-    for (let i = 0; i < frames && !session.finished; i++) {
+    const deadline = session.time + 20;
+    while (!done() && !session.finished && session.time < deadline) {
       session.advance(1 / 60, input);
       sim.step(1 / 60, session);
       examiner.step(keys, sim, lesson.name);
     }
+    assert.ok(done(), "Did not reach the next driving landmark");
   }
-  drive(270);
-  drive(318, "ArrowUp");
-  drive(120, "Space");
+  driveUntil(() => session.lessonPhase!(session.time) === 2);
+  driveUntil(
+    () => local(session.p, entry.point, entry.yaw).ahead > 3,
+    "ArrowUp",
+  );
+  driveUntil(() => session.speed === 0, "Space");
   assert.ok(session.crossed && !session.finished);
   assert.equal(session.speed, 0);
+  assert.ok(local(session.p, exit.point, exit.yaw).ahead < 0);
   assert.equal(exitPhase(), 0);
   const stopped = [...session.p];
-  drive(738);
+  driveUntil(() => exitPhase() === 2);
   assert.deepEqual(session.p, stopped);
   assert.equal(exitPhase(), 2);
-  // The mapped through lane bends left before meeting Kalkwerkstraße.
-  drive(48, "ArrowUp", "ArrowLeft");
-  drive(120, "ArrowUp");
-  drive(12, "ArrowUp", "ArrowRight");
-  drive(114, "ArrowUp");
+  // Follow the left bend, then unwind just before the exit centreline to
+  // allow for steering lag. The landmarks are independent of acceleration.
+  driveUntil(() => session.yaw <= lesson.yaw - 0.15, "ArrowUp", "ArrowLeft");
+  driveUntil(
+    () => local(session.p, lesson.gate, lesson.yaw).right <= 0.3,
+    "ArrowUp",
+  );
+  driveUntil(() => session.yaw >= lesson.yaw - 0.08, "ArrowUp", "ArrowRight");
+  driveUntil(() => session.finished, "ArrowUp");
   assert.ok(session.finished);
   assert.equal(exitPhase(), 2);
   assert.deepEqual(
