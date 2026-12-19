@@ -1,0 +1,201 @@
+#car-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 8px 11px;
+  border: 1px solid #dae1eb;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+#tools #car-link svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.65;
+}
+#car-link:hover {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+@media (max-width: 750px) {
+  #car-link span {
+    display: none;
+  }
+  #car-link {
+    height: 32px;
+    padding: 5px;
+  }
+}
+@media (max-width: 450px) {
+  #tools:has(#car-link) {
+    gap: 4px;
+  }
+  header:has(#car-link) nav {
+    left: 42%;
+  }
+}
+@media (max-width: 380px) {
+  header:has(#car-link) nav a {
+    padding-inline: 5px;
+  }
+}
+
+#showroom {
+  position: relative;
+  height: 100dvh;
+  overflow: hidden;
+  color: #242629;
+  font-size: 14px;
+  background:
+    radial-gradient(ellipse 75% 55% at 50% 32%, #fffefb 4%, transparent 98%),
+    linear-gradient(#edece8, #e1e0db 49%, #d7d6d1 58%, #eeede9 95%);
+  user-select: none;
+}
+#car-stage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+  outline-offset: -3px;
+}
+#car-stage:active {
+  cursor: grabbing;
+}
+#car-status {
+  position: absolute;
+  inset: 50% 0 auto;
+  text-align: center;
+}
+.car-top,
+.car-tools {
+  position: absolute;
+  inset-inline: clamp(14px, 3.5vw, 72px);
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+.car-top {
+  top: clamp(16px, 4.5vh, 60px);
+  justify-content: space-between;
+}
+.car-top h1 {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  font:
+    500 clamp(20px, 2.2vw, 32px)/1 Arial,
+    sans-serif;
+  letter-spacing: -0.035em;
+}
+#showroom svg {
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#return-drive,
+#showroom button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 100px;
+  transition:
+    background 160ms,
+    color 160ms;
+}
+#showroom button {
+  white-space: nowrap;
+  padding: 0 clamp(12px, 1.6vw, 26px);
+  border: 0;
+  background: transparent;
+}
+#return-drive:hover {
+  color: #62656a;
+}
+.car-zoom,
+.car-pod {
+  display: flex;
+  align-items: center;
+  border-radius: 100px;
+  padding: 4px;
+  background: rgb(255 255 255 / 78%);
+  box-shadow:
+    0 2px 6px #231d1105,
+    0 10px 24px #231d1109;
+}
+#showroom .car-zoom button {
+  padding: 0;
+  width: 40px;
+  min-height: 40px;
+}
+.car-tools {
+  bottom: max(clamp(24px, 6vh, 68px), env(safe-area-inset-bottom));
+  justify-content: center;
+  gap: 16px;
+}
+#showroom button:hover {
+  background: #e6e6e4;
+}
+#showroom button[aria-pressed="true"] {
+  background: #242629;
+  color: white;
+}
+#showroom button[aria-pressed="true"] svg {
+  fill: #ffb13a;
+  stroke: #ffb13a;
+}
+#showroom #car-brake[aria-pressed="true"] svg {
+  fill: none;
+  stroke: #ff7364;
+}
+#showroom button:disabled {
+  color: #a4a4a4;
+  background: transparent;
+}
+@media (max-width: 650px) {
+  #showroom {
+    font-size: 13px;
+  }
+  #showroom button {
+    gap: 5px;
+  }
+  #return-drive {
+    gap: 4px;
+  }
+  .car-tools {
+    flex-direction: column;
+    gap: 10px;
+  }
+  #showroom .car-tools button {
+    min-width: 28vw;
+  }
+}
+@media (max-height: 530px) and (min-width: 475px) {
+  .car-top {
+    top: 8px;
+  }
+  .car-tools {
+    bottom: 10px;
+    flex-direction: row;
+    gap: 6px;
+  }
+  #showroom .car-tools button {
+    padding: 0 10px;
+    min-width: 0;
+    min-height: 36px;
+  }
+}
