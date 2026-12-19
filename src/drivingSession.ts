@@ -31,6 +31,9 @@ export class DrivingSession {
   finished = false;
   crossed = false;
   errors: string[] = [];
+  onError?: (error: string) => void;
+  onTurn?: (side: number, label: string) => void;
+  lessonPhase?: (seconds: number) => number;
 
   private steer = 0;
   private reverseLock = false;
@@ -98,6 +101,7 @@ export class DrivingSession {
   }
 
   private report(error: string) {
+    this.onError?.(error);
     if (!this.errors.includes(error)) this.errors.push(error);
   }
 
@@ -143,16 +147,16 @@ export class DrivingSession {
       this.finished = true;
       return;
     }
+    if (this.junctions) this.checkMovement(this.junctions);
     if (!this.free) this.checkLesson(dist);
-    else if (this.junctions) this.checkMovement(this.junctions);
-    else this.checkFreeTurn();
+    else if (!this.junctions) this.checkFreeTurn();
   }
 
   // Match a directed segment on the current road. At a junction the vehicle
   // may leave one segment before reaching the next. Keep the last approach
   // across that gap, but only judge transitions the graph actually connects.
   private checkMovement(junctions: Junctions) {
-    if (this.time - this.turnTime > 3) this.errors = [];
+    if (this.free && this.time - this.turnTime > 3) this.errors = [];
     if (this.time >= this.cancelAt) {
       this.indicator = 0;
       this.cancelAt = Infinity;
@@ -181,12 +185,13 @@ export class DrivingSession {
     }
     this.matchTime = this.time;
     const prev = this.approach;
-    if (prev && prev !== matched && this.speed > 0) {
+    if (this.free && prev && prev !== matched && this.speed > 0) {
       const action = junctions.movement(prev, matched);
       if (action === "left" || action === "right" || action === "ring-exit") {
         const side = action === "left" ? -1 : 1;
         const label =
           action === "ring-exit" ? "驶出环岛" : side === 1 ? "右转" : "左转";
+        this.onTurn?.(side, label);
         if (!this.approachSignal) this.report(label + "前未打转向灯");
         else if (this.approachSignal !== side)
           this.report(label + "前打错了方向灯");
@@ -236,11 +241,14 @@ export class DrivingSession {
       if (this.lane < 0 || this.lane >= c.lanes)
         this.report("从错误的车道进入路口");
       if (c.stop && !this.stopped) this.report("STOP 线前没有完全停稳");
-      const phase = lightPhase(this.time);
+      const phase = this.lessonPhase?.(this.time) ?? lightPhase(this.time);
       if (!c.stop && (phase === 0 || phase === 3)) this.report("红灯越线");
     }
     if (this.speed > 0) {
+      const previousTurn = this.judge.turn;
       const problem = this.judge.update(this.yaw, c.yaw, this.indicator);
+      if (!previousTurn && this.judge.turn)
+        this.onTurn?.(this.judge.turn, this.judge.turn === 1 ? "右转" : "左转");
       if (problem) this.report(problem);
     }
     const exit = local(this.p, this.lesson.gate, this.lesson.yaw);

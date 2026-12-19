@@ -52,7 +52,7 @@ export function priorityRule({
     return result("priority", "StVO Anlage 3 · " + priority[0]);
   // An explicitly empty, verified set is distinct from an absent inventory.
   if (entrance === "ordinary" && signs?.length === 0)
-    return result("right-before-left", "StVO §8(1) · 已核实普通无优先标志路口");
+    return result("right-before-left", "StVO §8(1) · 普通无优先标志路口");
   return result("unknown", "路口类型或路权依据不足");
 }
 

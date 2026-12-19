@@ -66,6 +66,7 @@ function controllerNodes(groups: ControlGroup[]) {
 export function createSignalCycle(
   controls: Pick<ControlGroups, "groups" | "facilities">,
   seed: number,
+  exercise?: { node?: number; road: { id: number }; yaw: number },
 ) {
   const root = controllerNodes(controls.groups);
   const controllers = new Map<number, SignalPlan>();
@@ -115,6 +116,20 @@ export function createSignalCycle(
   for (const plan of plans) {
     plan.period = slotSeconds * plan.slots.length;
     plan.offset = offset(seed, plan.node, plan.period);
+    // Give the chosen exercise approach its first green after eight seconds.
+    // Move the entire controller together, including pedestrian phases.
+    if (exercise) {
+      const slot = plan.slots.findIndex((s) =>
+        s.groups.some(
+          (g) =>
+            g.node === exercise.node &&
+            g.road.id === exercise.road.id &&
+            Math.cos(g.yaw - exercise.yaw) > 0.85,
+        ),
+      );
+      if (slot >= 0)
+        plan.offset = (slot * slotSeconds + plan.period - 7) % plan.period;
+    }
     plan.slots.forEach((slot, index) => {
       function state(seconds: number): Phase {
         if (!Number.isFinite(seconds)) return 0;

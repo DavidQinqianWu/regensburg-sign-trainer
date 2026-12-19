@@ -1,0 +1,691 @@
+import type { approachMap } from "./approaches.ts";
+import { CAR_LENGTH } from "./config.ts";
+import type { ControlGroups, Facility } from "./controlGroups.ts";
+import { laneConnections, lanesFor, roadWidth, sidePaths } from "./lanes.ts";
+import { priorityRule, roadLimit } from "./roadRules.ts";
+import { bearing, clamp, distance, local, move, type Point } from "./roads.ts";
+import type { DirectedEdge as Edge } from "./routing.ts";
+import type { Scenario } from "./scenario.ts";
+import type { SignalCycle } from "./signalCycle.ts";
+import type { TimingFrame } from "./timing.ts";
+
+type Model = ReturnType<typeof approachMap>;
+type Options = {
+  seed: number;
+  density: number;
+  speedLimit?: number;
+  hazard?: boolean;
+  scenario?: Scenario;
+};
+type Ego = {
+  p: Point;
+  yaw: number;
+  speed: number;
+  time: number;
+  indicator?: number;
+  currentEdge?: Edge;
+};
+export type Actor = {
+  id: number;
+  kind: "car" | "bicycle" | "pedestrian";
+  p: Point;
+  yaw: number;
+  speed: number;
+  braking: boolean;
+  indicator: number;
+};
+export type TrafficEvent = {
+  time: number;
+  kind: "hazard" | "collision" | "brake";
+  distance: number;
+  actor: number;
+  scorable: boolean;
+};
+type Leg = {
+  edge: Edge;
+  a: Point;
+  yaw: number;
+  lane: number;
+  offset: number;
+  start: number;
+  end: number;
+  turn: number;
+};
+type Mobile = Actor & {
+  path: Leg[];
+  at: number;
+  cruise: number;
+  depart: number;
+  stopped: Set<number>;
+  crossing?: Facility;
+  hazard?: boolean;
+  conflict?: boolean;
+  hit?: boolean;
+};
+const start = (e: Edge) => e.road.points[e.i + Number(e.reverse)]!;
+const end = (e: Edge) => e.road.points[e.i + Number(!e.reverse)]!;
+const length = (e: Edge) => distance(start(e), end(e));
+
+// Follow a short connected corridor, never a straight extrapolation across a
+// missing road. Each handoff must be allowed by the same graph as the driver.
+function corridor(model: Model, first: Edge, at: number, lane: number) {
+  const path: Leg[] = [];
+  const seen = new Set<Edge>();
+  let edge: Edge | undefined = first;
+  let metres = -at;
+  while (edge && metres < 125 && !seen.has(edge)) {
+    seen.add(edge);
+    const e: Edge = edge;
+    const strip = lanesFor(e.road, e.reverse)[lane];
+    if (!strip || !length(e) || model.unresolved.has(e.road.id)) break;
+    const leg: Leg = {
+      edge: e,
+      a: start(e),
+      yaw: bearing(start(e), end(e)),
+      lane,
+      offset: strip.offset,
+      start: metres,
+      end: metres + length(e),
+      turn: 0,
+    };
+    path.push(leg);
+    metres = leg.end;
+    edge = undefined;
+    const choices = model.graph.successors(e).flatMap((next) => {
+      const mapping = laneConnections(model.junctions, e, next).find(
+        (m) => m.from === lane,
+      );
+      return mapping
+        ? [{ next, mapping, movement: model.junctions.movement(e, next) }]
+        : [];
+    });
+    const choice =
+      choices.find((c) => c.next.road === e.road) ??
+      choices.find((c) =>
+        ["straight", "ring-stay", "bend"].includes(c.movement),
+      ) ??
+      choices[0];
+    if (!choice) break;
+    leg.turn =
+      choice.movement === "right" ? 1 : choice.movement === "left" ? -1 : 0;
+    lane = choice.mapping.to;
+    edge = choice.next;
+  }
+  return path;
+}
+
+function position(path: Leg[], at: number) {
+  const i = path.findIndex((l) => l.end >= at);
+  const leg = path[i < 0 ? path.length - 1 : i]!;
+  const p = move(leg.a, leg.yaw, at - leg.start, leg.offset);
+  const next = path[i + 1];
+  if (i >= 0 && next && at > leg.end - 4) {
+    const target = move(next.a, next.yaw, 0, next.offset);
+    const from = move(leg.a, leg.yaw, leg.end - leg.start, leg.offset);
+    const t = 1 - (leg.end - at) / Math.min(4, leg.end - leg.start);
+    p[0] += (target[0] - from[0]) * t;
+    p[1] += (target[1] - from[1]) * t;
+  }
+  return p;
+}
+
+export function createTrafficSimulation(
+  model: Model,
+  controls: ControlGroups,
+  cycle: SignalCycle,
+  options: Options,
+) {
+  const { scenario } = options;
+  const actors: Mobile[] = [];
+  const events: TrafficEvent[] = [];
+  const context: NonNullable<TimingFrame["context"]> = {
+    known: false,
+    conflict: false,
+    blocked: false,
+    clearSeconds: 0,
+    distance: Infinity,
+    node: scenario?.node,
+  };
+  const density = clamp(Math.floor(options.density), 0, 3);
+  let seed = options.seed | 0,
+    serial = 0;
+  const random = () =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  let focus: Point | undefined;
+  let generated = false;
+  let lastOrigin: Point | undefined;
+  let hazard: TrafficEvent | undefined;
+  let braked = false;
+  let previousSpeed = 0;
+  const visible: Actor[] = [];
+  // Only this scripted exercise assumes an open view and a closed roster
+  // of traffic. Other scenarios cannot infer visibility from an empty street.
+  let drill:
+    | {
+        incoming: Edge;
+        cross: Leg[];
+        nodeAt: number;
+        launches: number[];
+      }
+    | undefined;
+
+  function add(
+    ego: Ego,
+    kind: Actor["kind"],
+    path: Leg[],
+    at: number,
+    speed: number,
+    delay = 0,
+  ) {
+    if (!path.length || at >= path.at(-1)!.end - 2) return;
+    // Unknown signal associations otherwise read as permanent red. Avoid
+    // scheduling a vehicle on a route with no possible release.
+    if (
+      kind !== "pedestrian" &&
+      path.some(({ edge, lane, yaw }) => {
+        if (
+          !edge.road.controls?.some(
+            (c) =>
+              c.node === edge.to &&
+              c.reverse === edge.reverse &&
+              !c.stop &&
+              !c.yield,
+          )
+        )
+          return false;
+        const groups = controls.groups.filter(
+          (g) =>
+            g.node === edge.to &&
+            g.road === edge.road &&
+            Math.cos(g.yaw - yaw) > 0.85 &&
+            g.lanes.includes(lane),
+        );
+        return !groups.length || groups.some((g) => g.edge !== edge);
+      })
+    )
+      return;
+    const p = position(path, at);
+    if (distance(p, ego.p) < 4 || actors.some((a) => distance(a.p, p) < 4.8))
+      return;
+    const actor: Mobile = {
+      id: ++serial,
+      kind,
+      path,
+      at,
+      p,
+      yaw: path.find((l) => l.end > at)!.yaw,
+      speed: 0,
+      cruise: speed,
+      depart: ego.time + delay,
+      stopped: new Set(),
+      indicator: 0,
+      braking: false,
+    };
+    actors.push(actor);
+    return actor;
+  }
+
+  function pedestrian(
+    ego: Ego,
+    leg: Leg,
+    at: number,
+    emergency: boolean,
+    facility?: Facility,
+  ) {
+    const half = roadWidth(leg.edge.road) / 2 + 0.65;
+    const a = move(leg.a, leg.yaw, at - leg.start, half);
+    const person = add(
+      ego,
+      "pedestrian",
+      [
+        {
+          ...leg,
+          a,
+          yaw: leg.yaw - Math.PI / 2,
+          offset: 0,
+          start: 0,
+          end: 2 * half,
+        },
+      ],
+      0,
+      emergency ? 2.7 : 1.55,
+    );
+    if (!person) return;
+    person.crossing = facility;
+    person.hazard = emergency;
+    // Reach the player's lane after a short, visible curbside approach.
+    if (emergency) person.cruise = clamp((half - leg.offset) / 1.45, 1.1, 3.8);
+    if (emergency) {
+      const available =
+        distance(ego.p, move(a, leg.yaw, 0, -half + leg.offset)) -
+        CAR_LENGTH / 2;
+      // Simulation budget: reaction allowance plus braking at the player's
+      // modelled deceleration. Impossible cases remain feedback-only.
+      hazard = {
+        kind: "hazard",
+        time: ego.time,
+        distance: available,
+        actor: person.id,
+        scorable: available >= ego.speed * 0.9 + ego.speed ** 2 / 16 + 1,
+      };
+      events.push(hazard);
+    }
+  }
+
+  function populate(ego: Ego, edge: Edge) {
+    const at = clamp(
+      local(ego.p, start(edge), bearing(start(edge), end(edge))).ahead,
+      0,
+      length(edge),
+    );
+    const lane = lanesFor(edge.road, edge.reverse).length - 1;
+    const path = corridor(model, edge, at, lane);
+    if (!path.length) return;
+    if (options.hazard && (!scenario || generated)) {
+      if (
+        hazard ||
+        ego.speed < 4 ||
+        edge.road.roundabout ||
+        edge.road.tunnel ||
+        ["motorway", "motorway_link"].includes(edge.road.kind ?? "")
+      )
+        return;
+      const out = Math.max(11, ego.speed * 1.4 + ego.speed ** 2 / 16);
+      const leg = path.find((l) => l.end > out && l.edge.road === edge.road);
+      if (leg && Math.cos(leg.yaw - ego.yaw) > 0.94)
+        pedestrian(ego, leg, out, true);
+      return;
+    }
+    if (scenario) {
+      if (generated) return;
+      generated = true;
+      if (scenario.kind === "works") return;
+      const j = model.junctions.at(edge.road.id, edge.i, edge.reverse);
+      if (!j || j.node !== scenario.node) return;
+      focus = end(j.incoming);
+      if (scenario.decision === "clear") {
+        context.known = true;
+        return;
+      }
+      const ref = scenario.conflict;
+      const c = ref && model.junctions.edge(ref.way, ref.segment, ref.reverse);
+      if (!c || c.to !== j.node) return;
+      let first = c,
+        run = length(c);
+      while (run < 24) {
+        const prev = model.junctions.edge(
+          first.road.id,
+          first.i + (first.reverse ? 1 : -1),
+          first.reverse,
+        );
+        if (!prev || !model.graph.successors(prev).includes(first)) break;
+        run += length(prev);
+        first = prev;
+      }
+      const gapExercise =
+        scenario.kind === "right-before-left" &&
+        scenario.seed === 3 &&
+        options.seed === 3 &&
+        !options.hazard &&
+        j.incoming === edge &&
+        j.kind === "cross" &&
+        first === c &&
+        run >= 56 &&
+        !scenario.signs.length &&
+        local(start(c), focus, bearing(start(edge), focus)).right > 0 &&
+        j.exits.some(
+          (exit) => model.junctions.movement(edge, exit) === "straight",
+        ) &&
+        priorityRule({ verified: true, entrance: "ordinary", signs: [] })
+          .rule === "right-before-left";
+      const cross = corridor(
+        model,
+        first,
+        Math.max(0, run - (gapExercise ? 56 : 24)),
+        lanesFor(first.road, first.reverse).length - 1,
+      );
+      const through = cross.find((l) => l.edge === c);
+      if (!through || cross.at(-1)!.end < through.end + 3) return;
+      const car = add(
+        ego,
+        "car",
+        cross,
+        Math.max(0, through.end - 24),
+        Math.min(7, Math.max(3, through.end / 3)),
+      );
+      if (car) {
+        car.conflict = true;
+        context.known = true;
+        if (
+          gapExercise &&
+          cross[1] &&
+          model.junctions.movement(c, cross[1].edge) === "straight"
+        )
+          drill = {
+            incoming: edge,
+            cross,
+            nodeAt: through.end,
+            launches: [8.5, 22.5].map((t) => t + ego.time),
+          };
+      }
+      return;
+    }
+    if (
+      !density ||
+      actors.length ||
+      (lastOrigin && distance(lastOrigin, ego.p) < 45)
+    )
+      return;
+    lastOrigin = ego.p;
+    const cross = path.find(
+      (l) =>
+        l.end >= 15 &&
+        l.end < 55 &&
+        l.edge.road.crossings?.some((c) => c.node === l.edge.to),
+    );
+    if (cross) {
+      const f = controls.facilities.find(
+        (f) => f.kind === "crossing" && f.directions.includes(cross.edge),
+      );
+      if (
+        f &&
+        !f.reason &&
+        ((f.observation.crossing !== "traffic_signals" && !f.heads.length) ||
+          cycle.plans.some((p) =>
+            p.slots.some((s) => s.crossing === f && s.mode === "pedestrian"),
+          ))
+      )
+        pedestrian(ego, cross, cross.end, false, f);
+    }
+    const turn = path.find((l) => l.turn === 1 && l.end > 14);
+    if (turn && density >= 2 && !cross) {
+      // Only pair this unsignalised conflict with a mapped straight cycle
+      // lane on both sides. A motor turn phase cannot release a cyclist.
+      const side = (e: Edge) =>
+        sidePaths(e.road).find(
+          (s) =>
+            s.kind === "cycleway" && (e.reverse ? -s.offset : s.offset) > 0,
+        );
+      const before = path.slice(0, path.indexOf(turn) + 1);
+      const straight = model.graph
+        .successors(turn.edge)
+        .find(
+          (e) =>
+            model.junctions.movement(turn.edge, e) === "straight" &&
+            length(e) >= 7 &&
+            side(e) &&
+            !e.road.controls?.some((c) => c.node === e.to) &&
+            !model.unresolved.has(e.road.id),
+        );
+      if (
+        straight &&
+        before.every(
+          (l) =>
+            side(l.edge) &&
+            !l.edge.road.controls?.some((c) => c.node === l.edge.to),
+        )
+      ) {
+        const bikePath = before.map((l) => ({
+          ...l,
+          offset: Math.abs(side(l.edge)!.offset),
+          turn: 0,
+        }));
+        bikePath.push({
+          edge: straight,
+          a: start(straight),
+          yaw: bearing(start(straight), end(straight)),
+          offset: Math.abs(side(straight)!.offset),
+          lane: 0,
+          start: turn.end,
+          end: turn.end + 6,
+          turn: 0,
+        });
+        add(ego, "bicycle", bikePath, 9, 4.2);
+      }
+    }
+    const limit =
+      path.find((l) => l.edge.road.controls?.some((c) => c.node === l.edge.to))
+        ?.end ?? Infinity;
+    for (let i = 0; i < density; i++) {
+      const ahead = 14 + i * 12 + random() * 2;
+      if (
+        ahead + 4 >= limit ||
+        ahead + 5 >= (turn?.end ?? Infinity) ||
+        ahead + 4 >= (cross?.end ?? Infinity)
+      )
+        break;
+      add(ego, "car", path, ahead, 5 + random() * 3);
+    }
+  }
+  function driveActor(a: Mobile, ego: Ego, dt: number) {
+    const leg = a.path.find((l) => l.end > a.at);
+    if (!leg) return false;
+    const { edge } = leg;
+    const car = a.kind === "car";
+    const walk = a.kind === "pedestrian";
+    let target = ego.time < a.depart ? 0 : a.cruise;
+    let gap = Infinity;
+    if (walk) {
+      const f = a.crossing;
+      if (f && a.at === 0) {
+        if (f.observation.crossing === "traffic_signals" || f.heads.length) {
+          if (cycle.crossing(f, "pedestrian", ego.time) !== 2) target = 0;
+        } else if (distance(ego.p, f.point) < Math.max(7, ego.speed * 1.6))
+          target = 0;
+      }
+    } else {
+      const limit = roadLimit(edge.road, edge.reverse).limit ?? 30;
+      target = Math.min(
+        target,
+        limit / 3.6,
+        (options.speedLimit ?? Infinity) / 3.6,
+      );
+      if (leg.turn) target = Math.min(target, 4);
+      a.indicator = leg.end - a.at < 18 ? leg.turn : 0;
+      for (const check of a.path) {
+        const d = check.end - a.at;
+        if (d <= 0 || d > 30) continue;
+        const stop = check.edge.road.controls?.find(
+          (c) => c.node === check.edge.to && c.reverse === check.edge.reverse,
+        );
+        if (!stop) continue;
+        const remain = d - (car ? 2.45 : 1.1);
+        if (stop.stop || stop.yield) {
+          const rule = priorityRule({
+            verified: true,
+            signs: [stop.stop ? "206" : "205"],
+          });
+          const occupied = actors.some(
+            (other) =>
+              other !== a &&
+              distance(other.p, end(check.edge)) < 5 &&
+              other.path !== a.path &&
+              (other.kind !== "pedestrian" || other.at > 0),
+          );
+          if (rule.rule === "stop" && remain <= 0.05 && a.speed === 0)
+            a.stopped.add(check.edge.to);
+          if (
+            occupied ||
+            (rule.rule === "stop" && !a.stopped.has(check.edge.to))
+          )
+            gap = Math.min(gap, Math.max(0, remain));
+        } else if (
+          remain >= -1e-6 &&
+          cycle.forControl(
+            check.edge.to,
+            check.edge.road.id,
+            check.yaw,
+            ego.time,
+            check.lane,
+          ) !== 2
+        )
+          gap = Math.min(gap, remain);
+      }
+      for (const other of actors) {
+        if (other === a) continue;
+        if (other.path === a.path && other.at > a.at)
+          gap = Math.min(gap, other.at - a.at - 6);
+        if (car && other.kind === "pedestrian" && other.at > 0) {
+          const ahead = local(other.p, a.p, a.yaw);
+          if (
+            ahead.ahead > 0 &&
+            Math.abs(ahead.right) < roadWidth(edge.road) / 2 + 1
+          )
+            gap = Math.min(gap, ahead.ahead - 4);
+        }
+        if (
+          car &&
+          other.kind === "bicycle" &&
+          leg.turn === 1 &&
+          other.at < leg.end + 3
+        )
+          gap = Math.min(gap, leg.end - a.at - 4);
+      }
+      const player = local(ego.p, a.p, a.yaw);
+      if (
+        player.ahead > 0 &&
+        Math.abs(player.right) < 1.9 &&
+        Math.cos(ego.yaw - a.yaw) > 0.6
+      )
+        gap = Math.min(gap, player.ahead - 6);
+      if (gap < 1e-6) gap = 0;
+      target = Math.min(target, Math.sqrt(7 * gap));
+    }
+    const before = a.speed;
+    a.speed = Math.min(target, a.speed + (walk ? 5 : 2.6) * dt, gap / dt);
+    a.braking = a.speed < before || a.speed === 0;
+    a.at += a.speed * dt;
+    if (a.at >= a.path.at(-1)!.end) return false;
+    a.p = position(a.path, a.at);
+    a.yaw = bearing(
+      a.p,
+      position(a.path, Math.min(a.at + 0.6, a.path.at(-1)!.end)),
+    );
+    return true;
+  }
+  function gapEvidence(ego: Ego) {
+    delete context.visibility;
+    delete context.priority;
+    delete context.safeGap;
+    if (!drill || !focus) return;
+    const { incoming, cross, nodeAt, launches } = drill;
+    const yaw = bearing(start(incoming), focus);
+    const { ahead, right } = local(ego.p, focus, yaw);
+    const half = roadWidth(cross[0]!.edge.road) / 2;
+    const lane = lanesFor(incoming.road, incoming.reverse).at(-1);
+    if (
+      ego.currentEdge !== incoming ||
+      !lane ||
+      Math.abs(right - lane.offset) > lane.width / 3 ||
+      Math.cos(yaw - ego.yaw) < 0.98 ||
+      ego.indicator ||
+      Math.abs(ego.speed) > 0.2 ||
+      -ahead < half + CAR_LENGTH / 2 ||
+      -ahead > 12 ||
+      events.some((e) => e.kind === "collision")
+    )
+      return;
+    context.visibility = context.blocked ? "blocked" : "clear";
+    context.priority = context.conflict || context.blocked ? "wait" : "go";
+    // Conservative exercise budget: start from rest at 2.5 m/s² and
+    // clear the far edge, plus 2s reaction and margin. Bound incoming
+    // cars by their cruise speed, including cars yet to be launched.
+    const crossingTime =
+      2 + Math.sqrt((2 * (-ahead + half + CAR_LENGTH / 2)) / 2.5);
+    let arrival = launches.length
+      ? launches[0]! - ego.time + (nodeAt - 6) / 7
+      : Infinity;
+    for (const a of actors)
+      if (a.path === cross && a.at < nodeAt + 6)
+        arrival = Math.min(arrival, (nodeAt - a.at - 6) / a.cruise);
+    context.safeGap =
+      context.priority === "go" &&
+      context.clearSeconds >= 0.5 &&
+      arrival > crossingTime;
+  }
+  function step(dt: number, ego: Ego) {
+    if (dt < 0) return;
+    const current = ego.currentEdge;
+    if (
+      current &&
+      ((!generated && scenario) ||
+        (options.hazard && !hazard && !context.conflict && ego.speed >= 4) ||
+        (!scenario &&
+          density &&
+          !actors.length &&
+          (!lastOrigin || distance(lastOrigin, ego.p) >= 45)))
+    )
+      populate(ego, current);
+    if (drill && ego.time >= (drill.launches[0] ?? Infinity)) {
+      drill.launches.shift();
+      const car = add(ego, "car", drill.cross, 0, 7);
+      if (car) car.conflict = true;
+      else {
+        drill = undefined;
+        context.known = false;
+      }
+    }
+    context.distance = focus ? distance(ego.p, focus) : Infinity;
+    context.conflict = context.blocked = false;
+    for (let i = actors.length - 1; i >= 0; i--) {
+      const a = actors[i]!;
+      if ((dt > 0 && !driveActor(a, ego, dt)) || distance(ego.p, a.p) > 150) {
+        actors.splice(i, 1);
+        continue;
+      }
+      const { ahead, right } = local(a.p, ego.p, ego.yaw);
+      if (a.conflict && focus && distance(a.p, focus) < 26) {
+        const q = local(focus, a.p, a.yaw);
+        if (q.ahead >= -5) context.conflict = true;
+      }
+      if (ahead > 0 && ahead < 15 && Math.abs(right) < 2)
+        context.blocked = true;
+      const front = CAR_LENGTH / 2 + (a.kind === "car" ? 2 : 0.35);
+      if (
+        !a.hit &&
+        Math.abs(ahead) < front &&
+        Math.abs(right) < (a.kind === "car" ? 1.8 : 1.1)
+      ) {
+        a.hit = true;
+        events.push({
+          time: ego.time,
+          kind: "collision",
+          distance: Math.max(0, ahead - front),
+          actor: a.id,
+          scorable: !!a.hazard && !!hazard?.scorable,
+        });
+      }
+    }
+    const danger = actors.find((a) => a.hazard && !a.hit);
+    if (
+      dt > 0 &&
+      hazard &&
+      !braked &&
+      previousSpeed - ego.speed > 4 * dt &&
+      danger
+    ) {
+      braked = true;
+      events.push({
+        time: ego.time,
+        kind: "brake",
+        actor: hazard.actor,
+        distance: Math.max(
+          0,
+          local(danger.p, ego.p, ego.yaw).ahead - CAR_LENGTH / 2,
+        ),
+        scorable: hazard.scorable,
+      });
+    }
+    previousSpeed = ego.speed;
+    // Snapshots contain values only, never graph edges or internal route state.
+    visible.length = 0;
+    for (const { id, kind, p, yaw, speed, braking, indicator } of actors)
+      visible.push({ id, kind, p, yaw, speed, braking, indicator });
+    context.clearSeconds =
+      context.known && !context.conflict && !context.blocked
+        ? context.clearSeconds + dt
+        : 0;
+    gapEvidence(ego);
+  }
+  return { actors: visible, events, context, step };
+}
