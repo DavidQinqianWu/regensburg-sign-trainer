@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { approachMap } from "../src/approaches.ts";
 import { buildControlGroups } from "../src/controlGroups.ts";
-import { DrivingSession } from "../src/drivingSession.ts";
+import { DrivingSession, drivingInput } from "../src/drivingSession.ts";
 import { createExaminer } from "../src/examiner.ts";
 import { buildLessons, exitSignal } from "../src/lessons.ts";
 import { roadNetwork, type MapData } from "../src/roads.ts";
@@ -170,4 +170,52 @@ test("opposing or distant exit signals never become the next training light", ()
   const lessons = buildLessons(net);
   for (const index of [2, 3, 5])
     assert.equal(exitSignal(net, lessons[index]!), undefined);
+});
+
+test("a driver can stop between both Odessa-Ring lights and finish on green", () => {
+  const lesson = buildLessons(net)[0]!;
+  const entry = lesson.control;
+  const exit = exitSignal(net, lesson)!;
+  const cycle = createSignalCycle(controls, 1, { ...entry, exit });
+  const session = new DrivingSession(net, lesson, false, model.junctions);
+  session.lessonPhase = (t) =>
+    cycle.forControl(entry.node, entry.road.id, entry.yaw, t, lesson.lane);
+  const sim = createTrafficSimulation(model, controls, cycle, {
+    seed: 1,
+    density: 0,
+  });
+  const examiner = createExaminer(session, controls, cycle, {
+    scoreSpeed: false,
+  });
+  const exitPhase = () => signalStatus(cycle, exit, session.time)?.phase;
+  function drive(frames: number, ...pressed: string[]) {
+    const keys = new Set(pressed);
+    const input = drivingInput(keys);
+    for (let i = 0; i < frames && !session.finished; i++) {
+      session.advance(1 / 60, input);
+      sim.step(1 / 60, session);
+      examiner.step(keys, sim, lesson.name);
+    }
+  }
+  drive(270);
+  drive(318, "ArrowUp");
+  drive(120, "Space");
+  assert.ok(session.crossed && !session.finished);
+  assert.equal(session.speed, 0);
+  assert.equal(exitPhase(), 0);
+  const stopped = [...session.p];
+  drive(738);
+  assert.deepEqual(session.p, stopped);
+  assert.equal(exitPhase(), 2);
+  // The mapped through lane bends left before meeting Kalkwerkstraße.
+  drive(48, "ArrowUp", "ArrowLeft");
+  drive(120, "ArrowUp");
+  drive(12, "ArrowUp", "ArrowRight");
+  drive(114, "ArrowUp");
+  assert.ok(session.finished);
+  assert.equal(exitPhase(), 2);
+  assert.deepEqual(
+    examiner.findings.filter((f) => f.kind === "error"),
+    [],
+  );
 });
