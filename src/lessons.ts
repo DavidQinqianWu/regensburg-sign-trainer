@@ -1,5 +1,5 @@
 import { laneWidth, lanesFor } from "./lanes.ts";
-import { bearing, distance, move, type Network } from "./roads.ts";
+import { bearing, distance, local, move, type Network } from "./roads.ts";
 
 export const labels = ["左转", "直行", "右转"];
 const routes = [
@@ -47,3 +47,14 @@ export function buildLessons(net: Network) {
 }
 
 export type Lesson = ReturnType<typeof buildLessons>[number];
+
+// A signal facing this exercise can sit just before its finish gate. Controls
+// facing back towards the junction belong to the opposite direction.
+export function exitSignal(net: Network, lesson: Lesson) {
+  return net.controls.find((c) => {
+    if (c.stop || c.giveWay || c.road.id !== Math.abs(lesson.exit))
+      return false;
+    const { ahead } = local(lesson.gate, c.point, c.yaw);
+    return Math.cos(c.yaw - lesson.yaw) > 0.85 && ahead >= 0 && ahead <= 14;
+  });
+}

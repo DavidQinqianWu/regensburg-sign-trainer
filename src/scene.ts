@@ -470,8 +470,10 @@ export async function createScene(
     cycle: SignalCycle,
   ) {
     loadArea(p, active);
-    const phases = lamps.map((l) =>
-      cycle.forControl(l.node, l.way, l.yaw, seconds),
+    // Keep an unassigned signal dark. A permanently red bulb would imply a
+    // working clock and leave drivers waiting for a green that cannot occur.
+    const phases = lamps.map(
+      (l) => cycle.clockFor(l.node, l.way, l.yaw)?.(seconds) ?? -1,
     );
     const state = [
       p[0],

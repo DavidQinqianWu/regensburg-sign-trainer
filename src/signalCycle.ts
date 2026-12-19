@@ -16,6 +16,31 @@ export type SignalPlan = {
   offset: number;
 };
 export const slotSeconds = 16;
+type Signal = { node?: number; road: { id: number }; yaw: number };
+
+function matches(g: ControlGroup, signal: Signal) {
+  return (
+    g.node === signal.node &&
+    g.road.id === signal.road.id &&
+    Math.cos(g.yaw - signal.yaw) > 0.85
+  );
+}
+
+// Only the guided exercise's controller gets a priority sequence. Keep
+// each full slot (including yellow and all-red) and rotate the remaining
+// vehicle and crossing slots one at a time between runs of the route.
+function schedule(slots: SignalSlot[], exercise?: Signal & { exit?: Signal }) {
+  if (!exercise) return;
+  const entry = slots.find((s) => s.groups.some((g) => matches(g, exercise)));
+  if (!entry) return;
+  const exit = exercise.exit;
+  const next =
+    exit &&
+    slots.find((s) => s !== entry && s.groups.some((g) => matches(g, exit)));
+  const route = next ? [entry, next] : [entry];
+  const others = slots.filter((s) => !route.includes(s));
+  return others.length ? others.flatMap((s) => [...route, s]) : route;
+}
 
 // A deterministic offset, independent of group traversal and browser frame rate.
 function offset(seed: number, node: number, period: number) {
@@ -66,7 +91,7 @@ function controllerNodes(groups: ControlGroup[]) {
 export function createSignalCycle(
   controls: Pick<ControlGroups, "groups" | "facilities">,
   seed: number,
-  exercise?: { node?: number; road: { id: number }; yaw: number },
+  exercise?: Signal & { exit?: Signal },
 ) {
   const root = controllerNodes(controls.groups);
   const controllers = new Map<number, SignalPlan>();
@@ -114,29 +139,21 @@ export function createSignalCycle(
   }
   const plans = [...controllers.values()];
   for (const plan of plans) {
-    plan.period = slotSeconds * plan.slots.length;
-    plan.offset = offset(seed, plan.node, plan.period);
-    // Give the chosen exercise approach its first green after eight seconds.
-    // Move the entire controller together, including pedestrian phases.
-    if (exercise) {
-      const slot = plan.slots.findIndex((s) =>
-        s.groups.some(
-          (g) =>
-            g.node === exercise.node &&
-            g.road.id === exercise.road.id &&
-            Math.cos(g.yaw - exercise.yaw) > 0.85,
-        ),
-      );
-      if (slot >= 0)
-        plan.offset = (slot * slotSeconds + plan.period - 7) % plan.period;
-    }
-    plan.slots.forEach((slot, index) => {
+    const priority = schedule(plan.slots, exercise);
+    const order = priority ?? plan.slots;
+    plan.period = slotSeconds * order.length;
+    // At t=7 the exercise entry shows red + yellow, at t=8 green.
+    plan.offset = priority
+      ? plan.period - 7
+      : offset(seed, plan.node, plan.period);
+    plan.slots.forEach((slot) => {
       function state(seconds: number): Phase {
         if (!Number.isFinite(seconds)) return 0;
         const t = seconds + plan.offset;
-        const local =
-          t - Math.floor(t / plan.period) * plan.period - index * slotSeconds;
-        if (local < 0 || local >= 13) return 0;
+        const elapsed = t - Math.floor(t / plan.period) * plan.period;
+        if (order[Math.floor(elapsed / slotSeconds)] !== slot) return 0;
+        const local = elapsed % slotSeconds;
+        if (local >= 13) return 0;
         if (local >= 1 && local < 10) return 2;
         if (slot.mode !== "motor") return 0;
         return local < 1 ? 3 : 1;
@@ -148,14 +165,13 @@ export function createSignalCycle(
   }
   const phase = (group: ControlGroup, seconds: number): Phase =>
     motor.get(group)?.(seconds) ?? 0;
-  function forControl(
+  function clockFor(
     node: number | undefined,
     way: number,
     yaw: number,
-    seconds: number,
     lane?: number,
-  ): Phase {
-    if (node === undefined) return 0;
+  ) {
+    if (node === undefined) return;
     const matches = byNode
       .get(node)
       ?.filter(
@@ -165,13 +181,23 @@ export function createSignalCycle(
           (lane === undefined || g.lanes.includes(lane)),
       );
     if (!matches?.length || matches.some((g) => g.edge !== matches[0]!.edge))
-      return 0;
-    return phase(matches[0]!, seconds);
+      return;
+    return motor.get(matches[0]!);
+  }
+  function forControl(
+    node: number | undefined,
+    way: number,
+    yaw: number,
+    seconds: number,
+    lane?: number,
+  ): Phase {
+    return clockFor(node, way, yaw, lane)?.(seconds) ?? 0;
   }
   return {
     plans,
     phase,
     forControl,
+    clockFor,
     verified: (group: ControlGroup) => motor.has(group) && group.scorable,
     crossing: (
       facility: Facility,
@@ -181,3 +207,21 @@ export function createSignalCycle(
   };
 }
 export type SignalCycle = ReturnType<typeof createSignalCycle>;
+
+// For the lesson HUD only. Use the same clock as the bulbs, including
+// red + yellow. Unmatched approaches never get a fictitious countdown.
+export function signalStatus(
+  cycle: SignalCycle,
+  signal: Signal,
+  seconds: number,
+) {
+  const clock = cycle.clockFor(signal.node, signal.road.id, signal.yaw);
+  if (!clock || !Number.isFinite(seconds)) return;
+  const phase = clock(seconds);
+  // The longest gap on a priority route is three complete slots.
+  for (let remaining = 1; remaining <= 3 * slotSeconds; remaining++) {
+    if (clock(Math.floor(seconds) + remaining) !== phase)
+      return { phase, remaining };
+  }
+  return { phase, remaining: undefined };
+}
