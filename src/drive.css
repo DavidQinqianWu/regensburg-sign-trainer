@@ -262,6 +262,12 @@ header {
   height: 100%;
   background: #5ad8ff;
 }
+.dashboard b.over-limit {
+  color: #ff8585;
+}
+.dashboard b.over-limit ~ div #meter {
+  background: #ff6060;
+}
 .keys {
   right: 2.2vw;
   bottom: 105px;

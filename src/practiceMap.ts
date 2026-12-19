@@ -68,7 +68,7 @@ export function practiceMap() {
       name,
       points,
       kind: tags.highway ?? "residential",
-      rules: tags.maxspeed ? tags : undefined,
+      rules: tags.maxspeed || tags["maxspeed:forward"] ? tags : undefined,
       roundabout: ring,
       nodeIds: points.map((p) => {
         const key = p.join(",");
@@ -125,7 +125,7 @@ export function practiceMap() {
       [0, -taper],
       [shift, -merge],
     ],
-    threeLanes,
+    { ...threeLanes, "maxspeed:forward": "30" },
   );
   const across = road("虹桥路", [
     [-extent, 0],
@@ -411,6 +411,8 @@ export function practiceMap() {
   sign(south, 2, false, 4.5, "306");
   sign(north, 1, true, 4.5, "306");
   sign(north, 2, false, taper - 23, "merge-right");
+  // Continue the approach limit through the crossing until the posted 50.
+  sign(north, 2, false, taper - 40, "274-50");
   sign(across, 3, false, 4.5, "205");
   sign(across, 5, true, 4.5, "205");
   sign(across, 5, true, 62 - line, "131");

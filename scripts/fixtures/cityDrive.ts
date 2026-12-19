@@ -1,4 +1,5 @@
 import { approachMap } from "../../src/approaches.ts";
+import { citySpeedLimits } from "../../src/citySpeed.ts";
 import { buildControlGroups } from "../../src/controlGroups.ts";
 import { DrivingSession, drivingInput } from "../../src/drivingSession.ts";
 import { createExaminer } from "../../src/examiner.ts";
@@ -9,6 +10,7 @@ import { createTrafficSimulation } from "../../src/trafficSimulation.ts";
 
 export const { city, traffic, start } = practiceMap();
 export const net = roadNetwork(city);
+const limitAt = citySpeedLimits(city, traffic);
 export const model = approachMap(city, traffic);
 export const controls = buildControlGroups(model, traffic);
 export const cycle = createSignalCycle(controls, 0, {
@@ -23,7 +25,8 @@ export const cycle = createSignalCycle(controls, 0, {
 export function cityDrive() {
   const session = new DrivingSession(net, undefined, true, model.junctions);
   const examiner = createExaminer(session, controls, cycle, {
-    scoreSpeed: false,
+    scoreSpeed: true,
+    limitAt,
   });
   const sim = createTrafficSimulation(model, controls, cycle, {
     seed: 0,

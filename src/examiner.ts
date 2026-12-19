@@ -37,7 +37,14 @@ export type Finding = {
   message: string;
   basis: string;
   kind: "error" | "skip" | "info";
+  speedLimit?: number;
 };
+
+export function speedWarning(speed: number, limit: number) {
+  return (
+    "超速 · 限速 " + limit + " km/h，当前 " + Math.round(speed * 3.6) + " km/h"
+  );
+}
 
 // Hiding live prompts must leave the recorded findings available on replay.
 export function visibleErrors(
@@ -48,7 +55,12 @@ export function visibleErrors(
 ) {
   if (!feedback && !replay) return [];
   return findings.filter(
-    (e) => e.t <= time && time - e.t < 3 && e.kind === "error",
+    // Speed has a live value and clears as soon as the car slows down.
+    (e) =>
+      e.speedLimit === undefined &&
+      e.t <= time &&
+      time - e.t < 3 &&
+      e.kind === "error",
   );
 }
 
@@ -56,6 +68,7 @@ export type Frame = TimingFrame &
   VehiclePose & {
     way: number;
     lane: number | null;
+    overLimit?: number;
     keys: string;
     actors: Actor[];
     instruction: string;
@@ -63,6 +76,7 @@ export type Frame = TimingFrame &
 type Simulation = ReturnType<typeof createTrafficSimulation>;
 type Options = {
   scoreSpeed: boolean;
+  limitAt?: (edge: DirectedEdge, p: Point) => number | null;
   scenario?: Scenario;
   approach?: DirectedEdge;
 };
@@ -108,6 +122,7 @@ export function createExaminer(
   let entryLane: ControlGroup | undefined;
   let speeding = false,
     trafficEvents = 0;
+  let overLimit: number | undefined;
   let enabled = true;
   const seen = new Set<string>();
 
@@ -116,6 +131,7 @@ export function createExaminer(
     basis: string,
     kind: Finding["kind"] = "error",
     road = session.currentRoad,
+    speedLimit?: number,
   ) {
     const { time: t, p } = session;
     if (!enabled && kind === "error") kind = "skip";
@@ -127,6 +143,7 @@ export function createExaminer(
       message,
       basis,
       kind,
+      speedLimit,
     });
   }
   function observation(side: number, label: string) {
@@ -379,6 +396,22 @@ export function createExaminer(
       log(wrongWay.message, wrongWay.basis);
     checkRequiredTurn(edge, pos);
     checkExit(edge, front);
+    if (options.scoreSpeed && options.limitAt && !scenario) {
+      // Score the same integer the driver sees. A brief gap between matched
+      // roads cannot establish a second violation or a new numerical limit.
+      const limit = edge && speed > 0 ? options.limitAt(edge, p) : null;
+      overLimit =
+        limit !== null && Math.round(speed * 3.6) > limit ? limit : undefined;
+      if (overLimit !== undefined && !speeding)
+        log(
+          speedWarning(speed, overLimit),
+          "彩虹城 · 首次超过该路段限速时的表速",
+          "error",
+          currentRoad,
+          overLimit,
+        );
+      if (edge || speed <= 0) speeding = overLimit !== undefined;
+    }
     // At a wide junction the nearest road can switch before the bumper
     // reaches the incoming endpoint. Keep the scenario's own crossing plane.
     if (
@@ -471,6 +504,7 @@ export function createExaminer(
       (last.t === t || findings.at(-1)?.t !== t) &&
       t - last.t < 0.095 &&
       last.view === view &&
+      last.overLimit === overLimit &&
       last.braking === pose.braking &&
       last.speed < 0 === speed < 0 &&
       last.indicator === indicator &&
@@ -487,6 +521,7 @@ export function createExaminer(
       indicator,
       way: currentRoad.id,
       lane: pos?.lane?.index ?? null,
+      overLimit,
       keys: pressed,
       instruction,
       actors: sim.actors.map(
@@ -507,6 +542,9 @@ export function createExaminer(
     step,
     frames,
     findings,
+    get overLimit() {
+      return overLimit;
+    },
     log,
     setAssess(value: boolean) {
       enabled = value;

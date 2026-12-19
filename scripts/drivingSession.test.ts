@@ -16,6 +16,13 @@ function drive(s: DrivingSession, frames: number, input = idle) {
   for (let i = 0; i < frames; i++) s.advance(1 / 60, input);
 }
 
+function driveUntil(s: DrivingSession, reached: () => boolean, input = idle) {
+  const deadline = s.time + 12;
+  while (!reached() && !s.finished && s.time < deadline)
+    s.advance(1 / 60, input);
+  assert.ok(reached(), "Did not reach " + reached);
+}
+
 function mappedSession(network = net) {
   const graph = buildRouting(network.roads, {
     ways: {},
@@ -138,23 +145,25 @@ test("braking to a halt requires releasing Down before reversing", () => {
 });
 
 test("Gärtnerstraße counts a full stop only within the model's last three metres", () => {
-  for (const frames of [170, 180]) {
+  for (const target of [4, 2]) {
     const s = new DrivingSession(net, lessons[6]!, false);
-    drive(s, frames, forward);
-    drive(s, 100, { ...idle, brake: true });
-    assert.equal(s.speed, 0);
+    // At 8 m/s², the braking distance from the current speed is v² / 16.
+    driveUntil(s, () => s.remaining - s.speed ** 2 / 16 <= target, forward);
+    driveUntil(s, () => s.speed === 0, { ...idle, brake: true });
+    assert.ok(Math.abs(s.remaining - target) < 0.25);
     assert.ok(s.remaining > 0);
-    assert.equal(s.remaining <= 3, frames === 180);
-    drive(s, 100, forward);
+    assert.equal(s.remaining <= 3, target <= 3);
+    driveUntil(s, () => s.remaining === 0, forward);
     assert.equal(s.crossed, true);
-    assert.deepEqual(s.errors, frames === 180 ? [] : ["STOP 线前没有完全停稳"]);
+    assert.deepEqual(s.errors, target <= 3 ? [] : ["STOP 线前没有完全停稳"]);
   }
 });
 
 test("crossing on simulated red reports once in a lesson and is ungraded in free drive", () => {
   for (const free of [false, true]) {
     const s = new DrivingSession(net, lessons[0]!, free);
-    drive(s, 310, forward);
+    driveUntil(s, () => s.remaining === 0, forward);
+    drive(s, 10, forward); // Keep moving across the line to catch duplicate events.
     assert.equal(s.remaining, 0);
     assert.equal(s.finished, false);
     assert.deepEqual(s.errors, free ? [] : ["红灯越线"]);
@@ -164,13 +173,23 @@ test("crossing on simulated red reports once in a lesson and is ungraded in free
 for (const free of [false, true]) {
   test(`Odessa-Ring right turn in ${free ? "free drive" : "lesson 8"} checks the indicator`, () => {
     for (const signal of [false, true]) {
-      const s = new DrivingSession(net, lessons[7]!, free);
+      const lesson = lessons[7]!;
+      const s = new DrivingSession(net, lesson, free);
       drive(s, 240); // Wait four seconds so the approach crosses on green.
-      drive(s, 190, forward);
+      driveUntil(s, () => s.speed >= 9, forward);
       if (signal) s.signal(1);
-      drive(s, 230); // Coast to the junction.
-      drive(s, 88, { ...forward, steering: 1 });
-      drive(s, 35, forward);
+      // Coast 8 m beyond the stop line, then unwind the steering just
+      // before reaching the heading of the exit lane.
+      driveUntil(s, () => s.pose(idle).travel >= lesson.run + 8);
+      driveUntil(s, () => s.yaw >= lesson.yaw - 0.09, {
+        ...forward,
+        steering: 1,
+      });
+      driveUntil(
+        s,
+        () => local(s.p, lesson.gate, lesson.yaw).ahead >= 0,
+        forward,
+      );
       assert.equal(s.currentRoad.id, 240615971);
       assert.equal(s.finished, !free);
       assert.deepEqual(s.errors, signal ? [] : ["右转前未打转向灯"]);

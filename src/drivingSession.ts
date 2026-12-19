@@ -29,6 +29,12 @@ type Junctions = ReturnType<typeof buildJunctions>;
 // Keep the incoming direction through brief matching gaps mid-turn.
 export const approachGraceSeconds = 1;
 
+// Model a modest passenger car. The vehicle's top speed is independent of
+// the posted limit. Speeds are in m/s, acceleration in m/s².
+export const topSpeed = 180 / 3.6;
+export const driveAcceleration = (speed: number) =>
+  2.4 / (1 + (speed / 26) ** 2);
+
 // One session per restart. The caller supplies simulation time and controls.
 export class DrivingSession {
   readonly net: Network;
@@ -151,11 +157,17 @@ export class DrivingSession {
     if (!down) this.reverseLock = false;
     if (down && this.speed > 0) this.reverseLock = true;
     const brake = this.isBraking(input);
-    if (brake || (!down && !up))
+    if (brake || (!down && !up)) {
+      const coast = 0.65 + 0.0006 * this.speed ** 2;
       this.speed =
         Math.sign(this.speed) *
-        Math.max(0, Math.abs(this.speed) - dt * (brake ? 8 : 1.55));
-    else this.speed = clamp(this.speed + dt * (up ? 3.6 : -2.7), -4, 13.8);
+        Math.max(0, Math.abs(this.speed) - dt * (brake ? 8 : coast));
+    } else if (up) {
+      this.speed = Math.min(
+        topSpeed,
+        this.speed + dt * driveAcceleration(this.speed),
+      );
+    } else this.speed = Math.max(-4, this.speed - dt * 2.7);
     this.time += dt;
     const turn = input.steering;
     this.steer += (turn - this.steer) * Math.min(1, dt * 10);

@@ -336,7 +336,9 @@ test("seed 3 open intersection counts two observed gaps separated by actual cros
     const conflicts: number[] = [];
     let active = false;
     for (let i = 0; i < 34 * 30; i++) {
-      const up = i < 105;
+      // Brake on approach so each run observes the gaps from the same
+      // waiting position, regardless of which observation keys are used.
+      const up = sim.context.distance > 15;
       session.advance(1 / 30, { ...stopped, up, brake: !up });
       sim.step(1 / 30, session);
       const { conflict, safeGap } = sim.context;
@@ -353,6 +355,8 @@ test("seed 3 open intersection counts two observed gaps separated by actual cros
         scenario.instruction,
       );
     }
+    assert.equal(session.speed, 0);
+    assert.ok(sim.context.distance > 6 && sim.context.distance < 12);
     return {
       conflicts,
       notes: analyzeTiming(examiner.frames),

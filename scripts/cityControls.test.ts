@@ -53,7 +53,7 @@ test("all five signal groups grade the displayed phase at bumper crossing once",
   for (const group of controls.groups) {
     const line = net.controls.find((c) => c.node === group.node)!;
     const lane = group.lanes[0]!;
-    // At full throttle the bumper reaches the line about 1.5 s after launch.
+    // At full throttle the bumper reaches the line just under 2 s after launch.
     const period = cycle.plans[0]!.period;
     for (const phase of [0, 3, 2]) {
       const start = Array.from({ length: period }, (_, i) => i).find(

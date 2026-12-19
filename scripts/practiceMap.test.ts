@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { approachMap } from "../src/approaches.ts";
-import { buildControlGroups } from "../src/controlGroups.ts";
 import { DrivingSession, drivingInput } from "../src/drivingSession.ts";
 import { createExaminer } from "../src/examiner.ts";
 import { laneConnections, roadWidth } from "../src/lanes.ts";
-import { practiceMap, practiceReference } from "../src/practiceMap.ts";
+import { practiceReference } from "../src/practiceMap.ts";
 import { practiceGuide } from "../src/practiceGuide.ts";
 import {
   type Point,
@@ -13,13 +11,20 @@ import {
   distance,
   local,
   mapPoint,
-  roadNetwork,
 } from "../src/roads.ts";
 import { representsControl } from "../src/signEvidence.ts";
 import { createSignalCycle, signalStatus } from "../src/signalCycle.ts";
 import { createTrafficSimulation } from "../src/trafficSimulation.ts";
+import {
+  cityDrive,
+  controls,
+  cycle as clock,
+  model,
+  net,
+  start,
+  traffic,
+} from "./fixtures/cityDrive.ts";
 
-const { city, traffic, start } = practiceMap();
 const starts = [
   start,
   { way: 2, segment: 1, reverse: false, at: 40 },
@@ -27,31 +32,38 @@ const starts = [
   { way: 3, segment: 2, reverse: true, at: 36 },
   { way: 3, segment: 5, reverse: false, at: 40 },
 ];
-const model = approachMap(city, traffic);
 const { graph, junctions } = model;
-const net = roadNetwork(city);
-const controls = buildControlGroups(model, traffic);
 const cycle = createSignalCycle(controls, 0);
-
-function practiceLights() {
-  const entry = net.controls.find(
-    (c) => c.road.id === starts[0]!.way && !c.stop && !c.giveWay,
-  )!;
-  return createSignalCycle(controls, 0, { ...entry, rotation: "equal" });
-}
 
 function spawn(index: number) {
   return spawnAt(starts[index]!);
 }
 
-function spawnAt({ way, segment, reverse, at }: typeof start) {
+function spawnAt(
+  { way, segment, reverse, at }: typeof start,
+  car = new DrivingSession(net, undefined, true, junctions),
+) {
   const s = net.segments.find((s) => s.road.id === way && s.i === segment)!;
   assert.ok(at > 0 && at < s.length);
-  const car = new DrivingSession(net, undefined, true, junctions);
   car.spawn(s, at, reverse);
   car.advance(0, drivingInput(new Set()));
   assert.ok(car.currentEdge === junctions.edge(way, segment, reverse));
   return car;
+}
+
+function practiceDrive(point = start) {
+  const { session: car, examiner: exam, tick } = cityDrive();
+  spawnAt(point, car);
+  const coast = new Set<string>();
+  function holdUntil(reached: () => boolean, code: string) {
+    const keys = new Set([code]);
+    const deadline = car.time + 12;
+    // Keep these STOP, signalling and observation runs within the posted 30.
+    while (!reached() && !car.finished && car.time < deadline)
+      tick(code === "ArrowUp" && car.speed * 3.6 >= 29 ? coast : keys);
+    assert.ok(reached(), "Did not reach " + reached);
+  }
+  return { car, exam, holdUntil };
 }
 
 test("all starts face the intended approaches and the first driver sees 30 on the right", () => {
@@ -229,31 +241,25 @@ test("the south approach splits left from through/right, each STOP or yield has 
 });
 
 test("turning right on green checks C independently of the D mirror and E indicator", () => {
-  const clock = practiceLights();
+  const south = controls.groups.find((g) => g.separatePhase)!;
   for (const shoulder of [true, false]) {
-    const car = spawn(0);
-    const exam = createExaminer(car, controls, clock, { scoreSpeed: false });
-    const sim = createTrafficSimulation(model, controls, clock, {
-      density: 0,
-      seed: 0,
-    });
-    function hold(frames: number, ...codes: string[]) {
-      const keys = new Set(codes);
-      for (let i = 0; i < frames; i++) {
-        car.advance(1 / 60, drivingInput(keys));
-        sim.step(1 / 60, car);
-        exam.step(keys, sim, "");
-      }
-    }
-    hold(240);
-    hold(207, "ArrowUp");
-    hold(92, "Space");
+    const { car, exam, holdUntil } = practiceDrive();
+    // Brake to a standstill with the car centre 4 m before the line.
+    holdUntil(() => car.p[1] - car.speed ** 2 / 16 <= 14, "ArrowUp");
+    holdUntil(() => car.speed === 0, "Space");
+    assert.ok(Math.abs(car.p[1] - 14) < 0.25);
+    holdUntil(
+      () => signalStatus(clock, south, car.time, 1)?.phase === 2,
+      "Space",
+    );
     car.signal(1);
-    hold(26, "KeyD");
-    hold(16, shoulder ? "KeyC" : "KeyD");
-    hold(119, "ArrowUp");
-    hold(92, "ArrowRight");
-    hold(40, "ArrowUp");
+    const observedAt = car.time;
+    holdUntil(() => car.time >= observedAt + 0.4, "KeyD");
+    holdUntil(() => car.time >= observedAt + 0.7, shoulder ? "KeyC" : "KeyD");
+    holdUntil(() => car.p[1] <= 7.5, "ArrowUp");
+    assert.equal(signalStatus(clock, south, car.time, 1)?.phase, 2);
+    holdUntil(() => car.yaw >= Math.PI / 2 - 0.08, "ArrowRight");
+    holdUntil(() => car.p[0] >= 12, "ArrowUp");
     assert.ok(!car.finished && Math.abs(car.yaw - Math.PI / 2) < 0.02);
     assert.deepEqual(
       exam.findings.map((f) => f.message),
@@ -267,18 +273,11 @@ for (const [label, point] of [
   ["west", { way: 8, segment: 1, reverse: false, at: 46 }],
 ] as const)
   test(`driving through the ${label} STOP without stopping is graded`, () => {
-    const car = spawnAt(point);
-    const exam = createExaminer(car, controls, cycle, { scoreSpeed: false });
-    const sim = createTrafficSimulation(model, controls, cycle, {
-      density: 0,
-      seed: 0,
-    });
-    const keys = new Set(["ArrowUp"]);
-    for (let i = 0; i < 365; i++) {
-      car.advance(1 / 60, drivingInput(keys));
-      sim.step(1 / 60, car);
-      exam.step(keys, sim, "");
-    }
+    const { car, exam, holdUntil } = practiceDrive(point);
+    // Both starts are 56.7 m from the line. Continue beyond it but stay
+    // short of the cross street so a second manoeuvre cannot mask the result.
+    const origin = car.p;
+    holdUntil(() => distance(origin, car.p) >= 60, "ArrowUp");
     assert.ok(!car.finished);
     assert.deepEqual(
       exam.findings.filter((f) => f.kind === "error").map((f) => f.message),
@@ -287,7 +286,6 @@ for (const [label, point] of [
   });
 
 test("the practice traffic light and examiner agree, including after a wait at rest", () => {
-  const clock = practiceLights();
   const greens = new Set<string>();
   const period = clock.plans[0]!.period;
   assert.equal(period, 60);
@@ -311,18 +309,10 @@ test("the practice traffic light and examiner agree, including after a wait at r
   }
   assert.equal(greens.size, 5);
   for (const wait of [0, 5]) {
-    const car = spawn(0);
-    const exam = createExaminer(car, controls, clock, { scoreSpeed: false });
-    const sim = createTrafficSimulation(model, controls, clock, {
-      density: 0,
-      seed: 0,
-    });
-    for (let i = 0; i < wait * 60 + 300; i++) {
-      const keys = new Set([i < wait * 60 ? "Space" : "ArrowUp"]);
-      car.advance(1 / 60, drivingInput(keys));
-      sim.step(1 / 60, car);
-      exam.step(keys, sim, "");
-    }
+    const { car, exam, holdUntil } = practiceDrive();
+    holdUntil(() => car.time >= wait, "Space");
+    holdUntil(() => car.p[1] <= south.point[1], "ArrowUp");
+    assert.equal(signalStatus(clock, south, car.time, 1)?.phase, wait ? 2 : 0);
     assert.deepEqual(
       exam.findings.filter((f) => f.kind === "error").map((f) => f.message),
       wait ? [] : ["红灯越线"],
@@ -336,7 +326,6 @@ test("a full lap catches each missed turn once and accepts the same route with o
   const guide = practiceGuide(net);
   for (const observe of [false, true]) {
     const car = spawn(0);
-    const clock = practiceLights();
     const exam = createExaminer(car, controls, clock, { scoreSpeed: false }),
       sim = createTrafficSimulation(model, controls, clock, {
         density: 0,
