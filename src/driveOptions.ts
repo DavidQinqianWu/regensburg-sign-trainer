@@ -1,7 +1,7 @@
 export function driveOptions(params: URLSearchParams) {
   const density = params.get("density") ?? "";
   return {
-    density: /^[0-3]$/.test(density) ? Number(density) : 0,
+    density: /^[0-3]$/.test(density) ? Number(density) : 2,
     feedback: params.get("feedback") !== "0",
     driverView: params.get("view") !== "chase",
   };

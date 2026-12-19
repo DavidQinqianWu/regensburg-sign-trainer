@@ -17,7 +17,7 @@ test("old deep links cannot select another exercise, location or scoring rule", 
   ]) {
     assert.deepEqual(
       read(query),
-      { density: 0, feedback: true, driverView: true },
+      { density: 2, feedback: true, driverView: true },
       query,
     );
   }

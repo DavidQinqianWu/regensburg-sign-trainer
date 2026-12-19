@@ -22,7 +22,7 @@ if (showroom) {
   } catch (error) {
     console.error(error);
     document.getElementById("car-status")!.textContent =
-      "无法加载车模，请检查浏览器是否支持 WebGL 2。";
+      "无法加载模型，请检查浏览器是否支持 WebGL 2。";
   }
 } else if (params.has("city")) {
   document.title = "彩虹城 · 交通图";

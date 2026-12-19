@@ -524,17 +524,7 @@ export function createExaminer(
       overLimit,
       keys: pressed,
       instruction,
-      actors: sim.actors.map(
-        ({ id, kind, p, yaw, speed, braking, indicator }) => ({
-          id,
-          kind,
-          p: [...p],
-          yaw,
-          speed,
-          braking,
-          indicator,
-        }),
-      ),
+      actors: sim.actors.map((actor) => ({ ...actor, p: [...actor.p] })),
       context: sim.context.known ? { ...sim.context } : undefined,
     });
   }

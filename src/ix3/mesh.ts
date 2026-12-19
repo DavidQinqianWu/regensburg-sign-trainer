@@ -10,7 +10,7 @@ export const sides = [-1, 1] as const;
 
 // A small local HDR environment. Strips above the horizon pick out changes
 // in panel curvature even on streets that have no buildings to reflect.
-function reflections() {
+export function reflections() {
   const w = 512,
     h = w / 2;
   const data = new Uint16Array(w * h * 4);
@@ -77,6 +77,26 @@ export function createCoachwork(closeUp: boolean) {
     reverse = light(0xf1fbff),
     brake = light(0x8f0511);
   const indicators = [light(0xffa500), light(0xffa500)];
+  return {
+    env,
+    paint,
+    chrome,
+    trim,
+    rubber,
+    black,
+    steel,
+    blue,
+    glass,
+    lens,
+    drl,
+    red,
+    reverse,
+    brake,
+    indicators,
+    ...createParts(closeUp),
+  };
+}
+export function createParts(closeUp: boolean) {
   const batches = new Map<T.Material, T.BufferGeometry[]>();
   function add(mat: T.Material, g: T.BufferGeometry) {
     if (!g.index)
@@ -171,29 +191,9 @@ export function createCoachwork(closeUp: boolean) {
     batches.clear();
   }
 
-  return {
-    env,
-    paint,
-    chrome,
-    trim,
-    rubber,
-    black,
-    steel,
-    blue,
-    glass,
-    lens,
-    drl,
-    red,
-    reverse,
-    brake,
-    indicators,
-    patch,
-    line,
-    box,
-    oval,
-    mount,
-  };
+  return { add, patch, line, box, oval, mount };
 }
+
 export type Coachwork = ReturnType<typeof createCoachwork>;
 
 export function samples(n: number, fn: (t: number) => Point): Point[] {

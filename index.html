@@ -33,13 +33,13 @@
           </svg>
           <span>车内 V</span>
         </button>
-        <a id="car-link" href="?car" aria-label="360° 看车" title="360° 看车">
+        <a id="car-link" href="?car" aria-label="360° 查看交通模型" title="360° 查看交通模型">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path
               d="M3 11 5.5 5.5Q6 4.5 8 4.5h8q2 0 2.5 1L21 11v8h-3v-2H6v2H3zM3 10h18M2 9h2m16 0h2M6 13.5h2m8 0h2"
             />
           </svg>
-          <span>看车</span>
+          <span>看模型</span>
         </a>
         <button id="restart" title="重新练习 (R)" aria-label="重新练习">
           <svg viewBox="0 0 24 24">
@@ -95,7 +95,20 @@
             <path d="M20 12H4m7-7-7 7 7 7" /></svg
           >返回练习
         </a>
-        <h1>BMW iX3</h1>
+        <div class="model-picker">
+          <select id="car-model" aria-label="选择交通模型">
+            <option value="">BMW iX3</option>
+            <option value="pedestrian">行人</option>
+            <option value="cyclist">骑自行车的人</option>
+            <option value="child">小孩</option>
+            <option value="bus">公交车</option>
+            <option value="truck">大卡车</option>
+            <option value="car">小汽车</option>
+            <option value="schoolBus">校车</option>
+          </select>
+          <button id="paint-picker" popovertarget="paint-colors" hidden>换色</button>
+          <div id="paint-colors" popover role="group" aria-label="选择颜色"></div>
+        </div>
         <div class="car-zoom" role="group" aria-label="缩放">
           <button id="car-minus" aria-label="缩小">
             <svg viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
@@ -105,14 +118,14 @@
           </button>
         </div>
       </div>
-      <p id="car-status" role="status">正在加载车模…</p>
+      <p id="car-status" role="status">正在加载模型…</p>
       <div class="car-tools" hidden>
         <div class="car-pod car-angles" role="group" aria-label="视角">
           <button data-angle="-133">前侧</button>
           <button data-angle="-90">侧面</button>
           <button data-angle="-47">后侧</button>
         </div>
-        <div class="car-pod" role="group" aria-label="车轮滚动">
+        <div class="car-pod" role="group" aria-label="移动">
           <button data-motion="1">前进</button>
           <button data-motion="0">停止</button>
           <button data-motion="-1">后退</button>
@@ -240,7 +253,7 @@
             <select id="density">
               <option value="0">无</option>
               <option value="1">少量</option>
-              <option value="2">适中</option>
+              <option value="2" selected>适中</option>
               <option value="3">较多</option>
             </select>
           </label>
