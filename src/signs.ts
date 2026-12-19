@@ -74,6 +74,38 @@ export const SIGN_TYPES: readonly SignType[] = [
 
 const APPEARANCE_GROUP = /--g\d+$/;
 
+// Keep explicit OSM combinations together. The original value (including
+// delimiters and conditions) remains available on the marker for review.
+export function osmSignStack(value: string, speed?: string): string[] {
+  if (value === "maxspeed" && speed && /^[1-9]\d{0,2}$/.test(speed))
+    return ["274-" + speed];
+  if (!value.startsWith("DE:")) return [];
+  const codes = value.split(/[,;]/).map((part) =>
+    part.trim().replace(/^DE:/, "").replace(/^274\[(\d+)\]$/, "274-$1"),
+  ).filter(Boolean);
+  const main = codes.findIndex((code) => /^\d{3}\b/.test(code));
+  if (main > 0) codes.unshift(...codes.splice(main, 1));
+  return codes;
+}
+
+export function displayCode(value: string, code: string|null): string|null {
+  const name = value.replace(APPEARANCE_GROUP, "");
+  const speed = /^regulatory--maximum-speed-limit-(?:led-)?([1-9]\d{0,2})$/.exec(name);
+  if (speed) return "274-" + speed[1];
+  const extra: Record<string,string> = {
+    "information--parking": "314",
+    "information--motorway": "330.1",
+    "information--end-of-motorway": "330.2",
+    "information--limited-access-road": "331.1",
+    "information--tunnel": "327",
+    "regulatory--no-pedestrians": "259",
+    "regulatory--dual-path-pedestrians-and-bicycles": "241",
+    "warning--road-narrows-left": "121-10",
+    "regulatory--one-way-left": "220-10",
+  };
+  return Object.hasOwn(extra,name) ? extra[name]! : code;
+}
+
 export function signByCode(code: string): SignType {
   const sign = SIGN_TYPES.find((type) => type.code === code);
   if (!sign) throw new Error(`Unknown sign code "${code}"`);

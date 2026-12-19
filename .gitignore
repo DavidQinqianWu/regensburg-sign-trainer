@@ -1,4 +1,5 @@
 node_modules/
 dist/
+reports/
 .env
 public/.snapshot-stage-*/

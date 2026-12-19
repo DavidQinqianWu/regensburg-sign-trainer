@@ -1,3 +1,4 @@
+import { roadWidth, lanesFor, type LaneProfile } from "./lanes.ts";
 import type { RoutingData } from "./routing.ts";
 import type { Question } from "./types.ts";
 export type Point = [number, number];
@@ -12,6 +13,9 @@ export type Road = {
   name: string;
   lanes: number;
   forward: number;
+  profile?: LaneProfile;
+  rules?: Record<string, string>;
+  crossings?: { node: number; index: number; zebra: boolean }[];
   marked: boolean;
   points: Point[];
   turn?: string[];
@@ -29,8 +33,14 @@ export type MapData = {
   heights: number[][];
   origin?: Point;
   routing?: RoutingData;
+  paths?: {
+    id: number;
+    points: Point[];
+    kind: "cycleway" | "sidewalk" | "shared";
+    width: number;
+  }[];
 };
-export const width = 3.35;
+export { defaultLaneWidth as width } from "./lanes.ts";
 export const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
 export const delta = (a: number, b: number) =>
@@ -81,6 +91,11 @@ export function roadNetwork(data: MapData) {
       return heights[k]![i]! * (1 - u + i) + heights[k]![i + 1]! * (u - i);
     }
     return row(j) * (1 - v + j) + row(j + 1) * (v - j) - 330;
+  }
+  // Rise per metre, sampled along the travel direction. Terrain is shared
+  // with the road mesh. There are no surveyed deck or tunnel heights.
+  function grade(p: Point, yaw: number) {
+    return (height(move(p, yaw, 2)) - height(move(p, yaw, -2))) / 4;
   }
   const segments = roads.flatMap((road) =>
     road.points.slice(1).map((b, i) => {
@@ -135,7 +150,7 @@ export function roadNetwork(data: MapData) {
       const { right, ahead } = local(p, s.a, s.yaw);
       const d =
         Math.hypot(right, ahead - clamp(ahead, 0, s.length)) -
-        (s.road.lanes * width) / 2;
+        roadWidth(s.road) / 2;
       if (d < gap) {
         gap = d;
         street = s.road.name;
@@ -152,7 +167,7 @@ export function roadNetwork(data: MapData) {
         const yaw = start
           ? bearing(start, point)
           : bearing(point, road.points[index + (reverse ? -1 : 1)]!);
-        const lanes = reverse ? road.lanes - road.forward : road.forward;
+        const lanes = lanesFor(road, reverse).length;
         return {
           road,
           point,
@@ -162,10 +177,23 @@ export function roadNetwork(data: MapData) {
           node,
           lanes,
           turn: reverse ? road.back : road.turn,
-          edge: (width * road.lanes) / 2,
+          edge: roadWidth(road) / 2,
         };
       },
     ),
+  );
+  const seenCrossings = new Set<number>();
+  const crossings = roads.flatMap((road) =>
+    (road.crossings ?? []).flatMap(({ index, node, zebra }) => {
+      if (seenCrossings.has(node)) return [];
+      seenCrossings.add(node);
+      const point = road.points[index]!;
+      const yaw = bearing(
+        road.points[index - 1] ?? point,
+        road.points[index + 1] ?? point,
+      );
+      return [{ node, road, point, yaw, zebra }];
+    }),
   );
   const degree = new Map<number | string, { point: Point; n: number }>();
   for (const { a, b, i, road } of segments)
@@ -181,7 +209,18 @@ export function roadNetwork(data: MapData) {
   const junctions = [...degree.values()]
     .filter((e) => e.n > 2)
     .map((e) => e.point);
-  return { height, roads, segments, nearest, nearby, controls, junctions };
+  return {
+    height,
+    grade,
+    roads,
+    segments,
+    nearest,
+    nearby,
+    controls,
+    junctions,
+    crossings,
+    paths: data.paths ?? [],
+  };
 }
 export type Network = ReturnType<typeof roadNetwork>;
 export type Control = Network["controls"][number];

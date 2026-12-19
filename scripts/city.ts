@@ -1,4 +1,5 @@
 import { exportRouting } from "./export-routing.ts";
+import { parseLanes, isZebra, pathType, metres } from "../src/lanes.ts";
 import { PNG } from "pngjs";
 import type { TransactionSql } from "postgres";
 import { mapPoint, type Point, type Road, type MapData } from "../src/roads.ts";
@@ -6,11 +7,12 @@ import { mapPoint, type Point, type Road, type MapData } from "../src/roads.ts";
 type NodeTags = Record<string, string>;
 export async function exportCity(sql: TransactionSql): Promise<MapData> {
   const controls = new Map<number, NodeTags>();
-  for (const r of await sql`select id,tags from osm_features where kind='node' and tags->>'highway' in ('traffic_signals','stop','give_way')`)
+  for (const r of await sql`select id,tags from osm_features where kind='node' and tags->>'highway' in ('traffic_signals','stop','give_way','crossing')`)
     controls.set(Number(r.id), r.tags);
   const ways =
-    await sql`select id,tags,feature->'nodes' as nodes,feature->'geometry' as points from osm_features where kind='way' and tags ? 'highway' and tags->>'highway' not in ('path','footway','track') and coalesce(tags->>'area','no')!='yes' order by id`;
+    await sql`select id,tags,feature->'nodes' as nodes,feature->'geometry' as points from osm_features where kind='way' and tags ? 'highway' and tags->>'highway' != 'track' and coalesce(tags->>'area','no')!='yes' order by id`;
   const roads: Road[] = [];
+  const paths: NonNullable<MapData["paths"]> = [];
   for (const w of ways) {
     const t = w.tags;
     const nodes: number[] = w.nodes;
@@ -20,50 +22,51 @@ export async function exportCity(sql: TransactionSql): Promise<MapData> {
     });
     if (points.length < 2 || points.some((p) => !p.every(Number.isFinite)))
       throw Error("Invalid OSM way " + w.id);
+    if (["path", "footway", "cycleway"].includes(t.highway)) {
+      const kind = pathType(t);
+      if (kind)
+        paths.push({
+          id: Number(w.id),
+          kind,
+          points,
+          width: metres(t.width) ?? (kind === "shared" ? 2.5 : 1.8),
+        });
+      continue;
+    }
     const reverse = t.oneway === "-1";
     if (reverse) {
       nodes.reverse();
       points.reverse();
     }
     const roundabout = t.junction === "roundabout";
-    const single =
-      reverse ||
-      ["yes", "true", "1"].includes(t.oneway) ||
-      ((roundabout || t.highway === "motorway") && t.oneway !== "no");
-    const lanes =
-      parseInt(t.lanes) || (single || t.highway === "service" ? 1 : 2);
-    const back = t["turn:lanes:backward"]?.split("|");
-    const fwd = single
-      ? lanes
-      : parseInt(t["lanes:forward"]) ||
-        Math.max(
-          1,
-          lanes - (parseInt(t["lanes:backward"]) || back?.length || 1),
-        );
     const road: Road = {
       id: Number(w.id),
       kind: t.highway,
       name: t.name ?? t.ref ?? "",
-      lanes,
-      forward: Math.min(fwd, lanes),
+      ...parseLanes(t),
       points,
       nodeIds: nodes,
-      marked:
-        t.lane_markings !== "no" &&
-        (!["residential", "living_street", "service", "pedestrian"].includes(
-          t.highway,
-        ) ||
-          Boolean(t.lanes && lanes > 2)),
-      turn: (single ? t["turn:lanes"] : t["turn:lanes:forward"])?.split("|"),
-      back,
     };
     if (roundabout) road.roundabout = true;
+    // Keep source directions as tagged. Consumers can detect normalized -1 ways.
+    const rules = Object.fromEntries(
+      Object.entries(t as NodeTags).filter(([key]) =>
+        /^(oneway|priority_road(:forward|:backward)?|maxspeed(:forward|:backward)?(:conditional)?|maxspeed:type|zone:maxspeed|source:maxspeed|maxspeed:advisory|junction|access|service)$/.test(
+          key,
+        ),
+      ),
+    );
+    if (Object.keys(rules).length) road.rules = rules;
     if (t.layer) road.layer = Number(t.layer) || 0;
     if (t.tunnel && t.tunnel !== "no") road.tunnel = true;
     if (t.bridge && t.bridge !== "no") road.bridge = true;
     nodes.forEach((node, index) => {
       const tags = controls.get(node);
       if (!tags) return;
+      if (tags.highway === "crossing") {
+        (road.crossings ??= []).push({ node, index, zebra: isZebra(tags) });
+        return;
+      }
       const dir = tags["traffic_signals:direction"] ?? tags.direction;
       (road.controls ??= []).push({
         index,
@@ -98,6 +101,7 @@ export async function exportCity(sql: TransactionSql): Promise<MapData> {
   const routing = await exportRouting(sql, roads);
   const city: MapData = {
     roads,
+    paths,
     heights,
     origin: [773.87156, 343.1796],
     routing,

@@ -21,7 +21,8 @@
     "data:terrain": "node --env-file=.env scripts/terrain.ts",
     "data:export": "node --env-file=.env scripts/export.ts",
     "test": "node --test scripts/*.test.ts",
-    "data:verify": "node --env-file=.env scripts/verify-data.ts"
+    "data:verify": "node --env-file=.env scripts/verify-data.ts",
+    "data:correction": "node --env-file=.env scripts/check-correction.ts"
   },
   "devDependencies": {
     "@mapbox/vector-tile": "^3.0.0",

@@ -1,9 +1,20 @@
 import { approachMap } from "./approaches.ts";
+import { buildControlGroups } from "./controlGroups.ts";
+import { inferredDirection, signCounts, signDetails } from "./evidence.ts";
+import { roadWidth } from "./lanes.ts";
 import { installPicker } from "./roadPicker.ts";
 import "leaflet/dist/leaflet.css";
 import * as L from "leaflet";
 import { AREA, MAP_ATTRIBUTION } from "./config.ts";
-import { clamp, local, mapPoint, roadNetwork, type Point } from "./roads.ts";
+import {
+  clamp,
+  local,
+  mapPoint,
+  move,
+  roadNetwork,
+  type Point,
+} from "./roads.ts";
+import { laneArrows } from "./roadPaint.ts";
 import { signFace, supportedFace } from "./roadSigns.ts";
 import { loadSnapshot } from "./snapshot.ts";
 import { SIGN_TYPES } from "./signs.ts";
@@ -30,12 +41,43 @@ map.attributionControl.addAttribution(
   MAP_ATTRIBUTION + " · © Mapillary contributors CC BY-SA",
 );
 const model = approachMap(city, traffic);
-const picker = installPicker(map, net, ll, model);
+const controls = buildControlGroups(model, traffic);
+const picker = installPicker(map, net, ll, model, (edge) => {
+  const groups = controls.forEdge(edge);
+  const signs = traffic.signs.filter(
+    (s) => s.candidateWay === edge.road.id && s.match?.reverse === edge.reverse,
+  );
+  const verified = groups.filter((g) => g.scorable).length;
+  return (
+    "本向候选标志 " +
+    signs.length +
+    " 条 · 灯组 " +
+    groups.length +
+    (groups.length ? "（可判定 " + verified + "）" : "")
+  );
+});
 const status = document.getElementById("map-status")!;
 const observations = document.getElementById(
   "observations",
 ) as HTMLInputElement;
-observations.onchange = () => redraw();
+const observed = document.querySelector<HTMLInputElement>("#observed")!;
+const inferred = document.querySelector<HTMLInputElement>("#inferred")!;
+for (const box of [observations, observed, inferred])
+  box.onchange = () => {
+    map.closePopup();
+    redraw();
+  };
+document.getElementById("audit-counts")!.textContent =
+  "已收集 " +
+  traffic.signs.length +
+  " 条标志记录，非全城覆盖率\n" +
+  Object.entries(signCounts(traffic.signs))
+    .map(([key, n]) => key + " " + n)
+    .join(" · ") +
+  "\n灯组 " +
+  controls.groups.length +
+  " · 灯头 " +
+  controls.heads.length;
 const drawn = L.layerGroup().addTo(map);
 const signs = new Map<string, L.Icon>();
 const codes = new Set([
@@ -83,10 +125,14 @@ function redraw() {
     if (!bounds.intersects(extent) || (zoom < 14 && r.kind === "service"))
       continue;
     const minor = r.kind === "service" || r.kind === "pedestrian";
-    const weight = Math.max(
-      1,
-      Math.min(16, (minor ? 1 : 1.75) * 2 ** (zoom - 15)),
-    );
+    const weight =
+      zoom >= 17
+        ? Math.max(
+            2,
+            (roadWidth(r) * 2 ** zoom) /
+              (156543.03 * Math.cos((49.028 * Math.PI) / 180)),
+          )
+        : Math.max(1, (minor ? 1 : 1.75) * 2 ** (zoom - 15));
     const line = L.polyline(points, {
       color: r.roundabout
         ? "#1466df"
@@ -98,6 +144,28 @@ function redraw() {
       weight,
       dashArray: r.tunnel ? "5 5" : undefined,
     }).addTo(drawn);
+    if (zoom >= 19)
+      for (const { point, yaw, paths, scale } of laneArrows(r)) {
+        for (const path of paths) {
+          const to = (a: number, b = 0) =>
+            move(point, yaw, a * scale, b * scale);
+          const head = move(point, yaw + path, 1.35 * scale);
+          for (const segment of [
+            [to(-1.75), point, head],
+            [
+              move(head, yaw + path, -0.65, -0.38),
+              head,
+              move(head, yaw + path, -0.65, 0.38),
+            ],
+          ])
+            L.polyline(segment.map(ll), {
+              color: "#fff",
+              weight: Math.max(1.3, 1.2 * 2 ** (zoom - 19)),
+              opacity: 0.95,
+              interactive: false,
+            }).addTo(drawn);
+        }
+      }
     line.on("click", (e) => {
       const p = mapPoint(e.latlng);
       let best = Infinity,
@@ -149,8 +217,35 @@ function redraw() {
     labels.push(point);
     names.add(r.name);
   }
+  if (zoom >= 17 && observed.checked) {
+    for (const crossing of net.crossings) {
+      const pt = ll(crossing.point);
+      if (!bounds.contains(pt)) continue;
+      L.circleMarker(pt, {
+        color: "#fff",
+        weight: 1,
+        fillColor: "#623c8b",
+        fillOpacity: 1,
+        radius: 4,
+      })
+        .addTo(drawn)
+        .on("click", () =>
+          popup(
+            pt,
+            crossing.zebra ? "斑马线" : "过街点",
+            "OSM " +
+              crossing.node +
+              " · " +
+              crossing.road.name +
+              "\n" +
+              controls.describeNode(crossing.node),
+          ),
+        );
+    }
+  }
   if (zoom >= 16) {
     for (const s of traffic.signs) {
+      if (!(inferredDirection(s) ? inferred : observed).checked) continue;
       const pt: L.LatLngTuple = [s.lat, s.lng];
       if (!bounds.contains(pt)) continue;
       count++;
@@ -171,28 +266,13 @@ function redraw() {
         popup(
           pt,
           (s.code ? "StVO " + s.code + " · " : "") + name,
-          [
-            s.id.startsWith("osm-") ? "OSM" : "Mapillary",
-            s.observed?.slice(0, 10),
-            street ? "邻近 " + street : "",
-            s.direction === "manual"
-              ? "人工修正朝向"
-              : s.direction === "feature"
-                ? "来源朝向"
-                : s.direction === "camera"
-                  ? "照片视角"
-                  : s.direction === "estimate"
-                    ? "朝向估算"
-                    : "朝向未知",
-          ]
-            .filter(Boolean)
-            .join(" · "),
+          signDetails(s, street),
         );
       });
     }
   }
   const seen = new Set<number>();
-  if (zoom >= 15)
+  if (zoom >= 15 && observed.checked)
     for (const c of net.controls) {
       const pt = ll(c.point);
       if (!bounds.contains(pt) || !c.node || seen.has(c.node)) continue;
@@ -214,13 +294,18 @@ function redraw() {
           popup(
             pt,
             c.stop ? "STOP" : c.giveWay ? "让行" : "交通信号灯",
-            c.road.name + " · OSM " + c.node,
+            c.road.name +
+              " · OSM " +
+              c.node +
+              "\n" +
+              controls.describeNode(c.node!),
           ),
         );
     }
   for (const item of traffic.observations) {
     const mini = item.category === "mini_roundabout";
     const signal = item.category === "signal_node";
+    if ((signal || mini) && !observed.checked) continue;
     if (signal && seen.has(Number(item.id))) continue;
     if (!mini && !signal && (!observations.checked || zoom < 18)) continue;
     const pt: L.LatLngTuple = [item.lat, item.lng];
@@ -236,7 +321,10 @@ function redraw() {
         popup(
           pt,
           mini ? "小型环岛" : signal ? "交通信号灯" : item.value,
-          (item.source === "osm_node" ? "OSM " : "Mapillary ") + item.id,
+          (item.source === "osm_node" ? "OSM " : "Mapillary ") +
+            item.id +
+            "\n" +
+            controls.describeObservation(item),
         ),
       );
   }

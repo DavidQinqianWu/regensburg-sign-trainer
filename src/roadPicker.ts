@@ -2,12 +2,14 @@ import * as L from "leaflet";
 import { approachMap, describeExit, pilots, shapes } from "./approaches.ts";
 import { clamp, distance, move, type Network, type Point } from "./roads.ts";
 import type { DirectedEdge } from "./routing.ts";
+import { laneConnections, lanesFor, sidePaths, roadWidth } from "./lanes.ts";
 
 export function installPicker(
   map: L.Map,
   net: Network,
   ll: (p: Point) => L.LatLngTuple,
   model: ReturnType<typeof approachMap>,
+  evidence?: (edge: DirectedEdge) => string,
 ) {
   const { junctions, graph, branches, unresolved } = model;
   const panel = document.getElementById("selected-road")!;
@@ -55,6 +57,63 @@ export function installPicker(
     const ahead = length <= 400 ? preview?.junction : undefined;
     const path = preview && ahead ? [start, ...preview.path] : [start];
     const exits = ahead ? branches(ahead) : [];
+    const laneInfo = document.getElementById("lane-info")!;
+    const lanes = lanesFor(road, reverse);
+    const profile = road.profile;
+    const paths = new Set(
+      sidePaths(road).map((p) =>
+        p.kind === "sidewalk" ? "人行道" : "自行车道",
+      ),
+    );
+    const slope = net.grade(start, yaw) * 100;
+    const count =
+      profile?.directionSource === "shared"
+        ? "双向共用 1 车道"
+        : "本向 " + lanes.length + " 车道";
+    laneInfo.textContent = [
+      count +
+        (!profile ||
+        profile.countSource === "default" ||
+        profile.directionSource === "default"
+          ? "（估）"
+          : ""),
+      "全宽 " +
+        Number(roadWidth(road).toFixed(2)) +
+        " m" +
+        (profile?.widthSource === "width" ? "" : "（估）"),
+      road.bridge
+        ? "桥面"
+        : road.tunnel
+          ? "隧道"
+          : s.length > 2
+            ? "地形坡度约 " + slope.toFixed(1) + "%"
+            : "",
+      ...paths,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const arrows: Record<string, string> = {
+      left: "←",
+      through: "↑",
+      right: "→",
+      slight_left: "↖",
+      slight_right: "↗",
+      reverse: "↶",
+      merge_to_right: "↗",
+      merge_to_left: "↖",
+    };
+    document.getElementById("lane-chart")!.replaceChildren(
+      ...lanes.map((lane) => {
+        const box = document.createElement("span");
+        box.title = lane.turns.join(" / ") || "无车道箭头记录";
+        box.textContent =
+          lane.turns.map((t) => arrows[t] ?? "？").join("") || "·";
+        return box;
+      }),
+    );
+    document.getElementById("approach-evidence")!.textContent = edge
+      ? (evidence?.(edge) ?? "")
+      : "";
     const title = document.getElementById("road-title")!;
     title.textContent =
       road.name || (road.kind === "motorway_link" ? "高速匝道" : "未命名道路");
@@ -90,6 +149,21 @@ export function installPicker(
       const action = document.createElement("span");
       action.textContent = label;
       row.append(action, describeExit(branch));
+      if (
+        ahead &&
+        !ahead.ring &&
+        ahead.incoming.road.id === road.id &&
+        lanes.length > 1
+      ) {
+        const links = laneConnections(junctions, ahead.incoming, branch);
+        const guide = document.createElement("small");
+        guide.textContent = links.length
+          ? links.map((l) => l.from + 1 + "→" + (l.to + 1)).join(" / ") +
+            "（估）"
+          : "车道待核实";
+        guide.title = "左起车道序号 → 推测接入车道";
+        row.append(guide);
+      }
       list.append(row);
       const a = point(branch, false),
         b = point(branch, true);
@@ -120,14 +194,14 @@ export function installPicker(
       (ahead && unresolved.has(ahead.incoming.road.id)) ||
       exits.some((x) => unresolved.has(x.edge.road.id))
         ? "此处有未解析的通行限制，方向仅供练习。"
-        : "依据本地路网推算，仅供练习。";
+        : "车道从左向右编号，点号表示未记录箭头。连接为推测。";
     if (ahead?.ring?.closed)
       for (const id of ahead.ring.ways)
         paint(net.roads.find((r) => r.id === id)!.points, "#008067", 5);
     if (path.length > 1) paint(path, "#135fea", 7);
     else paint([s.a, s.b], edge ? "#135fea" : "#8190a3", 6);
     if (edge)
-      L.marker(ll(start), {
+      L.marker(ll(move(start, yaw, 0, lanes.at(-1)?.offset ?? 0)), {
         interactive: false,
         zIndexOffset: 950,
         icon: L.divIcon({
@@ -141,9 +215,7 @@ export function installPicker(
     const inset = Math.min(365, Math.floor(size.x * 0.32));
     map.fitBounds(L.latLngBounds(extent.map(ll)), {
       paddingTopLeft: mobile ? [34, 94] : [inset, 56],
-      paddingBottomRight: mobile
-        ? [34, panel.offsetHeight + 50]
-        : [size.y <= 782 ? inset : 50, 56],
+      paddingBottomRight: mobile ? [34, panel.offsetHeight + 50] : [inset, 56],
       maxZoom: 19,
       animate: false,
     });
