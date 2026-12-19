@@ -165,6 +165,13 @@ export function laneConnections(
   if (move === "unknown") return [];
   const target = lanesFor(outgoing.road, outgoing.reverse);
   if (!target.length) return [];
+  // Intermediate shape / control nodes don't consume a turn-only arrow.
+  if (incoming.road === outgoing.road && incoming.reverse === outgoing.reverse)
+    return target.map(({ index }) => ({
+      from: index,
+      to: index,
+      source: "inferred" as const,
+    }));
   const action =
     move === "straight" ? "through" : move === "motorway-exit" ? "right" : move;
   const constrained = ["left", "right", "through"].includes(action);

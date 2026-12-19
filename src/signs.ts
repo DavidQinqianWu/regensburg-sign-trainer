@@ -100,7 +100,8 @@ export function displayCode(value: string, code: string|null): string|null {
     "information--tunnel": "327",
     "regulatory--no-pedestrians": "259",
     "regulatory--dual-path-pedestrians-and-bicycles": "241",
-    "warning--road-narrows-left": "121-10",
+    "warning--road-narrows-left": "121-20",
+    "warning--road-narrows-right": "121-10",
     "regulatory--one-way-left": "220-10",
   };
   return Object.hasOwn(extra,name) ? extra[name]! : code;

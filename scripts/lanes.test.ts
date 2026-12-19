@@ -184,3 +184,22 @@ test("terrain grade follows travel direction and cutaways use tagged width", () 
   assert.ok(Math.abs(net.grade([0, 5], 0) + 1 / 12.51573) < 1e-8);
   assert.ok(Math.abs(net.grade([0, 5], Math.PI) - 1 / 12.51573) < 1e-8);
 });
+
+test("turn-only lanes continue through intermediate shape nodes on their way", () => {
+  const approach = street({ lanes: "1", oneway: "yes", "turn:lanes": "right" });
+  approach.nodeIds = [10, 11, 12];
+  approach.points = [
+    [0, 30],
+    [0, 10],
+    [0, 0],
+  ];
+  const graph = buildRouting([approach], {
+    ways: { 1: { oneway: "yes" } },
+    restrictions: [],
+    unsupported: [],
+  });
+  const j = buildJunctions(graph);
+  assert.deepEqual(laneConnections(j, graph.edges[0]!, graph.edges[1]!), [
+    { from: 0, to: 0, source: "inferred" },
+  ]);
+});
