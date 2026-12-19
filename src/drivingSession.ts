@@ -29,7 +29,7 @@ type Junctions = ReturnType<typeof buildJunctions>;
 // One session per restart. The caller supplies simulation time and controls.
 export class DrivingSession {
   private readonly net: Network;
-  readonly lesson: Lesson;
+  readonly lesson?: Lesson;
   readonly free: boolean;
   currentRoad: Road;
   p: Point;
@@ -50,6 +50,7 @@ export class DrivingSession {
   private judge = new TurnJudge();
   private readonly junctions?: Junctions;
   private approach?: DirectedEdge;
+  private junctionEntry?: { edge: DirectedEdge; signal: number };
   private matchTime = -Infinity;
   private approachSignal = 0;
   private cancelAt = Infinity;
@@ -60,7 +61,7 @@ export class DrivingSession {
 
   constructor(
     net: Network,
-    lesson: Lesson,
+    lesson: Lesson | undefined,
     free: boolean,
     junctions?: Junctions,
   ) {
@@ -68,6 +69,14 @@ export class DrivingSession {
     this.junctions = junctions;
     this.lesson = lesson;
     this.free = free;
+    if (!lesson) {
+      if (!free) throw Error("A guided drive needs a lesson");
+      const start = net.segments[0]!;
+      this.currentRoad = start.road;
+      this.p = start.a;
+      this.yaw = start.yaw;
+      return;
+    }
     const c = lesson.control;
     this.currentRoad = c.road;
     this.yaw = c.yaw;
@@ -82,6 +91,7 @@ export class DrivingSession {
   spawn(segment: Network["segments"][number], at: number, reverse = false) {
     this.currentRoad = segment.road;
     this.approach = undefined;
+    this.junctionEntry = undefined;
     this.yaw = segment.yaw + (reverse ? Math.PI : 0);
     this.p = move(
       segment.a,
@@ -97,8 +107,7 @@ export class DrivingSession {
     this.indicator = this.indicator === direction ? 0 : direction;
   }
 
-  private get front() {
-    const c = this.lesson.control;
+  private front({ control: c }: Lesson) {
     return local(move(this.p, this.yaw, CAR_LENGTH / 2), c.point, c.yaw);
   }
 
@@ -107,7 +116,7 @@ export class DrivingSession {
   }
 
   get remaining() {
-    return Math.max(0, -this.front.ahead);
+    return this.lesson ? Math.max(0, -this.front(this.lesson).ahead) : 0;
   }
 
   private report(error: string) {
@@ -156,16 +165,16 @@ export class DrivingSession {
   advance(dt: number, input: Input) {
     if (this.finished) return;
     this.drive(dt, input);
-    const c = this.lesson.control;
-    const dist = distance(this.p, c.point);
+    const dist = this.lesson ? distance(this.p, this.lesson.control.point) : 0;
     const roadAtCar = this.net.nearest(
       this.p,
       this.free ? this.currentRoad : undefined,
+      this.lesson ? undefined : this.yaw,
     );
     if (roadAtCar.way) this.currentRoad = roadAtCar.way;
     if (
       roadAtCar.gap > 0.45 ||
-      (!this.free && dist > this.lesson.run + 16) ||
+      (!this.free && this.lesson && dist > this.lesson.run + 16) ||
       this.p[0] < (AREA.west - 12.13) * 72945 ||
       this.p[0] > (AREA.east - 12.13) * 72945 ||
       this.p[1] < (49.028 - AREA.north) * 111195 ||
@@ -176,7 +185,7 @@ export class DrivingSession {
       return;
     }
     if (this.junctions) this.checkMovement(this.junctions);
-    if (!this.free) this.checkLesson(dist);
+    if (!this.free && this.lesson) this.checkLesson(this.lesson, dist);
     else if (!this.junctions) this.checkFreeTurn();
   }
 
@@ -191,6 +200,7 @@ export class DrivingSession {
     }
     if (this.speed < 0) {
       this.approach = undefined;
+      this.junctionEntry = undefined;
       return;
     }
     let matched: DirectedEdge | undefined;
@@ -200,7 +210,14 @@ export class DrivingSession {
     for (const s of this.net.nearby(this.p)) {
       if (s.road !== this.currentRoad) continue;
       const { ahead, right } = local(this.p, s.a, s.yaw);
-      if (ahead < 0 || ahead > s.length || Math.abs(right) >= best) continue;
+      // Adjacent ring chords leave tiny projection gaps outside the centreline.
+      const margin = !this.lesson && s.road.roundabout ? 0.3 : 0;
+      if (
+        ahead < -margin ||
+        ahead > s.length + margin ||
+        Math.abs(right) >= best
+      )
+        continue;
       const cosine = Math.cos(this.yaw - s.yaw);
       if (Math.abs(cosine) < 0.7) continue;
       matched = junctions.edge(s.road.id, s.i, cosine < 0);
@@ -208,14 +225,63 @@ export class DrivingSession {
       alignment = Math.abs(cosine);
     }
     if (!matched) {
-      if (this.time - this.matchTime > 1) this.approach = undefined;
+      if (this.time - this.matchTime > 1) {
+        this.approach = undefined;
+        this.junctionEntry = undefined;
+      }
       return;
     }
     this.matchTime = this.time;
     const prev = this.approach;
+    if (this.junctionEntry) {
+      const { edge } = this.junctionEntry;
+      if (
+        distance(this.p, edge.road.points[edge.i + Number(!edge.reverse)]!) > 6
+      )
+        this.junctionEntry = undefined;
+    }
     if (this.free && prev && prev !== matched && this.speed > 0) {
-      const action = junctions.movement(prev, matched);
+      let action = junctions.movement(prev, matched);
+      // A wide left turn can briefly project onto the straight exit before
+      // the heading swings round. Retain the actual approach at this node.
+      if (
+        !this.lesson &&
+        !prev.road.roundabout &&
+        action === "straight" &&
+        junctions.at(prev.road.id, prev.i, prev.reverse)?.incoming === prev
+      ) {
+        this.junctionEntry = { edge: prev, signal: this.approachSignal };
+      }
+      if (
+        action === "unknown" &&
+        this.junctionEntry?.edge.to === matched.from
+      ) {
+        action = junctions.movement(this.junctionEntry.edge, matched);
+        this.approachSignal = this.junctionEntry.signal;
+      }
+      // The centre of a car turning through a flared exit can skip the
+      // last short chord of a ring. Accept only the actual exit edge of
+      // this ring, within its mouth, never a nearby unrelated road.
+      if (
+        !this.lesson &&
+        action === "unknown" &&
+        prev.road.roundabout &&
+        !matched.road.roundabout
+      ) {
+        const ring = junctions.rings.find(
+          (r) => r.closed && r.ways.includes(prev.road.id),
+        );
+        if (
+          ring?.exits.includes(matched) &&
+          distance(
+            this.p,
+            matched.road.points[matched.i + Number(matched.reverse)]!,
+          ) < 6
+        )
+          action = "ring-exit";
+      }
       if (action === "left" || action === "right" || action === "ring-exit") {
+        this.junctionEntry = undefined;
         const side = action === "left" ? -1 : 1;
         const label =
           action === "ring-exit" ? "驶出环岛" : side === 1 ? "右转" : "左转";
@@ -256,9 +322,9 @@ export class DrivingSession {
     if (this.time - this.turnTime > 3) this.errors = [];
   }
 
-  private checkLesson(dist: number) {
-    const { control: c, target } = this.lesson;
-    const pos = this.front;
+  private checkLesson(lesson: Lesson, dist: number) {
+    const { control: c, target } = lesson;
+    const pos = this.front(lesson);
     if (!this.crossed && pos.ahead < -3) this.stopped = false;
     if (!this.crossed && pos.ahead >= -3 && pos.ahead <= 0 && this.speed === 0)
       this.stopped = true;
@@ -279,14 +345,14 @@ export class DrivingSession {
         this.onTurn?.(this.judge.turn, this.judge.turn === 1 ? "右转" : "左转");
       if (problem) this.report(problem);
     }
-    const exit = local(this.p, this.lesson.gate, this.lesson.yaw);
+    const exit = local(this.p, lesson.gate, lesson.yaw);
     const reached =
       exit.ahead >= 0 &&
-      Math.abs(exit.right) <= this.lesson.half &&
-      Math.cos(this.yaw - this.lesson.yaw) > 0.75;
+      Math.abs(exit.right) <= lesson.half &&
+      Math.cos(this.yaw - lesson.yaw) > 0.75;
     if (
       this.crossed &&
-      (reached || dist > distance(c.point, this.lesson.gate) + 4)
+      (reached || dist > distance(c.point, lesson.gate) + 4)
     ) {
       if (!reached) this.report("没有驶入指定出口的正确行驶方向");
       const actual = this.judge.turn;

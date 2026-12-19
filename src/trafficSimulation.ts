@@ -1,7 +1,13 @@
 import type { approachMap } from "./approaches.ts";
 import { CAR_LENGTH } from "./config.ts";
 import type { ControlGroups, Facility } from "./controlGroups.ts";
-import { laneConnections, lanesFor, roadWidth, sidePaths } from "./lanes.ts";
+import {
+  laneConnections,
+  lanesFor,
+  roadWidth,
+  sidePaths,
+  laneShift,
+} from "./lanes.ts";
 import { priorityRule, roadLimit } from "./roadRules.ts";
 import { bearing, clamp, distance, local, move, type Point } from "./roads.ts";
 import type { DirectedEdge as Edge } from "./routing.ts";
@@ -117,11 +123,27 @@ function corridor(model: Model, first: Edge, at: number, lane: number) {
 function position(path: Leg[], at: number) {
   const i = path.findIndex((l) => l.end >= at);
   const leg = path[i < 0 ? path.length - 1 : i]!;
-  const p = move(leg.a, leg.yaw, at - leg.start, leg.offset);
+  const progress = (at - leg.start) / (leg.end - leg.start);
+  const p = move(
+    leg.a,
+    leg.yaw,
+    at - leg.start,
+    leg.offset + laneShift(leg.edge, progress),
+  );
   const next = path[i + 1];
   if (i >= 0 && next && at > leg.end - 4) {
-    const target = move(next.a, next.yaw, 0, next.offset);
-    const from = move(leg.a, leg.yaw, leg.end - leg.start, leg.offset);
+    const target = move(
+      next.a,
+      next.yaw,
+      0,
+      next.offset + laneShift(next.edge, 0),
+    );
+    const from = move(
+      leg.a,
+      leg.yaw,
+      leg.end - leg.start,
+      leg.offset + laneShift(leg.edge, 1),
+    );
     const t = 1 - (leg.end - at) / Math.min(4, leg.end - leg.start);
     p[0] += (target[0] - from[0]) * t;
     p[1] += (target[1] - from[1]) * t;

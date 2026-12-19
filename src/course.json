@@ -1,0 +1,168 @@
+{
+  "version": "5c8d3e7ba9e6ee863ad2b1318f0dfc3e517a6683f64482379080721e97b6d550",
+  "ring": {
+    "ways": [
+      1070554518
+    ],
+    "name": "Haidhofweg",
+    "centre": [
+      450.89947368421053,
+      -1189.9636842105263
+    ],
+    "radius": 6.4,
+    "yieldNodes": [
+      8450439868,
+      8450439870,
+      8450439869
+    ],
+    "entrances": 3,
+    "exits": 3
+  },
+  "signal": {
+    "way": 899204673,
+    "name": "Landshuter Straße",
+    "node": 12813805064,
+    "point": [
+      -1703.01,
+      1485.63
+    ],
+    "reverse": false,
+    "junction": 33805959,
+    "metres": 18.6,
+    "exits": [
+      37870999,
+      898365245,
+      899204672
+    ]
+  },
+  "stop": {
+    "way": 27861624,
+    "name": "Sedanstraße",
+    "node": 9789667356,
+    "point": [
+      -1459.46,
+      1171.72
+    ],
+    "reverse": false,
+    "junction": 232922071,
+    "metres": 9.3,
+    "exits": [
+      21631565
+    ]
+  },
+  "yield": {
+    "way": 9931302,
+    "name": "Richard-Wagner-Straße",
+    "node": 9335224450,
+    "point": [
+      -1700.49,
+      1447.25
+    ],
+    "reverse": true,
+    "junction": 33805960,
+    "metres": 6.5,
+    "exits": [
+      38623452,
+      899204672
+    ]
+  },
+  "zebra": {
+    "way": 144116990,
+    "name": "Ostengasse",
+    "node": 3651425193,
+    "point": [
+      -1767.64,
+      1042.43
+    ],
+    "reverse": false,
+    "junction": 246812973,
+    "metres": 5.7,
+    "exits": [
+      22921561,
+      144116990
+    ]
+  },
+  "signs": {
+    "205": {
+      "id": "658428857270684",
+      "way": 1243702905,
+      "name": "Walhalla-Allee",
+      "observed": "2025-08-16T09:23:31.729Z",
+      "direction": "estimate",
+      "point": [
+        457.48156692976016,
+        261.7622160533255
+      ]
+    },
+    "206": {
+      "id": "889368270007277",
+      "way": 898365249,
+      "name": "Stobäusplatz",
+      "observed": "2026-05-26T09:24:04.120Z",
+      "direction": "estimate",
+      "point": [
+        -1596.8826672793004,
+        1607.822636235053
+      ]
+    },
+    "215": {
+      "id": "658428837270686",
+      "way": 1243702905,
+      "name": "Walhalla-Allee",
+      "observed": "2025-08-16T09:23:32.729Z",
+      "direction": "estimate",
+      "point": [
+        457.48156692976016,
+        261.37108072225396
+      ]
+    },
+    "306": {
+      "id": "1087040799953918",
+      "way": 899204679,
+      "name": "Weißenburgstraße",
+      "observed": "2026-05-28T11:32:17.570Z",
+      "direction": "estimate",
+      "point": [
+        -1353.4894189596746,
+        1358.2232114353405
+      ]
+    },
+    "350": {
+      "id": "328598385331336",
+      "way": 144116990,
+      "name": "Ostengasse",
+      "observed": "2020-06-15T10:00:18.045Z",
+      "direction": "estimate",
+      "point": [
+        -1753.4056565523717,
+        1039.3939227822123
+      ]
+    },
+    "274-30": {
+      "id": "1882515495770463",
+      "way": 33906764,
+      "name": "Weißenburgstraße",
+      "observed": "2026-05-28T11:32:59.010Z",
+      "direction": "estimate",
+      "point": [
+        -1303.010754919109,
+        1195.481058948419
+      ]
+    }
+  },
+  "block": 116,
+  "blockLink": {
+    "way": 898365245,
+    "name": "Sternbergstraße",
+    "from": 33805959,
+    "to": 33805956,
+    "metres": 116
+  },
+  "yieldLink": {
+    "way": 899204672,
+    "name": "Gabelsbergerstraße",
+    "from": 33805959,
+    "to": 33805960,
+    "metres": 29.9
+  }
+}

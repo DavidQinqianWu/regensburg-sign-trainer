@@ -57,12 +57,118 @@ const pictures: Record<string, string> = {
 };
 export const supportedFace = (code: string) =>
   /^274-[1-9]\d{0,2}$/.test(code) ||
+  code === "merge-right" ||
   code === "209-30" ||
   Object.hasOwn(pictures, code);
-export async function signFace(code: string) {
+// Draw training signs directly on the transparent texture. Coordinates use
+// the same 256 px square as the photographic faces and speed limits.
+function syntheticFace(c: CanvasRenderingContext2D, code: string) {
+  const red = "#d71920",
+    blue = "#006eb5",
+    black = "#101317";
+  c.lineJoin = "round";
+  function shape(path: string, fill: string, line = 0, stroke = black) {
+    const outline = new Path2D(path);
+    c.fillStyle = fill;
+    c.fill(outline);
+    if (line) {
+      c.lineWidth = line;
+      c.strokeStyle = stroke;
+      c.stroke(outline);
+    }
+  }
+  switch (code) {
+    case "merge-right":
+      c.beginPath();
+      c.roundRect(11, 5, 234, 246, 7);
+      c.fillStyle = "white";
+      c.fill();
+      c.strokeStyle = black;
+      c.lineWidth = 7;
+      c.stroke();
+      shape(
+        "M168 225V65H154L175 27L196 65H182V225Z M62 225V135L105 91L95 81L137 72L127 113L116 102L76 141V225Z",
+        black,
+      );
+      break;
+    case "222":
+      c.beginPath();
+      c.arc(128, 128, 123, 0, Math.PI * 2);
+      c.fillStyle = blue;
+      c.fill();
+      c.lineWidth = 5;
+      c.strokeStyle = "white";
+      c.stroke();
+      shape("M51 74L74 51L174 151V91H204V204H91V174H151Z", "white");
+      break;
+    case "205":
+      shape("M14 30H242L128 228Z", red, 16, red);
+      shape("M46 51H210L128 194Z", "white");
+      break;
+    case "206": {
+      const octagon = "M79 9H177L247 79V177L177 247H79L9 177V79Z";
+      shape(octagon, red, 15);
+      shape(octagon, red, 10, "white");
+      c.fillStyle = "white";
+      c.textAlign = "center";
+      c.font = "bold 116px Arial, sans-serif";
+      c.fillText("STOP", 128, 169, 203);
+      break;
+    }
+    case "215":
+      c.beginPath();
+      c.arc(128, 128, 123, 0, 2 * Math.PI);
+      c.fillStyle = blue;
+      c.fill();
+      c.strokeStyle = "white";
+      c.lineWidth = 5;
+      c.stroke();
+      c.translate(128, 128);
+      // The top arrow points left, the bottom arrow right (counterclockwise).
+      for (let i = 0; i < 3; i++) {
+        shape(
+          "M82 21A85 85 0 0 0 50 -69L69 -73L64 -89L12 -78L25 -27L42 -31L37 -51A63 63 0 0 1 61 16Z",
+          "white",
+        );
+        c.rotate((Math.PI * 2) / 3);
+      }
+      break;
+    case "306":
+      shape("M128 6L250 128L128 250L6 128Z", "white", 8);
+      shape("M128 54L202 128L128 202L54 128Z", "#ffda00", 3);
+      break;
+    case "350":
+      c.beginPath();
+      c.roundRect(6, 6, 244, 244, 12);
+      c.fillStyle = blue;
+      c.fill();
+      c.strokeStyle = "white";
+      c.lineWidth = 5;
+      c.stroke();
+      shape("M128 39L224 210H32Z", "white");
+      shape(
+        "M70 168H86L69 201H50Z M95 168H111L103 201H83Z M120 168H136L138 201H118Z M145 168H161L173 201H153Z M170 168H186L206 201H187Z",
+        black,
+      );
+      c.beginPath();
+      c.arc(121, 78, 10, 0, 2 * Math.PI);
+      c.fill();
+      shape(
+        "M116 91H134L151 108V130H141V112L135 107V132L151 157L141 164L125 141L112 164L101 158L117 129V110L108 126L93 134L88 124L100 117Z",
+        black,
+      );
+      break;
+    default:
+      return false;
+  }
+  return true;
+}
+
+export async function signFace(code: string, synthetic = false) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 256;
   const c = canvas.getContext("2d")!;
+  if (synthetic && syntheticFace(c, code)) return canvas;
   if (code.startsWith("274-") && supportedFace(code)) {
     c.beginPath();
     c.arc(128, 128, 110, 0, 2 * Math.PI);
