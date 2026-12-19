@@ -1,3 +1,4 @@
+import { approachMap, shapes } from "./approaches.ts";
 import { createScene } from "./scene.ts";
 import {
   clamp,
@@ -7,19 +8,17 @@ import {
   move,
   roadNetwork,
   width,
-  type MapData,
 } from "./roads.ts";
 import { lightPhase } from "./judge.ts";
 import { DrivingSession } from "./drivingSession.ts";
 import { buildLessons, labels } from "./lessons.ts";
 import { SIGN_TYPES } from "./signs.ts";
-import type { Traffic } from "./traffic.ts";
+import { loadSnapshot } from "./snapshot.ts";
 
 const el = (id: string) => document.getElementById(id)!;
-const [data, traffic]: [MapData, Traffic] = (await Promise.all(
-  ["city.json", "traffic.json"].map(async (url) => (await fetch(url)).json()),
-)) as [MapData, Traffic];
+const { city: data, traffic } = await loadSnapshot();
 const net = roadNetwork(data);
+const { junctions, preview } = approachMap(data, traffic);
 const scene = await createScene(el("world") as HTMLCanvasElement, net, traffic);
 const lessons = buildLessons(net);
 const select = el("source") as HTMLSelectElement;
@@ -51,6 +50,8 @@ function showPhoto(q: typeof photo) {
 }
 let index = 0;
 let session: DrivingSession;
+let previewEdge: DrivingSession["currentEdge"];
+let nextJunction: ReturnType<typeof preview>;
 let paused = false,
   hint = false;
 const radar = (el("radar") as HTMLCanvasElement).getContext("2d")!;
@@ -58,7 +59,8 @@ const link = el("original") as HTMLAnchorElement;
 function reset(i: number) {
   index = i % lessons.length;
   const lesson = lessons[index]!;
-  session = new DrivingSession(net, lesson, free.checked);
+  previewEdge = nextJunction = undefined;
+  session = new DrivingSession(net, lesson, free.checked, junctions);
   const { control: c, target } = lesson;
   el("progress").hidden = free.checked;
   paused = hint = false;
@@ -255,8 +257,25 @@ function display() {
       .sort((a, b) => distance(mapPoint(a), p) - distance(mapPoint(b), p))[0];
     if (photo !== q) showPhoto(q);
   }
+  if (free.checked) {
+    const edge = session.currentEdge;
+    if (edge !== previewEdge) {
+      previewEdge = edge;
+      nextJunction = edge && preview(edge);
+    }
+    const metres = nextJunction?.remaining(p) ?? Infinity;
+    el("instruction").textContent = currentRoad.roundabout
+      ? "自由驾驶 · 环岛"
+      : nextJunction && metres < 150
+        ? "前方约 " +
+          Math.round(metres) +
+          " m · " +
+          shapes[nextJunction.junction.kind]
+        : "自由驾驶 · 仅提示转向灯";
+  }
   el("distance").textContent = free.checked
-    ? currentRoad.name || "连接道路"
+    ? currentRoad.name ||
+      (currentRoad.kind === "motorway_link" ? "高速匝道" : "连接道路")
     : crossed
       ? "路口内"
       : Math.ceil(remain) + " m 至停止线";
@@ -338,7 +357,14 @@ function startOnMap() {
   if (!spawn) return;
   free.checked = true;
   reset(0);
-  session.spawn(spawn, Number(params.get("at")) || 0);
+  const reverse = params.get("reverse") === "1";
+  if (!junctions.edge(spawn.road.id, spawn.i, reverse) || spawn.road.tunnel) {
+    free.checked = false;
+    reset(0);
+    el("instruction").textContent = "所选起点未开放 · 请重新选路";
+    return;
+  }
+  session.spawn(spawn, Number(params.get("at")) || 0, reverse);
   el("instruction").textContent = "自由驾驶 · 路网选点";
   el("round").textContent = "";
   select.selectedIndex = -1;

@@ -1,3 +1,4 @@
+import { mapillaryTiles } from "./cache-inputs.ts";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
 import {
@@ -24,51 +25,25 @@ export interface Sign {
   lng: number;
 }
 
-/** Web Mercator tile numbers (the "slippy map" scheme). */
-const tileX = (lng: number, zoom: number): number =>
-  Math.floor(((lng + 180) / 360) * 2 ** zoom);
-
-function tileY(lat: number, zoom: number): number {
-  const latRad = (lat * Math.PI) / 180;
-  return Math.floor(
-    ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) *
-      2 ** zoom,
-  );
-}
-
-function areaTiles(zoom: number): { x: number; y: number }[] {
-  const tiles: { x: number; y: number }[] = [];
-  for (let x = tileX(AREA.west, zoom); x <= tileX(AREA.east, zoom); x++) {
-    for (let y = tileY(AREA.north, zoom); y <= tileY(AREA.south, zoom); y++)
-      tiles.push({ x, y });
-  }
-  return tiles;
-}
-
 async function signsInTile(
   sql: Db,
   kind: string,
-  x: number,
-  y: number,
+  { x, y, key }: ReturnType<typeof mapillaryTiles>[number],
 ): Promise<Sign[]> {
   const zoom = MAPILLARY_TILE_ZOOM;
   const root =
     kind === "point"
       ? "https://tiles.mapillary.com/maps/vtp/mly_map_feature_point/2"
       : MAPILLARY_SIGN_TILE_URL;
-  const bytes = await cached(
-    sql,
-    `mapillary/${kind}/${zoom}/${x}/${y}`,
-    async () => {
-      const token = process.env.MAPILLARY_TOKEN;
-      if (!token) throw Error("Missing MAPILLARY_TOKEN");
-      const result = await download(
-        `${root}/${zoom}/${x}/${y}?access_token=${encodeURIComponent(token)}`,
-      );
-      new VectorTile(new PbfReader(result));
-      return result;
-    },
-  );
+  const bytes = await cached(sql, key, async () => {
+    const token = process.env.MAPILLARY_TOKEN;
+    if (!token) throw Error("Missing MAPILLARY_TOKEN");
+    const result = await download(
+      `${root}/${zoom}/${x}/${y}?access_token=${encodeURIComponent(token)}`,
+    );
+    new VectorTile(new PbfReader(result));
+    return result;
+  });
   const layer = new VectorTile(new PbfReader(bytes)).layers[kind];
   if (!layer) return []; // empty tile: no signs there
 
@@ -97,9 +72,9 @@ export async function allSigns(
   kind: string = MAPILLARY_SIGN_LAYER,
 ): Promise<Sign[]> {
   const byId = new Map<string, Sign>(); // a sign can sit in two tiles
-  const tiles = areaTiles(MAPILLARY_TILE_ZOOM);
-  for (const { x, y } of tiles)
-    for (const sign of await signsInTile(sql, kind, x, y))
+  const tiles = mapillaryTiles(kind);
+  for (const tile of tiles)
+    for (const sign of await signsInTile(sql, kind, tile))
       byId.set(sign.id, sign);
   const signs = [...byId.values()];
   console.log(

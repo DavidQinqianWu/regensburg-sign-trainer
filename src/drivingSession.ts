@@ -1,6 +1,8 @@
 import { AREA } from "./config.ts";
 import { lightPhase, TurnJudge } from "./judge.ts";
 import { labels, type Lesson } from "./lessons.ts";
+import type { buildJunctions } from "./junctions.ts";
+import type { DirectedEdge } from "./routing.ts";
 import {
   clamp,
   distance,
@@ -13,6 +15,7 @@ import {
 } from "./roads.ts";
 
 type Input = { up: boolean; down: boolean; brake: boolean; steering: number };
+type Junctions = ReturnType<typeof buildJunctions>;
 
 // One session per restart. The caller supplies simulation time and controls.
 export class DrivingSession {
@@ -32,13 +35,24 @@ export class DrivingSession {
   private steer = 0;
   private reverseLock = false;
   private judge = new TurnJudge();
+  private readonly junctions?: Junctions;
+  private approach?: DirectedEdge;
+  private matchTime = -Infinity;
+  private approachSignal = 0;
+  private cancelAt = Infinity;
   private entryYaw?: number;
   private turnTime = 0;
   private stopped = false;
   private lane = -1;
 
-  constructor(net: Network, lesson: Lesson, free: boolean) {
+  constructor(
+    net: Network,
+    lesson: Lesson,
+    free: boolean,
+    junctions?: Junctions,
+  ) {
     this.net = net;
+    this.junctions = junctions;
     this.lesson = lesson;
     this.free = free;
     const c = lesson.control;
@@ -52,24 +66,30 @@ export class DrivingSession {
     );
   }
 
-  spawn(segment: Network["segments"][number], at: number) {
+  spawn(segment: Network["segments"][number], at: number, reverse = false) {
     this.currentRoad = segment.road;
-    this.yaw = segment.yaw;
+    this.approach = undefined;
+    this.yaw = segment.yaw + (reverse ? Math.PI : 0);
     this.p = move(
       segment.a,
       segment.yaw,
       clamp(at, 0, segment.length),
-      ((segment.road.lanes - 1) * width) / 2,
+      ((reverse ? -1 : 1) * ((segment.road.lanes - 1) * width)) / 2,
     );
   }
 
   signal(direction: number) {
+    this.cancelAt = Infinity;
     this.indicator = this.indicator === direction ? 0 : direction;
   }
 
   private get front() {
     const c = this.lesson.control;
     return local(move(this.p, this.yaw, 2.14), c.point, c.yaw);
+  }
+
+  get currentEdge() {
+    return this.matchTime === this.time ? this.approach : undefined;
   }
 
   get remaining() {
@@ -122,8 +142,63 @@ export class DrivingSession {
       this.finished = true;
       return;
     }
-    if (this.free) this.checkFreeTurn();
-    else this.checkLesson(dist);
+    if (!this.free) this.checkLesson(dist);
+    else if (this.junctions) this.checkMovement(this.junctions);
+    else this.checkFreeTurn();
+  }
+
+  // Match a directed segment on the current road. At a junction the vehicle
+  // may leave one segment before reaching the next. Keep the last approach
+  // across that gap, but only judge transitions the graph actually connects.
+  private checkMovement(junctions: Junctions) {
+    if (this.time - this.turnTime > 3) this.errors = [];
+    if (this.time >= this.cancelAt) {
+      this.indicator = 0;
+      this.cancelAt = Infinity;
+    }
+    if (this.speed < 0) {
+      this.approach = undefined;
+      return;
+    }
+    let matched: DirectedEdge | undefined;
+    // A looping way can also have distant segments aligned with the car.
+    let best = (this.currentRoad.lanes * width) / 2 + 0.45;
+    let alignment = 0;
+    for (const s of this.net.nearby(this.p)) {
+      if (s.road !== this.currentRoad) continue;
+      const { ahead, right } = local(this.p, s.a, s.yaw);
+      if (ahead < 0 || ahead > s.length || Math.abs(right) >= best) continue;
+      const cosine = Math.cos(this.yaw - s.yaw);
+      if (Math.abs(cosine) < 0.7) continue;
+      matched = junctions.edge(s.road.id, s.i, cosine < 0);
+      best = Math.abs(right);
+      alignment = Math.abs(cosine);
+    }
+    if (!matched) {
+      if (this.time - this.matchTime > 1) this.approach = undefined;
+      return;
+    }
+    this.matchTime = this.time;
+    const prev = this.approach;
+    if (prev && prev !== matched && this.speed > 0) {
+      const action = junctions.movement(prev, matched);
+      if (action === "left" || action === "right" || action === "ring-exit") {
+        const side = action === "left" ? -1 : 1;
+        const label =
+          action === "ring-exit" ? "驶出环岛" : side === 1 ? "右转" : "左转";
+        if (!this.approachSignal) this.report(label + "前未打转向灯");
+        else if (this.approachSignal !== side)
+          this.report(label + "前打错了方向灯");
+        else if (this.indicator !== side)
+          this.report(label + "时未保持正确转向灯");
+        this.turnTime = this.time;
+        this.cancelAt = this.time + 2.5;
+      }
+    }
+    // Sample before steering, including indicator changes while stopped.
+    if (prev !== matched || alignment > 0.985)
+      this.approachSignal = this.indicator;
+    this.approach = matched;
   }
 
   private checkFreeTurn() {

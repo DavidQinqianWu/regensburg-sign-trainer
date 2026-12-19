@@ -7,7 +7,8 @@ export interface Marker {
   value: string;
   observed: string | null;
   heading: number | null;
-  direction: "feature" | "camera" | "estimate" | "unknown";
+  direction: "feature" | "camera" | "estimate" | "unknown" | "manual";
+  correctionId?: string;
   candidateWay: number | null;
   offset: number | null;
 }

@@ -28,7 +28,7 @@ try {
       "-U",
       "trainer",
       "-d",
-      "sign_trainer",
+      process.env.TRAINER_DB_NAME ?? "sign_trainer",
       "-Fc",
       "--no-owner",
     ],

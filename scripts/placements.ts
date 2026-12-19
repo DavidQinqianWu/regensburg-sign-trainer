@@ -1,18 +1,20 @@
-import { connect, initialize } from "./db.ts";
-import { roadNetwork, distance, mapPoint } from "../src/roads.ts";
+import type { TransactionSql } from "postgres";
+import { roadNetwork, distance, mapPoint, type MapData } from "../src/roads.ts";
 import { place, type Traffic, type Marker } from "../src/traffic.ts";
-import { writeFile } from "node:fs/promises";
 import { supportedFace } from "../src/roadSigns.ts";
-const sql = connect();
-try {
-  await initialize(sql);
-  const [snapshot] =
-    await sql`select content from downloads where key='local/city.json'`;
-  const net = roadNetwork(JSON.parse(snapshot!.content.toString()));
+
+export async function exportTraffic(
+  sql: TransactionSql,
+  city: MapData,
+): Promise<Traffic> {
+  const net = roadNetwork(city);
   const rows =
     await sql`select t.value,t.id,t.lat,t.lng,t.code,t.source,t.category,t.last_seen_at,
+     c.id::text AS correction_id,c.code AS manual_code,c.heading AS manual_heading,
      (t.details->>'aligned_direction')::float8 as facing,(q.question->'camera'->>'heading')::float8 as camera
      from traffic_inventory t left join quiz_questions q on t.source='mapillary_sign' and t.id=q.id
+     left join sign_corrections c on c.sign_id = (case when t.source='osm_node' then 'osm-' else '' end || t.id)
+       and c.revoked_at is null
      where source='mapillary_sign' or category='street_lamp' or (source='osm_node' and category='sign' and details->>'highway' is distinct from 'stop') order by source desc,t.id`;
   const result: Traffic = { signs: [], lamps: [], observations: [] };
   const observations =
@@ -52,17 +54,21 @@ try {
       "regulatory--one-way-left": "220-10",
     };
     const osmCode = /^DE:([0-9.]+)$/.exec(name)?.[1];
-    const code = extra[name] ?? osmCode ?? r.code;
-    const heading = r.facing === null ? r.camera : (r.facing + 180) % 360;
+    const code = r.manual_code ?? extra[name] ?? osmCode ?? r.code;
+    const heading =
+      r.manual_heading ??
+      (r.facing === null ? r.camera : (r.facing + 180) % 360);
     const match = place(net, point, heading);
     const direction: Marker["direction"] =
-      r.facing !== null
-        ? "feature"
-        : r.camera !== null
-          ? "camera"
-          : match.heading === null
-            ? "unknown"
-            : "estimate";
+      r.manual_heading !== null
+        ? "manual"
+        : r.facing !== null
+          ? "feature"
+          : r.camera !== null
+            ? "camera"
+            : match.heading === null
+              ? "unknown"
+              : "estimate";
     result.signs.push({
       ...point,
       value: r.value,
@@ -70,11 +76,9 @@ try {
       observed: r.last_seen_at?.toISOString() ?? null,
       direction,
       ...match,
+      ...(r.correction_id ? { correctionId: r.correction_id } : {}),
     });
   }
-  const bytes = Buffer.from(JSON.stringify(result));
-  await sql`insert into downloads(key,content) values('local/traffic.json',${bytes}) on conflict(key) do update set content=excluded.content,fetched_at=now() where downloads.content is distinct from excluded.content`;
-  await writeFile("public/traffic.json", bytes);
   const display = result.signs.filter((s) => s.code && supportedFace(s.code));
   console.log({
     records: result.signs.length,
@@ -83,6 +87,5 @@ try {
     limits: display.filter((s) => s.code?.startsWith("274")).length,
     lamps: result.lamps.length,
   });
-} finally {
-  await sql.end();
+  return result;
 }

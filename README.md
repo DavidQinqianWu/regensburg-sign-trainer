@@ -6,7 +6,7 @@ See the [development roadmap (中文)](docs/roadmap.md), [data and validation pl
 
 ## Run locally
 
-Use Node 24 and Docker Compose. Keep the existing .env file and its database password. On a new machine copy .env.example to .env and add a Mapillary Client Token for online imports.
+Use Node 24 and Docker Compose. If upgrading an existing installation on port 5438, follow [the migration guide](docs/postgis.md) **before** running the commands below. Keep the existing .env file and its database password. On a new machine copy .env.example to .env and add a Mapillary Client Token for online imports.
 
 ```sh
 npm install
@@ -21,16 +21,26 @@ Open [the road atlas](http://localhost:5173/?map), [3D](http://localhost:5173/) 
 - Drive with arrow keys. Release Down and press again to reverse. Space brakes, Q/E toggle indicators, H gives hints, R restarts and P pauses. The green line marks the requested exit. The eight exercises use selected local junctions. Free drive only checks turn indications near junctions.
 - Training heuristics sample the indicator at about 6 degrees of heading change, classify turns around 30 degrees and accept a stop up to 3 m before the model line. They cannot assess observation, other traffic or right of way. Traffic lights run on a simulated 24-second cycle. Speed signs are displayed without grading. See [StVO §9](https://www.gesetze-im-internet.de/stvo_2013/__9.html) and [§37](https://www.gesetze-im-internet.de/stvo_2013/__37.html).
 
+## Road preview
+
+Open [the Odessa-Ring roundabout](http://localhost:5173/?map&pilot=2) or choose a residential crossing, arterial, A 93 merge or A 93 exit. Click a road to inspect an approach, switch direction on a two-way road and start driving. The blue arrow is the start, green branches are modeled choices. Numbered ring exits start after the selected entrance. The map and driving HUD estimate distance along the road to the next matched junction.
+
+The routing graph uses exported OSM node order, access tags, directions and static turn restrictions through a single node. It models an ordinary passenger car without special access. It excludes conditional access and uncertain directions. Check `city.routing.unsupported` for lane-specific access, multi-way and conditional turn restrictions and unresolved references. These rules are not fully modeled. Split junction detection uses names, geometry and direction. Road geometry remains visible even where the car cannot start. Steering is free and the simulator does not enforce every restriction.
+
+In free drive the indicator check uses matched incoming and outgoing segments. It skips uncertain transitions and ordinary bends. Following a roundabout does not require a left indicator in the model. The exit check looks for the right indicator. Sparse, ambiguous or stale map data can still cause missed or incorrect feedback. The eight lessons retain their earlier scoring. Missing signs and simulated signals are unsuitable for navigation.
+
 ## Storage and recovery
 
-PostgreSQL 18 listens on 127.0.0.1 port 5438. Database sign_trainer, user trainer, password TRAINER_DB_PASSWORD in the ignored .env file. The Compose volume trainer-data persists across restarts. Avoid deleting the volume. The app does not schedule downloads or expire stored data.
+PostgreSQL 18 with PostGIS listens on 127.0.0.1 port 5439. Database sign_trainer, user trainer, password TRAINER_DB_PASSWORD in the ignored .env file. The Compose volume trainer-postgis persists across restarts. Avoid deleting the volume. The app does not schedule downloads or expire stored data.
 
 | Command | Purpose |
 | --- | --- |
-| `npm run db:up` | Generate a password if absent and start PostgreSQL |
+| `npm run db:up` | Generate a password if absent and start and migrate the spatial database |
+| `npm run db:migrate` | Apply pending migrations and verify migration history |
+| `npm run db:check` | Check spatial indexes and projection against a local sample |
 | `npm run data:sync` | Load local snapshots and fetch missing OSM, Mapillary and elevation entries, then regenerate the atlas |
 | `npm run data:offline` | Reprocess cached data with external downloads prohibited. Missing source entries fail the run |
-| `npm run data:export` | Regenerate public/city.json and public/traffic.json only from PostgreSQL |
+| `npm run data:export` | Publish both map layers and their manifest from PostgreSQL |
 | `npm run data:verify` | Compare files, road vertices, OSM identities, control links and Mapillary sign points with database records |
 | `npm run data:stats` | Local row counts, image coverage and database size |
 | `npm run data:photos` | Retry missing quiz JPEGs only. Requires Graph access |
@@ -58,3 +68,9 @@ The bounding box in src/config.ts spans 48.98–49.06 N and 12.03–12.18 E, inc
 - The [Mapillary photo quiz](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data) stores image IDs, boxes, camera poses and streets separately from image bytes. The local server saves available JPEGs, never signed URLs. The original bank has 225 questions with 224 distinct IDs. At initial import Graph returned no usable image URLs. A missing image cannot be reconstructed from a sign tile. The pre-existing quiz requires usable Graph responses or cached JPEGs.
 
 The downloads table stores response bytes and exported snapshots. Query mapillary_signs, mapillary_points, osm_features, quiz_questions and photos directly. The traffic_inventory view labels observations by source and category. The osm_road_controls view links OSM nodes to ways by node ID. Inspect source data before relying on any assignment to a lane.
+
+## Paired snapshots and corrections
+
+`npm run data:offline` checks the complete input list before importing. `npm run data:export` publishes city.json and traffic.json with a shared SHA-256 manifest in snapshot.json. The application fetches one specific version of both files and rejects mismatches. Static hosting requires HTTPS or localhost for Web Crypto. The database retains prior versions in map_snapshots. After an interrupted static export, run the export again before deploying all three files together. Keep the database private.
+
+Inspect source_provenance for source IDs and known observation and import times. Historical import times can be null. For an independently checked sign, insert its exported marker ID, evidence, and a code and/or approach heading (clockwise degrees from north) in sign_corrections. Set revoked_at to now() on that correction to undo it. Run the export after either action. Corrections persist across imports. They change the public marker and expose a correction ID, while the evidence text stays in PostgreSQL. Never add training variations to raw observations.

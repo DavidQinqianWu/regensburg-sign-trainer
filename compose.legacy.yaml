@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: sign_trainer
+      POSTGRES_USER: trainer
+      POSTGRES_PASSWORD: ${TRAINER_DB_PASSWORD:?Set TRAINER_DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5438:5432"
+    volumes:
+      - trainer-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trainer -d sign_trainer"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+volumes:
+  trainer-data:

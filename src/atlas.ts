@@ -1,23 +1,19 @@
+import { approachMap } from "./approaches.ts";
+import { installPicker } from "./roadPicker.ts";
 import "leaflet/dist/leaflet.css";
 import * as L from "leaflet";
 import { AREA, MAP_ATTRIBUTION } from "./config.ts";
-import {
-  clamp,
-  local,
-  mapPoint,
-  roadNetwork,
-  type MapData,
-  type Point,
-} from "./roads.ts";
+import { clamp, local, mapPoint, roadNetwork, type Point } from "./roads.ts";
 import { signFace, supportedFace } from "./roadSigns.ts";
-import type { Traffic } from "./traffic.ts";
+import { loadSnapshot } from "./snapshot.ts";
 import { SIGN_TYPES } from "./signs.ts";
 
 document.title = "Regensburg · 本地路网";
-const [city, traffic] = await Promise.all([
-  fetch("city.json").then((r) => r.json() as Promise<MapData>),
-  fetch("traffic.json").then((r) => r.json() as Promise<Traffic>),
-]);
+const { city, traffic } = await loadSnapshot().catch((error) => {
+  document.getElementById("map-status")!.textContent =
+    "地图版本加载失败，请刷新或运行 npm run data:export。";
+  throw error;
+});
 const net = roadNetwork(city);
 const ll = ([x, z]: Point): L.LatLngTuple => [
   49.028 - z / 111195,
@@ -33,6 +29,8 @@ L.control.zoom({ position: "bottomright" }).addTo(map);
 map.attributionControl.addAttribution(
   MAP_ATTRIBUTION + " · © Mapillary contributors CC BY-SA",
 );
+const model = approachMap(city, traffic);
+const picker = installPicker(map, net, ll, model);
 const status = document.getElementById("map-status")!;
 const observations = document.getElementById(
   "observations",
@@ -65,24 +63,13 @@ const ways = city.roads
     return { road, points, bounds: L.latLngBounds(points) };
   })
   .sort((a, b) => (a.road.layer ?? 0) - (b.road.layer ?? 0));
-function popup(
-  pt: L.LatLngExpression,
-  title: string,
-  detail: string,
-  href?: string,
-) {
+function popup(pt: L.LatLngExpression, title: string, detail: string) {
   const box = document.createElement("section");
   const bold = document.createElement("strong");
   bold.textContent = title;
   const desc = document.createElement("p");
   desc.textContent = detail;
   box.append(bold, desc);
-  if (href) {
-    const a = document.createElement("a");
-    a.textContent = "从这里开始驾驶 →";
-    a.href = href;
-    box.append(a);
-  }
   L.popup({ autoPan: false }).setLatLng(pt).setContent(box).openOn(map);
 }
 function redraw() {
@@ -127,21 +114,7 @@ function redraw() {
           index = s.i;
         }
       }
-      popup(
-        e.latlng,
-        r.name || "未命名道路",
-        [
-          r.roundabout ? "环岛" : "",
-          r.tunnel ? "隧道" : "",
-          r.bridge ? "桥梁" : "",
-          "OSM " + r.id,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        Number.isFinite(best) && !r.tunnel && r.kind !== "pedestrian"
-          ? "?way=" + r.id + "&segment=" + index + "&at=" + at.toFixed(2)
-          : undefined,
-      );
+      if (Number.isFinite(best)) picker.select(r.id, index, at);
     });
     const point = points[Math.floor(points.length / 2)]!;
     if (
@@ -202,11 +175,15 @@ function redraw() {
             s.id.startsWith("osm-") ? "OSM" : "Mapillary",
             s.observed?.slice(0, 10),
             street ? "邻近 " + street : "",
-            s.direction === "camera"
-              ? "照片视角"
-              : s.direction === "estimate"
-                ? "朝向估算"
-                : "朝向未知",
+            s.direction === "manual"
+              ? "人工修正朝向"
+              : s.direction === "feature"
+                ? "来源朝向"
+                : s.direction === "camera"
+                  ? "照片视角"
+                  : s.direction === "estimate"
+                    ? "朝向估算"
+                    : "朝向未知",
           ]
             .filter(Boolean)
             .join(" · "),
@@ -281,6 +258,7 @@ document
   .replaceChildren(...names.map((name) => new Option(name, name)));
 input.form!.onsubmit = (e) => {
   e.preventDefault();
+  picker.clear();
   const name = input.value.toLowerCase().trim();
   const target =
     names.find((n) => n.toLowerCase() === name) ??
@@ -297,8 +275,10 @@ input.form!.onsubmit = (e) => {
 };
 function cycle(id: string, points: Point[]) {
   let i = 0;
-  document.getElementById(id)!.onclick = () =>
+  document.getElementById(id)!.onclick = () => {
+    picker.clear();
     map.setView(ll(points[i++ % points.length]!), 19);
+  };
 }
 const rings = city.roads.filter((r) => r.roundabout);
 const centers: Point[] = [];
@@ -328,8 +308,20 @@ cycle(
   "stops",
   net.controls.filter((c) => c.stop).map((c) => c.point),
 );
-document.getElementById("extent")!.onclick = () =>
+document.getElementById("extent")!.onclick = () => {
+  picker.clear();
   map.fitBounds([
     [AREA.south, AREA.west],
     [AREA.north, AREA.east],
   ]);
+};
+document.getElementById("coverage")!.textContent =
+  centers.length +
+  " 个环岛 · " +
+  model.junctions.rings.filter((r) => r.closed).length +
+  " 个可完整绕行";
+const selected = new URLSearchParams(location.search).get("pilot");
+if (selected !== null)
+  document
+    .querySelectorAll<HTMLButtonElement>("#pilots button")
+    [Number(selected)]?.click();

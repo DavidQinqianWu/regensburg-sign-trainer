@@ -1,3 +1,4 @@
+import type { RoutingData } from "./routing.ts";
 import type { Question } from "./types.ts";
 export type Point = [number, number];
 export type Road = {
@@ -23,7 +24,12 @@ export type Road = {
     node?: number;
   }[];
 };
-export type MapData = { roads: Road[]; heights: number[][]; origin?: Point };
+export type MapData = {
+  roads: Road[];
+  heights: number[][];
+  origin?: Point;
+  routing?: RoutingData;
+};
 export const width = 3.35;
 export const clamp = (n: number, min: number, max: number) =>
   Math.max(min, Math.min(max, n));
