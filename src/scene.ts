@@ -1,3 +1,4 @@
+import { createTrainingCar } from "./trainingCar.ts";
 import * as T from "three";
 import { signFace, supportedFace } from "./roadSigns.ts";
 import { createRoadCutaway, roadLayer } from "./roadVisibility.ts";
@@ -41,11 +42,10 @@ export async function createScene(
     w: number,
     h: number,
     d: number,
-    geo: T.BufferGeometry = cube,
   ) {
     if (!materials.has(color))
       materials.set(color, new T.MeshStandardMaterial({ color }));
-    const m = new T.Mesh(geo, materials.get(color));
+    const m = new T.Mesh(cube, materials.get(color));
     m.position.set(x, y, z);
     m.scale.set(w, h, d);
 
@@ -350,100 +350,8 @@ export async function createScene(
       );
     }
   }
-  const car = new T.Group();
+  const { car, updateLights } = createTrainingCar();
   scene.add(car);
-  const paint = 0xffb312,
-    glass = 0x163146,
-    trim = 0x202530;
-  const wheel = new T.CylinderGeometry(0.5, 0.5, 1, 24);
-  for (const s of [-1, 1]) {
-    for (const z of [-1.34, 1.34]) {
-      shape(
-        car,
-        0x191c22,
-        s * 0.91,
-        0.35,
-        z,
-        0.71,
-        0.26,
-        0.71,
-        wheel,
-      ).rotation.z = Math.PI / 2;
-      shape(
-        car,
-        0x969da4,
-        s * 1.05,
-        0.35,
-        z,
-        0.46,
-        0.02,
-        0.46,
-        wheel,
-      ).rotation.z = Math.PI / 2;
-    }
-    shape(car, paint, s * 1.03, 1, -0.62, 0.31, 0.16, 0.21);
-  }
-  shape(car, trim, 0, 0.49, 0, 1.95, 0.36, 4.24);
-  shape(car, paint, 0, 0.78, 0, 1.98, 0.65, 4.27);
-  shape(car, paint, 0, 1.05, 0, 1.92, 0.21, 4.12);
-  shape(car, glass, 0, 1.36, 0.1, 1.74, 0.56, 2.26);
-  for (const s of [-1, 1]) {
-    shape(car, glass, 0, 1.37, 0.1 + s * 1.27, 1.75, 0.8, 0.1).rotation.x =
-      s * 0.77;
-    shape(car, paint, s * 0.86, 1.37, 1.37, 0.13, 0.81, 0.15).rotation.x = 0.77;
-    shape(car, trim, s * 0.875, 1.37, 0.03, 0.045, 0.58, 0.12);
-    shape(car, white, s * 0.65, 0.83, -2.14, 0.55, 0.21, 0.03);
-    shape(car, trim, s * 0.65, 0.91, 2.145, 0.65, 0.25, 0.04);
-    shape(car, trim, s * 0.72, 0.36, 2.14, 0.32, 0.11, 0.08);
-  }
-  shape(car, paint, 0, 1.68, 0.09, 1.78, 0.13, 2.24);
-  shape(car, paint, 0, 1.65, 1.24, 1.85, 0.1, 0.26);
-  shape(car, trim, 0, 0.52, 2.15, 1.91, 0.105, 0.05);
-  const lights = new T.MeshBasicMaterial({ color: 0xc41c23 });
-  for (const x of [-0.65, 0.65]) {
-    const light = new T.Mesh(cube, lights);
-    light.position.set(x, 0.92, 2.18);
-    light.scale.set(0.55, 0.135, 0.04);
-    car.add(light);
-  }
-  const plate = document.createElement("canvas");
-  plate.width = 320;
-  plate.height = 72;
-  const ctx = plate.getContext("2d")!;
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, 320, 72);
-  ctx.fillStyle = "#0554bb";
-  ctx.fillRect(0, 0, 29, 72);
-  ctx.fillStyle = "#101520";
-  ctx.font = "bold 55px Arial";
-  ctx.fillText("R • ST 26", 45, 56);
-  const tag = new T.Mesh(
-    new T.PlaneGeometry(0.76, 0.17),
-    new T.MeshBasicMaterial({ map: new T.CanvasTexture(plate) }),
-  );
-  tag.position.set(0, 0.72, 2.17);
-  car.add(tag);
-
-  const blinkers = [-1, 1].map((s) => {
-    const mat = new T.MeshBasicMaterial({ color: 0xffab00 });
-    const lamp = new T.Mesh(cube, mat);
-    lamp.scale.set(0.29, 0.17, 0.05);
-    lamp.position.set(0.84 * s, 0.93, 2.21);
-    car.add(lamp);
-    return lamp;
-  });
-  const shadow = new T.Mesh(
-    new T.CircleGeometry(1, 32),
-    new T.MeshBasicMaterial({
-      color: 0x172030,
-      transparent: true,
-      opacity: 0.45,
-    }),
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.065;
-  shadow.scale.set(1.3, 2.65, 1);
-  car.add(shadow);
   let previous = "";
   function resize() {
     previous = "";
@@ -485,8 +393,7 @@ export async function createScene(
       (height(move(p, yaw, 2)) - height(move(p, yaw, -2))) / 4,
     );
     car.rotation.set(pitch, -yaw, 0, "YXZ");
-    lights.color.set(braking ? 0xff4937 : 0xb41016);
-    blinkers.forEach((lamp, i) => (lamp.visible = blink === i * 2 - 1));
+    updateLights(braking, blink);
     for (const lamp of lamps) {
       const active = Math.abs(Math.cos(lamp.yaw - approach)) > 0.707;
       const state = active ? phase : opposite;
@@ -500,7 +407,7 @@ export async function createScene(
       });
     }
     for (const marker of undirected) marker.rotation.y = -yaw;
-    const back = move(p, yaw, -8.8);
+    const back = move(p, yaw, camera.aspect < 1 ? -9.65 : -8.8);
     camera.position.set(back[0], y + 4.3, back[1]);
     camera.rotation.set(-0.205 + pitch * 0.45, -yaw, 0, "YXZ");
     renderer.render(scene, camera);

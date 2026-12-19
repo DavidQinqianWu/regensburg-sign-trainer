@@ -1,5 +1,8 @@
 // One place for every tunable value. Used by the browser app and the Node build script.
 
+/** Training vehicle bumper-to-bumper length in metres. */
+export const CAR_LENGTH = 4.28;
+
 /** Area of the question bank: the city of Regensburg (the TÜV exam area). */
 export const AREA = { south: 48.98, west: 12.03, north: 49.06, east: 12.18 } as const;
 
