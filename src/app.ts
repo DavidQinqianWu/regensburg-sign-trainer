@@ -5,7 +5,7 @@ const params = new URLSearchParams(location.search);
 const showroom = params.has("car");
 // Only carry practice settings between the two pages, even on old deep links.
 const settings = new URLSearchParams();
-for (const key of ["density", "feedback", "view"]) {
+for (const key of ["density", "feedback", "view", "street"]) {
   const value = params.get(key);
   if (value !== null) settings.set(key, value);
 }
@@ -24,8 +24,20 @@ if (showroom) {
     document.getElementById("car-status")!.textContent =
       "无法加载车模，请检查浏览器是否支持 WebGL 2。";
   }
+} else if (params.has("city")) {
+  document.title = "彩虹城 · 交通图";
+  document.querySelector<HTMLElement>("#city-plan")!.hidden = false;
+  const link = document.querySelector<HTMLAnchorElement>("#city-link")!;
+  link.textContent = "进入 3D 路面";
+  link.title = "回到彩虹城模拟练习";
+  link.href = settings.size ? "?" + settings : "./";
+  document.getElementById("tools")!.replaceChildren(link);
+  await import("./cityPlan.ts");
 } else {
   document.querySelector<HTMLElement>("#drive")!.hidden = false;
+  if (settings.size)
+    document.querySelector<HTMLAnchorElement>("#city-link")!.href =
+      "?city&" + settings;
   if (settings.size)
     document.querySelector<HTMLAnchorElement>("#car-link")!.href =
       "?car&" + settings;

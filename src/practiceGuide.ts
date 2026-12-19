@@ -14,7 +14,7 @@ import {
 const preview = 70;
 const free = () => ({ direction: "自由驾驶", path: [] as Point[] });
 
-export function practiceGuide(net: Network) {
+export function practiceGuide(net: Network, street?: string | null) {
   // The two passes through the signalised crossing belong to different
   // legs. Use the shared nodes of practiceMap, not street names or sizes.
   const [south, north, across, outer, ring, northEnd] = net.roads;
@@ -52,7 +52,44 @@ export function practiceGuide(net: Network) {
     }
     return segments.reverse();
   }
-  const route = [
+  // Street previews can start on the approach across the junction. Route
+  // through to the selected street instead of following the default lap.
+  const inspection = () => {
+    if (street === "stone") {
+      const target = net.roads.find((r) => r.id === 10)!;
+      return [
+        ...leg(
+          across,
+          across.points.slice(0, zebra + 1).reverse(),
+          "直行进入石板巷",
+        ),
+        ...leg(
+          target,
+          target.points.toReversed(),
+          "驶出交通安宁区",
+          "步行速度 · 注意行人",
+        ),
+      ];
+    }
+    if (street === "garden") {
+      const school = net.roads.find((r) => r.id === 7)!,
+        target = net.roads.find((r) => r.id === 11)!;
+      return [
+        ...leg(school, school.points.slice(-3), "直行进入花园街"),
+        ...leg(target, target.points.slice(0, 3), "留意右侧南苑街来车"),
+      ];
+    }
+    if (street === "alley") {
+      const target = net.roads.find((r) => r.id === 9)!;
+      const gate = shared(outer, target.points[0]!);
+      return [
+        ...leg(outer, outer.points.slice(gate - 1, gate + 1), "右转进入月牙巷"),
+        ...leg(target, target.points, "出巷让行", "沿单行道行驶"),
+      ];
+    }
+  };
+  const approach = inspection();
+  const route = approach ?? [
     ...leg(south, south.points, "建议走右道直行"),
     ...leg(north, north.points, "左道结束 · 留意合流"),
     ...leg(northEnd, northEnd.points, "STOP 停稳后右转"),
@@ -78,7 +115,11 @@ export function practiceGuide(net: Network) {
     ),
   ];
   if (
-    route.some((s, i) => distance(s.b, route[(i + 1) % route.length]!.a) > 1e-4)
+    route.some(
+      (s, i) =>
+        (i + 1 < route.length || !approach) &&
+        distance(s.b, route[(i + 1) % route.length]!.a) > 1e-4,
+    )
   )
     return free;
 
@@ -108,6 +149,7 @@ export function practiceGuide(net: Network) {
     const path = [move(start.a, start.yaw, at)];
     let remaining = preview;
     for (let i = 0; i < route.length && remaining > 0; i++) {
+      if (approach && index + i >= route.length) break;
       const s = route[(index + i) % route.length]!;
       const take = Math.min(remaining, s.length - at);
       if (take > 1e-6) path.push(move(s.a, s.yaw, at + take));

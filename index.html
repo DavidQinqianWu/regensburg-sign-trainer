@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>模拟练习 · Regensburg 路考训练</title>
+    <title>彩虹城 · 模拟练习</title>
   </head>
   <body>
     <header>
@@ -16,9 +16,10 @@
             stroke="#1762ec"
             stroke-width="2"
           /></svg
-        >Regensburg<span>路考训练</span>
+        >彩虹城<span>模拟路网</span>
       </div>
       <div id="tools">
+        <a id="city-link" href="?city" title="查看彩虹城交通图">交通图</a>
         <button
           id="camera"
           aria-label="驾驶员视角"
@@ -50,6 +51,38 @@
         </button>
       </div>
     </header>
+    <main id="city-plan" hidden>
+      <aside>
+        <h1>路网总览</h1>
+        <p id="city-counts"></p>
+        <nav id="districts" aria-label="查看路段"></nav>
+        <div id="street-detail" aria-live="polite"></div>
+        <footer>
+          <p>参考雷根斯堡的路型、坡度与标志。街道和牌位均为模拟。</p>
+          <a href="https://osm.org/copyright" target="_blank" rel="noopener"
+            >© OpenStreetMap</a
+          >
+          · © Mapillary contributors CC BY-SA
+        </footer>
+      </aside>
+      <section id="map-panel" aria-label="彩虹城交通图">
+        <canvas
+          id="city-canvas"
+          tabindex="0"
+          aria-label="拖动或按方向键移动，滚轮或加减键缩放，点击路牌查看详情"
+        ></canvas>
+        <div id="map-layers">
+          <button id="show-signs" aria-pressed="true">路牌</button>
+          <button id="show-flow" aria-pressed="true">行驶方向</button>
+        </div>
+        <div id="map-zoom">
+          <button id="zoom-in" aria-label="放大">+</button>
+          <button id="zoom-out" aria-label="缩小">−</button>
+          <button id="fit-city" aria-label="全图">全图</button>
+        </div>
+        <output id="sign-detail" hidden></output>
+      </section>
+    </main>
     <main id="showroom" hidden>
       <canvas
         id="car-stage"
@@ -160,7 +193,7 @@
         ><button id="end">结束复盘</button>
       </div>
       <small id="drive-source">
-        <span>参考雷根斯堡路网 · 模拟道路与配时</span>
+        <span>彩虹城 · 参考雷根斯堡路网 · 模拟道路与配时</span>
         <span
           ><a href="https://osm.org/copyright" target="_blank" rel="noopener"
             >© OpenStreetMap</a

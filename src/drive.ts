@@ -11,8 +11,9 @@ import {
 } from "./roads.ts";
 import { DrivingSession, drivingInput } from "./drivingSession.ts";
 import { CAR_LENGTH } from "./config.ts";
-import { SIGN_TYPES } from "./signs.ts";
+import { signLabel } from "./signs.ts";
 import { practiceMap } from "./practiceMap.ts";
+import { approachControl, streetStart } from "./cityStreets.ts";
 import { buildControlGroups } from "./controlGroups.ts";
 import { createSignalCycle, signalStatus } from "./signalCycle.ts";
 import { practiceGuide } from "./practiceGuide.ts";
@@ -28,20 +29,22 @@ import { driveOptions, installOptions } from "./driveOptions.ts";
 import { showReport } from "./report.ts";
 const el = (id: string) => document.getElementById(id)!;
 const options = driveOptions(new URLSearchParams(location.search));
-const { city, traffic, version, start } = practiceMap();
+const { city, traffic, version, start: defaultStart } = practiceMap();
 const net = roadNetwork(city),
   model = approachMap(city, traffic);
 const { junctions, preview } = model;
 const controls = buildControlGroups(model, traffic);
+const street = new URLSearchParams(location.search).get("street");
+const start = streetStart(net, street) ?? defaultStart;
 const firstSignal = net.controls.find(
-  (c) => c.road.id === start.way && !c.stop && !c.giveWay,
+  (c) => c.road.id === defaultStart.way && !c.stop && !c.giveWay,
 )!;
 const activeCycle = createSignalCycle(controls, 0, {
   ...firstSignal,
   rotation: "equal",
 });
 const scene = await createScene(el("world") as HTMLCanvasElement, net, traffic);
-const guide = practiceGuide(net);
+const guide = practiceGuide(net, street);
 const keys = new Set<string>();
 const radar = (el("radar") as HTMLCanvasElement).getContext("2d")!;
 const byRoad = new Map(city.roads.map((r) => [r.id, r]));
@@ -380,17 +383,7 @@ function display(frame?: Frame) {
   const blink = time % 0.8 < 0.42;
 
   const front = move(p, yaw, CAR_LENGTH / 2);
-  const signal = net.controls.find((s) => {
-    if (Math.cos(yaw - s.yaw) < 0.9) return false;
-    const { ahead } = local(front, s.point, s.yaw);
-    const { right } = local(p, s.point, s.yaw);
-    return (
-      ahead <= 0 &&
-      ahead >= -60 &&
-      right >= s.edge - s.lanes * laneWidth(s.road) &&
-      right <= s.edge
-    );
-  });
+  const signal = approachControl(net, p, front, yaw);
   const position = signal && local(front, signal.point, signal.yaw);
   const practiceLine = position && -position.ahead;
   const lane =
@@ -467,8 +460,13 @@ function display(frame?: Frame) {
   el("instruction").textContent = frame?.instruction ?? instruction();
 
   const route = guide(p, yaw, currentRoad);
-  const leftOnly = signal?.turn?.[lane ?? -1] === "left";
-  el("direction").textContent = leftOnly ? "当前车道仅可左转" : route.direction;
+  const turn = signal?.turn?.[lane ?? -1];
+  el("direction").textContent =
+    turn === "left"
+      ? "当前车道仅可左转"
+      : turn === "right"
+        ? "当前车道仅可右转"
+        : route.direction;
   el("distance").textContent =
     practiceLine !== undefined
       ? "车头距线 " +
@@ -483,11 +481,10 @@ function display(frame?: Frame) {
     el(id).classList.toggle("on", on);
     el(id).classList.toggle("flash", on && blink);
   }
-  const sign = photo
-    ? (SIGN_TYPES.find((s) => s.code === photo?.code)?.zh ??
-        (photo.code === "merge-right"
-          ? "左侧车道即将结束，留意右侧合流"
-          : "注意前方路牌")) + "。"
+  const sign = photo?.code
+    ? (photo.code === "merge-right"
+        ? "左侧车道即将结束，留意右侧合流"
+        : (photo.stack ?? [photo.code]).map(signLabel).join(" · ")) + "。"
     : "";
   const errors =
     !options.feedback && !frame
@@ -498,7 +495,9 @@ function display(frame?: Frame) {
 
   const cue = signal?.stop
     ? "请在停止线前完全停稳。"
-    : "小地图绿线为建议路线，可自由转向。";
+    : turn === "left" || turn === "right"
+      ? ""
+      : "小地图绿线为建议路线，可自由转向。";
   el("notice").textContent =
     errors.map((e) => e.message).join("\n") ||
     (hint && !frame ? sign + cue : "");
@@ -507,7 +506,7 @@ function display(frame?: Frame) {
   buttons.forEach((b) =>
     b.classList.toggle("down", pressed.has(b.dataset.key!)),
   );
-  drawMap(p, yaw, leftOnly ? [] : route.path);
+  drawMap(p, yaw, turn === "left" || turn === "right" ? [] : route.path);
 }
 let last = performance.now();
 function frame(now: number) {

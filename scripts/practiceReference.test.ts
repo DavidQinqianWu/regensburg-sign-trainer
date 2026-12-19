@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { practiceMap, practiceReference } from "../src/practiceMap.ts";
 import { derivePracticeReference } from "../src/practiceReference.ts";
 import { distance, mapPoint, type MapData } from "../src/roads.ts";
+import { signLabel } from "../src/signs.ts";
+import { supportedFace } from "../src/roadSigns.ts";
 import type { Traffic } from "../src/traffic.ts";
 
 const city: MapData = JSON.parse(readFileSync("public/city.json", "utf8"));
@@ -26,15 +28,23 @@ test("the packaged course matches the offline reference without presenting pract
     assert.equal(marker.observed, null);
     assert.equal(marker.direction, "manual");
     for (const code of marker.stack ?? [marker.code!]) {
-      if (code === "merge-right" || code === "222") {
+      if (code === "merge-right") {
         assert.equal(marker.value, "practice:simulated");
+        continue;
+      }
+      if (code === "265-3.8") {
+        assert.equal(
+          marker.value,
+          "practice:" + ref.signs["265"]!.id + "-simulated",
+        );
         continue;
       }
       assert.ok(marker.value.includes(ref.signs[code]!.id));
       codes.add(code);
     }
   }
-  assert.deepEqual(codes, new Set(Object.keys(ref.signs)));
+  for (const code of ["205", "206", "215", "222", "274-30", "306", "350"])
+    assert.ok(codes.has(code));
 });
 
 test("reference measurements use connected OSM ways and a three-entry closed ring", () => {
@@ -58,10 +68,43 @@ test("reference measurements use connected OSM ways and a three-entry closed rin
     assert.ok(Math.abs(link.metres - length) < 0.05);
   }
 });
-test("the six sign faces retain their source records independently of ring geometry", () => {
-  assert.equal(Object.keys(ref.signs).length, 6);
+test("catalogue counts cover every coded snapshot marker including supplementary plates", () => {
+  const codes = new Set(
+    traffic.signs.flatMap((s) => s.stack ?? (s.code ? [s.code] : [])),
+  );
+  assert.deepEqual(new Set(Object.keys(ref.signs)), codes);
+  assert.equal(ref.signRecords, traffic.signs.length);
+  assert.equal(
+    Object.values(ref.signs).reduce((n, s) => n + s.mainCount, 0),
+    traffic.signs.filter((s) => s.code).length,
+  );
   for (const [code, s] of Object.entries(ref.signs)) {
-    const marker = traffic.signs.find((m) => m.id === s.id && m.code === code)!;
+    assert.equal(
+      s.count,
+      traffic.signs.filter((m) => m.code === code || m.stack?.includes(code))
+        .length,
+    );
+    assert.equal(
+      s.mainCount,
+      traffic.signs.filter((m) => m.code === code).length,
+    );
+    assert.notEqual(signLabel(code), "未识别标志");
+    // The local height-limit detections have no measured height.
+    assert.equal(supportedFace(code), code !== "265", code);
+  }
+  assert.deepEqual(
+    derivePracticeReference(city, {
+      ...traffic,
+      signs: traffic.signs.toReversed(),
+    }).signs,
+    ref.signs,
+  );
+});
+test("source records are retained independently of the simulated sign geometry", () => {
+  for (const [code, s] of Object.entries(ref.signs)) {
+    const marker = traffic.signs.find((m) => m.id === s.id)!;
+    assert.ok(marker.code === code || marker.stack?.includes(code));
+    assert.equal(s.way, marker.candidateWay);
     assert.equal(s.direction, marker.direction);
     assert.equal(s.observed, marker.observed);
     assert.deepEqual(s.point, mapPoint(marker));

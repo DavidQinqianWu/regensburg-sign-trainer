@@ -1,10 +1,12 @@
-import { laneArrows, zebraOffsets } from "./roadPaint.ts";
+import { practiceMarkings } from "./practiceMarkings.ts";
 import { laneWidth } from "./lanes.ts";
 import { createTrainingCar } from "./trainingCar.ts";
 import { driverCabin, headTurn } from "./driverView.ts";
 import { practiceSurface } from "./practiceSurface.ts";
 import { practicePark } from "./practicePark.ts";
-import { practiceSignalPole } from "./practiceMap.ts";
+import { passage, practiceSignalPole } from "./practiceMap.ts";
+import { practiceBridge } from "./practiceBridge.ts";
+import { cityPaths } from "./cityPaths.ts";
 import * as T from "three";
 import { signFace, supportedFace } from "./roadSigns.ts";
 import {
@@ -34,7 +36,7 @@ export async function createScene(
 
   scene.background = new T.Color(0xb4dcf6);
   scene.fog = new T.FogExp2(0xd9edf4, 0.011);
-  scene.add(practicePark(net, traffic));
+  scene.add(practicePark(net, traffic), practiceBridge(net, passage));
   const camera = new T.PerspectiveCamera(54, 1, 0.1, 320);
   const sun = new T.DirectionalLight(0xffefd6, 2.25);
   sun.position.set(-38, 63, 29);
@@ -125,7 +127,24 @@ export async function createScene(
   }[] = [];
   const city = new T.Group();
   scene.add(city);
-  const { asphalt, pavements, lines, curbs } = practiceSurface(net);
+  const { asphalt, pavements, lines, curbs, island, shared } =
+    practiceSurface(net);
+  const { cycle, dashes, walkway } = cityPaths(net);
+  pavements.push(...walkway);
+  lines.push(...dashes);
+  const paint = practiceMarkings(net, traffic);
+  for (const mesh of [
+    asphalt,
+    pavements,
+    lines,
+    curbs,
+    island,
+    paint,
+    cycle,
+    shared,
+  ])
+    for (let i = 0; i < mesh.length; i += 3)
+      mesh[i + 1] = mesh[i + 1]! + height([mesh[i]!, mesh[i + 2]!]);
   const ground: number[] = [];
   function quad(
     out: number[],
@@ -137,85 +156,19 @@ export async function createScene(
   ) {
     for (const p of [a, b, c, c, d, a]) out.push(p[0], height(p) + dy, p[1]);
   }
-  quad(ground, [-450, -450], [450, -450], [450, 450], [-450, 450], -0.16);
-  function strip(
-    out: number[],
-    p: Point,
-    yaw: number,
-    from: number,
-    to: number,
-    offset: number,
-    w: number,
-  ) {
-    const l = offset - w / 2,
-      r = offset + w / 2;
-    quad(
-      out,
-      move(p, yaw, from, l),
-      move(p, yaw, from, r),
-      move(p, yaw, to, r),
-      move(p, yaw, to, l),
-      0.045,
-    );
-  }
-
-  // Paint only actual lane movements. A right branch meets the straight shaft.
-  for (const road of net.roads) {
-    const arrows = laneArrows(road);
-    for (const c of net.controls) {
-      if (c.road !== road || c.stop || c.giveWay || c.turn?.length) continue;
-      arrows.push({
-        point: move(c.point, c.yaw, -12, c.edge - laneWidth(road) / 2),
-        yaw: c.yaw,
-        paths: [-Math.PI / 2, 0, Math.PI / 2],
-        scale: 0.9,
-      });
-    }
-    for (const { point: base, yaw, paths, scale } of arrows) {
-      strip(lines, base, yaw, -2.3, 0.14, 0, 0.2);
-      for (const turn of paths) {
-        const angle = yaw + turn;
-        const len = turn === 0 ? 2.45 : 1.26 * scale;
-        const origin = turn === 0 ? base : move(base, yaw, 0.12);
-        strip(lines, origin, angle, -0.08, len - 0.57 * scale, 0, 0.2);
-        const tip = move(origin, angle, len);
-        const tail = move(tip, angle, -0.71 * scale);
-        quad(
-          lines,
-          tip,
-          tip,
-          move(tail, angle, 0, 0.39 * scale),
-          move(tail, angle, 0, -0.39 * scale),
-          0.045,
-        );
-      }
-    }
-  }
-  for (const marker of traffic.signs.filter((s) => s.code === "merge-right")) {
-    const road = net.roads.find((r) => r.id === marker.candidateWay)!;
-    const yaw = ((marker.heading ?? 0) * Math.PI) / 180;
-    const end = road.points.at(-2)!;
-    for (const d of [22, 8]) {
-      const base = move(end, yaw, -d);
-      strip(lines, base, yaw, -2.4, -0.14, 0, 0.2);
-      const angle = yaw + 0.51;
-      strip(lines, base, angle, -0.23, 1.62, 0, 0.2);
-      const tip = move(base, angle, 2.38);
-      quad(
-        lines,
-        tip,
-        tip,
-        move(tip, angle, -0.98, 0.44),
-        move(tip, angle, -0.98, -0.44),
-        0.045,
-      );
-    }
-  }
-  for (const { point, yaw, zebra, road } of net.crossings) {
-    if (!zebra) continue;
-    for (const offset of zebraOffsets(road))
-      strip(lines, point, yaw, -1.5, 1.5, offset, 0.5);
-  }
+  // Keep the horizon beyond the camera even on the outermost bend.
+  const bounds = new T.Box2();
+  for (const road of net.roads)
+    for (const [x, z] of road.points) bounds.expandByPoint(new T.Vector2(x, z));
+  const { min, max } = bounds.expandByScalar(camera.far + 12);
+  quad(
+    ground,
+    [min.x, min.y],
+    [max.x, min.y],
+    [max.x, max.y],
+    [min.x, max.y],
+    -0.16,
+  );
   function board(p: Point, yaw: number, stack: string[], y: number) {
     const group = new T.Group();
     group.position.set(p[0], height(p), p[1]);
@@ -240,11 +193,20 @@ export async function createScene(
   for (const q of traffic.signs) {
     if (!q.code || !boards.has(q.code)) continue;
     const island = q.code === "222";
+    // Keep the yield triangle in sight above the preceding zone-end sign.
+    const zoneExit =
+      q.code === "205" &&
+      net.roads.some(
+        (r) =>
+          r.id === q.candidateWay &&
+          (r.kind === "living_street" ||
+            r.rules?.["maxspeed:type"] === "DE:zone30"),
+      );
     const marker = board(
       mapPoint(q),
       ((q.heading ?? 0) * Math.PI) / 180,
       q.stack ?? [q.code],
-      island ? 1.45 : 2.15,
+      island ? 1.45 : zoneExit ? 3.45 : 2.15,
     );
     if (island) {
       marker.scale.setScalar(0.78);
@@ -267,21 +229,7 @@ export async function createScene(
     turn,
   } of net.controls) {
     const width = laneWidth(road);
-    if (giveWay) {
-      for (let d = 0.5; d < lanes * width; d += 0.68)
-        strip(lines, p, yaw, -0.32, 0, edge - d, 0.39);
-      continue;
-    }
-    strip(
-      lines,
-      p,
-      yaw,
-      -0.37,
-      0,
-      edge - (lanes * width) / 2,
-      lanes * width - 0.58,
-    );
-    if (stop) continue;
+    if (stop || giveWay) continue;
     const side = practiceSignalPole(p, yaw, edge);
     const group = new T.Group();
     group.position.set(side[0], height(side), side[1]);
@@ -342,9 +290,13 @@ export async function createScene(
   for (const [vertices, color] of [
     [ground, 0x9dbc82],
     [asphalt, 0x545e68],
+    [shared, 0xa48e7e],
+    [cycle, 0xb94840],
+    [island, 0x598841],
     [pavements, 0xbeb9ad],
     [curbs, 0xe2dfd4],
     [lines, white],
+    [paint, white],
   ] as const) {
     if (!vertices.length) continue;
     const geo = new T.BufferGeometry();

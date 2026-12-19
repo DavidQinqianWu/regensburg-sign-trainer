@@ -62,6 +62,25 @@ header {
 .help {
   gap: 9px;
 }
+#city-link {
+  color: #155eca;
+  text-decoration: none;
+  font:
+    600 14px system-ui,
+    sans-serif;
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: #eaf3ff;
+}
+#city-link:hover {
+  background: #d6e8ff;
+}
+@media (max-width: 450px) {
+  #city-link {
+    font-size: 12px;
+    padding: 7px;
+  }
+}
 #tools button,
 .help button,
 #overlay button {

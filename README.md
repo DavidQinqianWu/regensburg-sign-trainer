@@ -1,11 +1,12 @@
 # Regensburg sign trainer
 
-One continuous 3D driving practice loop inspired by Regensburg street layouts and sign examples. All streets, sign placements, road markings and light timings in the exercise are simulated. The route has no real-world location or official test status.
+彩虹城 (Rainbow City) is a compact, fictional street network inspired by Regensburg. The 2.65 km network has 11 named roads and 15 junctions, counting the roundabout once. Street layout, sign placement, grades and signal timings are simulated. The city has no real-world location or official test status.
 
 ## Run locally
 
-Use Node 24, run `npm ci` and `npm run dev`, then open [模拟练习](http://localhost:5173/). The drive uses a bundled course and needs no database, map download or API token. Older quiz, atlas and driving mode links open the same practice drive. The [car viewer](http://localhost:5173/?car) is still available.
+Use Node 24, run `npm ci` and `npm run dev`, then open the [traffic map](http://localhost:5173/?city) or [3D streets](http://localhost:5173/). Both use a bundled course and need no database, map download or API token. Older quiz, atlas and driving mode links open the same practice drive. The [car viewer](http://localhost:5173/?car) is still available.
 
+- Use the traffic map to inspect 12 locations. Click a sign to see its meaning and approach direction. Choose a street in the sidebar and use the header link to enter 3D at the blue arrow. The plan and street view share the road surface and paint geometry.
 - Start in the through/right lane. The left arrow has its own signal. The through lane first turns green eight simulation seconds after restart, even if the car is stationary. Stop-line feedback, the dashboard, both lamp heights, background traffic and replay use the same lane clocks.
 - Follow the green line on the minimap or take a detour. The optional loop passes a lane drop, a STOP junction, a three-arm roundabout and a zebra crossing. It reconnects to the start without selecting a new task. Speed signs are visible without speed grading.
 - Use arrow keys to drive, Space to brake, Q/E for indicators and V for the camera. Hold A/S/D for the mirrors and Z/C for shoulder checks. H shows hints, R restarts and P pauses. Settings control traffic density and live feedback. End a drive to review or replay actions until restart or navigation. See the [driving guide in Chinese](docs/driving.md).
@@ -14,7 +15,9 @@ The original Three.js model follows the [first-generation BMW iX3 dimensions](ht
 
 ## Course references
 
-`npm run data:practice` verifies the paired local snapshot in `public/` and regenerates `src/course.json` offline. The script checks selected OSM connections, controls and six Mapillary sign examples. An incompatible source refresh fails visibly for review. The street plan in `src/practiceMap.ts` uses selected dimensions and patterns, including the 116 m block and an enlarged three-entry ring. Sign codes refer to examples independently of their newly authored positions. The layout also draws on user-provided visual references for lane arrows, light heads, the splitter island and a merge. No photos or city-wide map geometry are loaded by the practice page.
+`npm run data:practice` verifies the paired local snapshot in `public/` and regenerates `src/course.json` offline. It checks selected OSM connections, traffic controls and pinned sign examples, then groups the local sign records by code. A change to a required reference fails the check for review. The street plan in `src/practiceMap.ts` uses a 116 m block, an enlarged three-entry ring, a one-way street and gradients sampled along two roads. The 85 sign faces draw on 23 locally observed types plus a simulated lane merge. The bridge limit of 3.8 m is a training value, independent of the height-limit detections. See the [local inventory](docs/city-inventory.md) for counts, examples and limitations. User-provided street views informed the lane arrows, light heads, splitter island and merge. The page loads no street photos or city-wide map geometry.
+
+`npm test` checks directed reachability, lane connections, turn clearances, ring entries and exits, marking positions, sign sightlines and the small scenery budget. Keep these checks in place when extending the city.
 
 The original import, comparison and validation tools remain available for data work. The [pilot comparisons](docs/pilots/README.md), [traffic inventory](docs/traffic-rules.md) and [previous roadmap](docs/roadmap.md) describe that mapped dataset and earlier prototypes.
 

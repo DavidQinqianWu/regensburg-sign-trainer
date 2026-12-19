@@ -1,0 +1,307 @@
+#city-plan {
+  display: grid;
+  height: calc(100dvh - var(--header));
+  grid-template-columns: clamp(256px, 24vw, 340px) 1fr;
+  color: var(--ink);
+  border-top: 1px solid #dfe6ef;
+}
+#city-plan aside {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 28px clamp(16px, 2vw, 32px) 16px;
+  overflow: auto;
+  box-shadow: 4px 0 18px #324b6520;
+  z-index: 1;
+}
+#city-plan h1 {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+#city-counts {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #526680;
+}
+#districts {
+  display: grid;
+  gap: 4px;
+  padding: 6px 0;
+}
+#districts button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  background: transparent;
+  border: none;
+  font-weight: 600;
+  font-size: 15px;
+  padding: 10px 11px;
+  color: #273a53;
+}
+#districts button:hover {
+  background: #f1f5fa;
+}
+#districts button[aria-pressed="true"] {
+  background: #e9f2ff;
+  color: #0e56cc;
+}
+#districts canvas {
+  width: 27px;
+  height: 27px;
+}
+#districts button::after {
+  content: "";
+  margin-left: auto;
+  color: #8295af;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 1.6px 1.6px 0 0;
+  transform: rotate(45deg);
+}
+#street-detail {
+  font-size: 14px;
+  line-height: 1.75;
+  color: #41536c;
+  border-top: 1px solid #e4e9f0;
+  padding-top: 16px;
+}
+#street-detail strong {
+  display: block;
+  color: #193452;
+  margin-bottom: 5px;
+}
+#street-detail small {
+  display: block;
+  color: #155eca;
+  margin-top: 6px;
+}
+#city-plan footer {
+  font-size: 11px;
+  margin-top: auto;
+  line-height: 1.7;
+  color: #697990;
+}
+#city-plan footer a {
+  color: inherit;
+}
+#map-panel {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: #e4eedf;
+  overflow: hidden;
+}
+#city-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+#city-canvas:active {
+  cursor: grabbing;
+}
+#map-layers,
+#map-zoom,
+#sign-detail {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid #1535551e;
+  background: #fffffffa;
+  border-radius: 14px;
+  box-shadow: 0 3px 14px #21382218;
+}
+#map-layers {
+  top: 18px;
+  left: 18px;
+}
+#map-zoom {
+  bottom: 18px;
+  right: 18px;
+  flex-direction: column;
+}
+#map-panel button {
+  border: none;
+  padding: 8px 11px;
+  font: 600 13px system-ui;
+}
+#map-panel button:hover {
+  background: #eff3f9;
+}
+#map-panel [aria-pressed="true"] {
+  background: #175fda;
+  color: white;
+}
+#map-zoom button:not(:last-child) {
+  font: 500 24px/1 system-ui;
+}
+#sign-detail {
+  bottom: 18px;
+  left: 18px;
+  max-width: calc(100% - 120px);
+  align-items: center;
+  padding: 10px 14px;
+  gap: 10px;
+  pointer-events: none;
+}
+#sign-detail canvas {
+  width: 40px;
+  height: 40px;
+}
+#sign-detail strong {
+  display: block;
+  font-size: 15px;
+}
+#sign-detail span {
+  color: #465d78;
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
+}
+@media (min-width: 781px) and (max-height: 1040px) {
+  #districts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 5px;
+  }
+  #districts button {
+    padding: 9px 5px;
+    gap: 5px;
+    font-size: 13px;
+    background: #f6f8fc;
+  }
+  #districts button::after {
+    display: none;
+  }
+  #districts canvas {
+    width: 23px;
+    height: 23px;
+  }
+  #city-plan {
+    grid-template-columns: clamp(285px, 25vw, 340px) 1fr;
+  }
+}
+@media (min-width: 781px) and (max-height: 790px) {
+  #city-plan aside {
+    padding-top: 16px;
+    gap: 7px;
+  }
+  #districts {
+    gap: 2px;
+  }
+  #districts button {
+    padding: 7px 5px;
+  }
+  #street-detail {
+    padding-top: 10px;
+    line-height: 1.55;
+  }
+}
+@media (max-width: 780px) {
+  #city-plan {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  #city-plan aside {
+    grid-row: 2;
+    min-width: 0;
+    padding: 12px 14px;
+    gap: 6px;
+    max-height: 38dvh;
+  }
+  #city-plan h1 {
+    display: none;
+  }
+  #districts {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    flex-shrink: 0;
+    padding: 0;
+  }
+  #districts button {
+    white-space: nowrap;
+    gap: 6px;
+    padding: 8px;
+    background: #f3f5f8;
+    font-size: 13px;
+  }
+  #districts canvas {
+    width: 22px;
+    height: 22px;
+  }
+  #districts button::after {
+    display: none;
+  }
+  #street-detail {
+    padding-top: 6px;
+    font-size: 12px;
+  }
+  #street-detail strong {
+    display: inline;
+    margin-right: 8px;
+  }
+  #city-plan footer {
+    font-size: 10px;
+  }
+  #city-plan footer p {
+    display: none;
+  }
+  #map-zoom {
+    bottom: 10px;
+    right: 10px;
+  }
+  #map-layers {
+    top: 10px;
+    left: 10px;
+  }
+  #map-panel button {
+    padding: 6px 8px;
+  }
+  #sign-detail {
+    left: 8px;
+    bottom: 8px;
+    max-width: calc(100% - 80px);
+    gap: 6px;
+    padding: 8px;
+  }
+  #sign-detail canvas {
+    width: 28px;
+    height: 28px;
+  }
+}
+@media (max-height: 520px) and (min-width: 560px) {
+  #city-plan {
+    grid-template-columns: 200px 1fr;
+    grid-template-rows: 1fr;
+  }
+  #city-plan aside {
+    grid-row: 1;
+    max-height: none;
+    padding: 10px;
+  }
+  #districts {
+    display: grid;
+    overflow: visible;
+  }
+  #districts button {
+    font-size: 12px;
+    padding: 5px 8px;
+    gap: 6px;
+  }
+  #city-plan h1 {
+    display: none;
+  }
+  #districts canvas {
+    width: 20px;
+    height: 20px;
+  }
+  #map-zoom {
+    flex-direction: row;
+  }
+}
