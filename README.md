@@ -2,6 +2,8 @@
 
 Local 3D driving, an interactive road atlas and a street photo quiz for Regensburg. The road and sign layers come from local snapshots. They are incomplete, can be out of date and are unsuitable for navigation or determining legal right of way. No official driving test routes are included.
 
+See the [development roadmap (中文)](docs/roadmap.md), [data and validation plan (中文)](docs/data-and-validation.md) and [GitHub task tracker](https://github.com/DavidQinqianWu/regensburg-sign-trainer/issues/1) for planned work. The instructions below describe the current prototype.
+
 ## Run locally
 
 Use Node 24 and Docker Compose. Keep the existing .env file and its database password. On a new machine copy .env.example to .env and add a Mapillary Client Token for online imports.
