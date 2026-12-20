@@ -2,6 +2,8 @@
 
 彩虹城 (Rainbow City) is a compact, fictional street network inspired by Regensburg. The 2.65 km network has 11 named roads and 15 junctions, counting the roundabout once. Street layout, sign placement, grades and signal timings are simulated. The city has no real-world location or official test status.
 
+See the [project structure guide (中文)](docs/architecture.md) for where to add a model, change an algorithm or extend the API.
+
 ## Run locally
 
 Use Node 24, run `npm ci` and `npm run dev`, then open the [traffic map](http://localhost:5173/?city) or [3D streets](http://localhost:5173/). Both use a bundled course and need no database, map download or API token. Older quiz, atlas and driving mode links open the same practice drive. Open [看模型](http://localhost:5173/?car) to rotate the BMW or choose another road user from the menu at the top.
@@ -13,7 +15,7 @@ Use Node 24, run `npm ci` and `npm run dev`, then open the [traffic map](http://
 
 The original Three.js model follows the [first-generation BMW iX3 dimensions](https://www.press.bmwgroup.com/united-kingdom/article/attachment/T0311014EN_GB/488907#page=1), uniformly scaled to the trainer's 4.28 m bumper-to-bumper length. The driving camera and viewer share the same body panels, wheel positions and lights. The viewer tessellates curved surfaces more finely. The model, materials and reflections are generated locally without external model or image requests.
 
-The [traffic models](src/models/) use metres, face −Z and stand on Y = 0. Each model has its own TypeScript file. The viewer fits each one to the screen individually. Use 换色 to preview 12 hatchback colours, eight coats and six liveries each for the city bus and truck. Practice defaults to medium traffic. Large vehicles are limited to suitable routes with enough room. Use [an empty road](http://localhost:5173/?density=0) for solo practice. The simulation uses oriented body rectangles for collision checks and measures queues from bumper to bumper. Contact stops the drive even with live feedback off. See [trafficFootprint.ts](src/trafficFootprint.ts) for the dimensions.
+The [traffic models](apps/web/src/models/) use metres, face −Z and stand on Y = 0. Each model has its own TypeScript file. The viewer fits each one to the screen individually. Use 换色 to preview 12 hatchback colours, eight coats and six liveries each for the city bus and truck. Practice defaults to medium traffic. Large vehicles are limited to suitable routes with enough room. Use [an empty road](http://localhost:5173/?density=0) for solo practice. The simulation uses oriented body rectangles for collision checks and measures queues from bumper to bumper. Contact stops the drive even with live feedback off. See [trafficFootprint.ts](packages/core/algorithms/traffic/trafficFootprint.ts) for the dimensions.
 
 Practice only simulates nearby traffic. The course marks roads that can supply background cars. Every half second, the simulation checks for free entry points 65–120 m away, with shorter side and rear ranges. Existing cars can travel farther before recycling. The default targets are 12 motor vehicles on ordinary roads and 20 near the signals or roundabout. At 30 motor vehicles the simulation stops adding more. Riders and pedestrians are counted separately. Hatchbacks share geometry while retaining independent paint, lamps and wheel motion.
 
@@ -21,7 +23,7 @@ Try [Garden Street](http://localhost:5173/?street=garden&density=2) for the righ
 
 ## Course references
 
-`npm run data:practice` verifies the paired local snapshot in `public/` and regenerates `src/course.json` offline. It checks selected OSM connections, traffic controls and pinned sign examples, then groups the local sign records by code. A change to a required reference fails the check for review. The street plan in `src/practiceMap.ts` uses a 116 m block, an enlarged three-entry ring, a one-way street and gradients sampled along two roads. The 86 sign faces draw on 23 locally observed types plus a simulated lane merge. The bridge limit of 3.8 m is a training value, independent of the height-limit detections. See the [local inventory](docs/city-inventory.md) for counts, examples and limitations. User-provided street views informed the lane arrows, light heads, splitter island and merge. The page loads no street photos or city-wide map geometry.
+`npm run data:practice` verifies the paired local snapshot in `public/` and regenerates `packages/core/practice/course.json` offline. It checks selected OSM connections, traffic controls and pinned sign examples, then groups the local sign records by code. A change to a required reference fails the check for review. The street plan in `packages/core/practice/practiceMap.ts` uses a 116 m block, an enlarged three-entry ring, a one-way street and gradients sampled along two roads. The 86 sign faces draw on 23 locally observed types plus a simulated lane merge. The bridge limit of 3.8 m is a training value, independent of the height-limit detections. See the [local inventory](docs/city-inventory.md) for counts, examples and limitations. User-provided street views informed the lane arrows, light heads, splitter island and merge. The page loads no street photos or city-wide map geometry.
 
 `npm test` checks directed reachability, lane connections, turn clearances, ring entries and exits, marking positions, sign sightlines and the small scenery budget. Keep these checks in place when extending the city.
 
@@ -56,7 +58,7 @@ PostgreSQL 18 with PostGIS listens on 127.0.0.1 port 5439. Database sign_trainer
 | `npm run data:verify` | Compare files, road vertices, OSM identities, control links and Mapillary sign points with database records |
 | `npm run data:validate` | Replay pilots and write city conflicts to reports/city-validation.json |
 | `npm run data:correction` | Export a temporary database correction, revoke it and compare with the original snapshot |
-| `node scripts/check-inference.ts` | Compare withheld priority controls with conservative sign proposals |
+| `npm run data:inference` | Compare withheld priority controls with conservative sign proposals |
 | `npm run data:stats` | Local row counts, image coverage and database size |
 | `npm run data:photos` | Retry missing quiz JPEGs only. Requires Graph access |
 | `npm run questions` | Rebuild the random photo quiz, using cached tiles and successful Graph and Nominatim responses. New candidates can require API calls |
@@ -74,12 +76,12 @@ docker compose exec -T postgres pg_restore --exit-on-error --no-owner -U trainer
 
 ## Source data and accuracy
 
-The bounding box in src/config.ts spans 48.98–49.06 N and 12.03–12.18 E, including parts of neighboring towns. No municipal data has been imported.
+The bounding box in packages/core/config.ts spans 48.98–49.06 N and 12.03–12.18 E, including parts of neighboring towns. No municipal data has been imported.
 
 - [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL](https://opendatacommons.org/licenses/odbl/1-0/). The [Overpass API](https://overpass-api.de/) queries OSM. Its records share one key per element type and ID. The source layer stores road polylines, node order, access and lane tags. Projection uses local metres east and south of 49.028 N, 12.13 E. Missing lane counts and road widths can require estimates.
 - [Mapillary map features](https://help.mapillary.com/hc/en-us/articles/115002332165-Map-features) are machine detections. All sign tile IDs, including uncatalogued and older signs, are stored independently of the quiz. Point features may include multiple views of a sign or signal. Candidate roads and estimated headings are uncertain. A missing observation cannot prove the absence of a sign. Historical detections can conflict. The original records remain in the database.
 - Sign graphics use German [StVO Anlage 1](https://www.gesetze-im-internet.de/stvo_2013/anlage_1.html), [Anlage 2](https://www.gesetze-im-internet.de/stvo_2013/anlage_2.html) and [Anlage 3](https://www.gesetze-im-internet.de/stvo_2013/anlage_3.html). Files under public/signs use the numeric suffix of j0367-1_XXXX.jpg. Selected variants are mirrored or drawn. The simulator draws its sign faces locally.
-- [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), [source attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Twenty Terrarium z13 tiles provide the terrain grid. Elevation samples are about 12.5 m apart locally. The previous scripts/build-roads.py is only for the legacy local sample.
+- [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), [source attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). Twenty Terrarium z13 tiles provide the terrain grid. Elevation samples are about 12.5 m apart locally. The previous scripts/build/roads.py is only for the legacy local sample.
 - The [Mapillary photo quiz](https://help.mapillary.com/hc/en-us/articles/115001770409-CC-BY-SA-license-for-open-data) stores image IDs, boxes, camera poses and streets separately from image bytes. The local server saves available JPEGs, never signed URLs. The original bank has 225 questions with 224 distinct IDs. At initial import Graph returned no usable image URLs. A missing image cannot be reconstructed from a sign tile. The pre-existing quiz requires usable Graph responses or cached JPEGs.
 
 The downloads table stores response bytes and exported snapshots. Query mapillary_signs, mapillary_points, osm_features, quiz_questions and photos directly. The traffic_inventory view labels observations by source and category. The osm_road_controls view links OSM nodes to ways by node ID. Inspect source data before relying on any assignment to a lane.

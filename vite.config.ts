@@ -4,8 +4,8 @@ import {
   type ViteDevServer,
   type PreviewServer,
 } from "vite";
-import { connect } from "./scripts/db.ts";
-import { localApi } from "./scripts/local-api.ts";
+import { connect } from "#storage/db.ts";
+import { localApi } from "./apps/api/src/local-api.ts";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), [
@@ -21,6 +21,10 @@ export default defineConfig(({ mode }) => {
     server.middlewares.use(localApi(sql, env.MAPILLARY_TOKEN ?? ""));
   }
   return {
+    root: "apps/web",
+    envDir: "../..",
+    publicDir: "../../public",
+    build: { outDir: "../../dist", emptyOutDir: true },
     plugins: [
       {
         name: "trainer-postgres",

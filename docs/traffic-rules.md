@@ -31,8 +31,8 @@
 
 ## 离线复核
 
-运行 `node scripts/check-inference.ts` 按路口形状、道路类型、方向输出留出样本数、预测数和冲突数。该命令逐个隐藏能关联到同一道路后续路口的 OSM 停车或让行控制，不传入标志点，再检查是否生成同类控制。方向沿用本地快照的导出方向。缺少标志的数据不计为无牌样本。
+运行 `npm run data:inference` 按路口形状、道路类型、方向输出留出样本数、预测数和冲突数。该命令逐个隐藏能关联到同一道路后续路口的 OSM 停车或让行控制，不传入标志点，再检查是否生成同类控制。方向沿用本地快照的导出方向。缺少标志的数据不计为无牌样本。
 
 在快照 `5c8d3e7ba9e6` 的 166 条可比记录中，10 条环岛入口产生了可比预测，均与 OSM 的让行类别相符，156 条未推断。这里只核对已记录控制的类别，没有验证实地缺失率、测绘位置或其他牌种。可选图层另外生成了 27 个位置、45 块牌面。新导出后请以脚本输出为准。
 
-运行 `node --test scripts/roadRules.test.ts scripts/signEvidence.test.ts scripts/signInference.test.ts scripts/scenario.test.ts` 复查来向切换、湿路与时段、错误合并、环岛、高速入口、施工结束和同种子重放。
+运行 `node --test tests/roads/roadRules.test.ts tests/signs/signEvidence.test.ts tests/signs/signInference.test.ts tests/driving/scenario.test.ts` 复查来向切换、湿路与时段、错误合并、环岛、高速入口、施工结束和同种子重放。
