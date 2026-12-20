@@ -38,7 +38,7 @@ function crossLine(line: Control, lane: number, time: number, stop = false) {
     assert.equal(car.speed, 0);
     assert.ok(bumper() < 0 && bumper() > -3);
   }
-  hold("ArrowUp", 90);
+  hold("ArrowUp", stop ? 120 : 90);
   assert.ok(crossedAt !== undefined && !car.finished);
   for (const finding of examiner.findings) {
     const frame = examiner.frames.find((f) => f.t === finding.t);
@@ -53,14 +53,14 @@ test("all five signal groups grade the displayed phase at bumper crossing once",
   for (const group of controls.groups) {
     const line = net.controls.find((c) => c.node === group.node)!;
     const lane = group.lanes[0]!;
-    // At full throttle the bumper reaches the line just under 2 s after launch.
+    // At full throttle the bumper reaches the line just over 2 s after launch.
     const period = cycle.plans[0]!.period;
     for (const phase of [0, 3, 2]) {
       const start = Array.from({ length: period }, (_, i) => i).find(
         (t) => cycle.phase(group, t) === phase,
       );
       assert.ok(start !== undefined, group.id);
-      const { crossedAt, findings } = crossLine(line, lane, period + start - 1);
+      const { crossedAt, findings } = crossLine(line, lane, period + start - 2);
       assert.equal(signalStatus(cycle, line, crossedAt, lane)?.phase, phase);
       assert.deepEqual(
         findings.map((f) => [f.kind, f.message, f.t]),

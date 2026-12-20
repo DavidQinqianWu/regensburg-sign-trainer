@@ -34,13 +34,13 @@ test("the speed curve, travel and top speed agree on a long calibration straight
     car.spawn(net.segments[0]!, 0);
     const up = drivingInput(throttle);
     for (const [kmh, seconds, metres] of [
-      [30, 3.6, 15.4],
-      [50, 6.34, 46.2],
-      [100, 15.98, 253],
-      [120, 21.5, 422],
-      [180, 46.52, 1485],
+      [30, 4.8, 20.4],
+      [50, 8.45, 61.5],
+      [100, 21.3, 337],
+      [120, 28.67, 563],
+      [180, 62, 1979],
     ] as const) {
-      while (car.time < 55 && !car.finished && car.speed * 3.6 < kmh)
+      while (car.time < 65 && !car.finished && car.speed * 3.6 < kmh)
         car.advance(1 / hz, up);
       assert.equal(car.finished, false);
       assert.ok(Math.abs(car.time - seconds) < 0.06);
@@ -66,7 +66,7 @@ test("holding throttle past the city 30 plate gives one live warning that tracks
     start.at,
   );
   session.time = 8; // Through green
-  for (let n = 0; n < 450; n++) {
+  for (let n = 0; n < 515; n++) {
     tick(throttle);
     if (session.p[1] > 27) assert.equal(examiner.overLimit, undefined);
   }
@@ -76,10 +76,11 @@ test("holding throttle past the city 30 plate gives one live warning that tracks
   const event = examiner.findings[0]!;
   assert.equal(event.speedLimit, 30);
   assert.equal(event.kind, "error");
-  assert.ok(Math.abs(event.p[1] - 27) < 0.2);
+  assert.ok(event.p[1] < 27);
   const first = examiner.frames.find((f) => f.t === event.t)!;
   assert.deepEqual(first.p, event.p);
   assert.equal(first.overLimit, 30);
+  assert.equal(Math.round(first.speed * 3.6), 36);
   assert.equal(event.message, speedWarning(first.speed, 30));
   const forty = examiner.frames.find((f) => Math.round(f.speed * 3.6) === 40)!;
   assert.equal(
@@ -106,18 +107,35 @@ test("use the displayed km/h, rearm after slowing down, and do not grade walking
   );
   for (const [speed, metres] of [
     [31, 0],
+    [35, 0.2],
+    [36, 0.4],
     [40, 1],
-    [29, 2],
+    [35, 2],
     [40, 3],
   ] as const)
     pose([-278 - metres, -61.75], west, speed / 3.6);
   assert.deepEqual(
     examiner.findings.map((f) => f.message),
-    ["超速 · 限速 30 km/h，当前 31 km/h", "超速 · 限速 30 km/h，当前 40 km/h"],
+    ["超速 · 限速 30 km/h，当前 36 km/h", "超速 · 限速 30 km/h，当前 40 km/h"],
   );
   const stone = cityDrive();
   stone.session.currentRoad = net.roads.find((r) => r.name === "石板巷")!;
   stone.pose([-180, 0], west, 12);
   assert.equal(stone.examiner.overLimit, undefined);
   assert.deepEqual(stone.examiner.findings, []);
+});
+
+test("the 50 zone warns at a displayed 56, including replay and rearming at 55", () => {
+  const { session, pose, examiner, net } = cityDrive();
+  session.currentRoad = net.roads[0]!;
+  for (const kmh of [50, 51, 55, 55.49, 55.51, 57, 55, 56]) {
+    pose([3.3, 46], 0, kmh / 3.6);
+    const expected = Math.round(kmh) > 55 ? 50 : undefined;
+    assert.equal(examiner.overLimit, expected);
+    assert.equal(examiner.frames.at(-1)?.overLimit, expected);
+  }
+  assert.deepEqual(
+    examiner.findings.map((f) => f.speedLimit),
+    [50, 50],
+  );
 });

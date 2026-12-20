@@ -74,7 +74,7 @@ export function createTrafficModels(scene: T.Scene, net: Network) {
       if ("updateLights" in entry) {
         entry.updateLights(
           actor.braking,
-          time % 0.8 < 0.42 ? actor.indicator : 0,
+          (time - (actor.signalSince ?? 0)) % 0.8 < 0.42 ? actor.indicator : 0,
         );
         entry.updateMotion(actor.at, 0);
       } else entry.updateMotion(actor.at, actor.speed > 0);

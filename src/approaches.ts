@@ -1,3 +1,4 @@
+import { citySpeedLimits } from "./citySpeed.ts";
 import { buildJunctions, type Junction, type Movement } from "./junctions.ts";
 import { buildRouting, type DirectedEdge } from "./routing.ts";
 import {
@@ -104,5 +105,16 @@ export function approachMap(city: MapData, traffic: Traffic) {
         length - clamp(local(p, start, yaw).ahead, 0, firstLength),
     };
   }
-  return { roads: city.roads, graph, junctions, branches, unresolved, preview };
+  const limitAt = city.roads.some((r) => r.trafficSource)
+    ? citySpeedLimits(city, traffic)
+    : undefined;
+  return {
+    roads: city.roads,
+    graph,
+    junctions,
+    branches,
+    unresolved,
+    preview,
+    limitAt,
+  };
 }

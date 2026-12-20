@@ -125,7 +125,7 @@ function simulation(
   return { sim, ego, step, cycle, controls };
 }
 
-test("density, seed, speed limit and car following stay consistent until the route ends", () => {
+test("a queue brakes at a dead end and stays visible until the driver leaves", () => {
   for (const density of [0, 1, 3]) {
     const a = simulation("road", density),
       b = simulation("road", density);
@@ -142,6 +142,10 @@ test("density, seed, speed limit and car following stay consistent until the rou
         if (j) assert.ok(distance(car.p, cars[j - 1]!.p) >= 5.99);
       }
     }
+    assert.equal(a.sim.actors.length, density);
+    assert.ok(a.sim.actors.every((car) => car.speed === 0 && car.p[1] > -50));
+    a.ego.p = [200, 60];
+    a.step();
     assert.equal(a.sim.actors.length, 0);
   }
 });

@@ -58,7 +58,7 @@ test("an empty garden approach has a known gap and waiting does not cost points"
   assert.deepEqual(analyzeTiming(examiner.frames), []);
   assert.deepEqual(examiner.findings, []);
   assert.equal(sim.priorityEvents.length, 0);
-  for (let i = 0; i < 200; i++) tick(["ArrowUp"]);
+  for (let i = 0; i < 225; i++) tick(["ArrowUp"]);
   assert.deepEqual(
     sim.priorityEvents.map((e) => e.result),
     ["clear"],
@@ -93,7 +93,7 @@ test("yielding to traffic from the right then starting after it clears is record
       analyzeTiming(examiner.frames).map((n) => n.kind),
       ["caution"],
     );
-    for (let i = 0; i < 200; i++) tick(["ArrowUp"]);
+    for (let i = 0; i < 225; i++) tick(["ArrowUp"]);
     assert.deepEqual(
       sim.priorityEvents.map((e) => e.result),
       ["clear"],
@@ -167,7 +167,7 @@ test("a through collision confirms the original entry frame and approaching too 
     "wait",
   );
   const fast = run("garden");
-  fast.approach(35);
+  fast.approach(38);
   assert.ok(fast.examiner.findings.some((f) => f.speedLimit === 30));
   assert.deepEqual(
     fast.sim.priorityEvents.map((e) => e.result),

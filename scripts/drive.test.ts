@@ -15,7 +15,7 @@ test("turns require the matching indicator before steering", () => {
     }
     const late = new TurnJudge();
     late.update(side * 0.17, 0, 0);
-    assert.match(late.update(side * 0.65, 0, side)!, /未打/);
+    assert.match(late.update(side * 0.65, 0, side)!, /开启过晚/);
   }
 });
 test("small steering corrections and compass wrap are ignored", () => {

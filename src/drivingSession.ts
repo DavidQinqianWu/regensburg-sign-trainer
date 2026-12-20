@@ -34,7 +34,7 @@ export const approachGraceSeconds = 1;
 // the posted limit. Speeds are in m/s, acceleration in m/s².
 export const topSpeed = 180 / 3.6;
 export const driveAcceleration = (speed: number) =>
-  2.4 / (1 + (speed / 26) ** 2);
+  1.8 / (1 + (speed / 26) ** 2);
 
 // One session per restart. The caller supplies simulation time and controls.
 export class DrivingSession {
@@ -226,10 +226,6 @@ export class DrivingSession {
   // across that gap, but only judge transitions the graph actually connects.
   private checkMovement(junctions: Junctions) {
     if (this.free && this.time - this.turnTime > 3) this.errors = [];
-    if (this.time >= this.cancelAt) {
-      this.indicator = 0;
-      this.cancelAt = Infinity;
-    }
     if (this.speed < 0) {
       this.approach = undefined;
       this.junctionEntry = undefined;
@@ -262,6 +258,17 @@ export class DrivingSession {
         this.junctionEntry = undefined;
       }
       return;
+    }
+    // Slow or interrupted turns may take several seconds after the map
+    // first matches an exit. Only cancel once actually running straight.
+    if (
+      this.time >= this.cancelAt &&
+      this.speed > 0 &&
+      alignment > 0.985 &&
+      Math.abs(this.steer) < 0.05
+    ) {
+      this.indicator = 0;
+      this.cancelAt = Infinity;
     }
     this.matchTime = this.time;
     const prev = this.approach;

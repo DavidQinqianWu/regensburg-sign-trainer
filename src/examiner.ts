@@ -60,6 +60,13 @@ const trafficNames: Record<TrafficKind, string> = {
   bicycle: "骑行者",
 };
 
+// Practice feedback uses the dashboard reading. Posted limits stay unchanged.
+const practiceTolerance = 5;
+const exceededLimit = (speed: number, limit: number | null) =>
+  limit !== null && Math.round(speed * 3.6) > limit + practiceTolerance
+    ? limit
+    : undefined;
+
 export function speedWarning(speed: number, limit: number) {
   return (
     "超速 · 限速 " + limit + " km/h，当前 " + Math.round(speed * 3.6) + " km/h"
@@ -461,12 +468,11 @@ export function createExaminer(
       // Score the same integer the driver sees. A brief gap between matched
       // roads cannot establish a second violation or a new numerical limit.
       const limit = edge && speed > 0 ? options.limitAt(edge, p) : null;
-      overLimit =
-        limit !== null && Math.round(speed * 3.6) > limit ? limit : undefined;
+      overLimit = exceededLimit(speed, limit);
       if (overLimit !== undefined && !speeding)
         log(
           speedWarning(speed, overLimit),
-          "彩虹城 · 首次超过该路段限速时的表速",
+          `彩虹城 · 超出练习容差（限速加 ${practiceTolerance} km/h）`,
           "error",
           currentRoad,
           overLimit,
@@ -517,7 +523,7 @@ export function createExaminer(
           pos.ahead,
         );
         const over =
-          limit.gradable && limit.limit !== null && speed * 3.6 > limit.limit;
+          limit.gradable && exceededLimit(speed, limit.limit) !== undefined;
         if (over && !speeding)
           log(
             "施工区超速 · " + Math.round(speed * 3.6) + " km/h",

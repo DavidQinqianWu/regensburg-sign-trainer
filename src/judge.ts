@@ -25,9 +25,10 @@ export class TurnJudge {
     }
     if (Math.abs(angle) < 0.52) return;
     this.turn = side;
-    const label = side === 1 ? "右" : "左";
-    if (!this.signal) return label + "转前未打转向灯";
-    if (this.signal !== side) return label + "转前打错了方向灯";
-    if (indicator !== side) return label + "转时未保持正确转向灯";
+    const label = side === 1 ? "右转" : "左转";
+    if (!this.signal)
+      return label + (indicator === side ? "转向灯开启过晚" : "前未打转向灯");
+    if (this.signal !== side) return label + "前打错了方向灯";
+    if (indicator !== side) return label + "时未保持正确转向灯";
   }
 }

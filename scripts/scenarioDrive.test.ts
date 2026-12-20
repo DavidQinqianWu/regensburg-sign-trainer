@@ -44,7 +44,7 @@ function driveStraight(seed: number) {
   session.spawn(start, at, reverse);
   // Use the same rolling approach in both runs. From rest the cross traffic
   // would already be clear by the time the car covered these 40 metres.
-  session.speed = 10 / 3.6;
+  session.speed = 15 / 3.6;
   const cycle = createSignalCycle(controls, seed);
   const sim = createTrafficSimulation(model, controls, cycle, {
     seed,
@@ -204,7 +204,7 @@ test("a driver can stop between both Odessa-Ring lights and finish on green", ()
   }
   driveUntil(() => session.lessonPhase!(session.time) === 2);
   driveUntil(
-    () => local(session.p, entry.point, entry.yaw).ahead > 3,
+    () => local(session.p, entry.point, entry.yaw).ahead > 5,
     "ArrowUp",
   );
   driveUntil(() => session.speed === 0, "Space");

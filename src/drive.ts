@@ -21,7 +21,6 @@ import {
   runParams,
   signalSeed,
 } from "./practiceRun.ts";
-import { citySpeedLimits } from "./citySpeed.ts";
 import { buildControlGroups } from "./controlGroups.ts";
 import { createSignalCycle, signalStatus } from "./signalCycle.ts";
 import { practiceGuide } from "./practiceGuide.ts";
@@ -50,9 +49,8 @@ const options = driveOptions(params);
 const { city, traffic, version, start: defaultStart } = practiceMap();
 const net = roadNetwork(city),
   model = approachMap(city, traffic);
-const { junctions, preview } = model;
+const { junctions, preview, limitAt } = model;
 const controls = buildControlGroups(model, traffic);
-const limitAt = citySpeedLimits(city, traffic);
 const place =
   places.find((p) => p.id === params.get("street")) ??
   places.find((p) => p.id === "central")!;

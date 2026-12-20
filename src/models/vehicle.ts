@@ -211,6 +211,16 @@ export function vehicle(
     const lens = finish(0x960c22, 0.28);
     const led = new T.MeshBasicMaterial({ color: 0xf4ffff });
     sides.forEach((s, i) => {
+      // Side repeater stays visible to crossing traffic during the turn.
+      m.box(
+        signals[i]!,
+        [
+          s * (width / 2 + 0.006),
+          radius * 2 + 0.095,
+          axles[0]! + radius + 0.19,
+        ],
+        [0.024, 0.066, 0.17],
+      );
       for (const end of sides) {
         const z = end < 0 ? front : rear;
         const height = end < 0 ? y : backY;
@@ -232,8 +242,8 @@ export function vehicle(
         );
         m.box(
           signals[i]!,
-          [s * (x + 0.153), height, z + 0.032 * end],
-          [0.115, 0.102, 0.018],
+          [s * (x + 0.153), height, z + 0.039 * end],
+          [0.16, 0.134, 0.02],
         );
       }
     });
