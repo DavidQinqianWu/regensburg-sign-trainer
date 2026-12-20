@@ -86,4 +86,4 @@
 - STOP、让行、斑马线和信号路口分别参考 Sedanstraße、Richard-Wagner-Straße、Ostengasse 和 Landshuter Straße 的记录。环岛入口牌面组合参考 Walhalla-Allee 的两条相邻识别记录。它们来自不同地点，实际摆放统一按练习路线设计。
 - 用户提供的街景用于参考分车道灯组、隔离岛、合流和道路标线。没有把照片打包进练习，也没有在实地缺少记录的地方补写观测。
 - 单行道路型参考 Drehergasse。标志含义可对照[德国道路交通法规附件 2](https://www.gesetze-im-internet.de/stvo_2013/anlage_2.html)。全城 83 个位置有 86 块牌面，其中三个环岛入口各有两块组合牌。
-- `npm run data:practice` 校验本地快照，离线生成 `src/course.json`。[本地盘点](city-inventory.md)列出了路型、交通设施和记录缺口。实际道路选用符合小城路型的 23 种标志和模拟合流牌。模拟标志带有单独的 ID，不会写回真实数据表。
+- `npm run data:practice` 校验本地快照，离线生成 `packages/core/practice/course.json`。[本地盘点](city-inventory.md)列出了路型、交通设施和记录缺口。实际道路选用符合小城路型的 23 种标志和模拟合流牌。模拟标志带有单独的 ID，不会写回真实数据表。

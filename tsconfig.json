@@ -13,5 +13,5 @@
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true
   },
-  "include": ["src", "scripts"]
+  "include": ["apps", "packages", "scripts", "tests", "vite.config.ts"]
 }

@@ -9,9 +9,9 @@
 | 道路 | 12,065 个 OSM way，相邻点间共 46,922 段。5,807 个 way 有名称或路线编号，去重后 1,547 种。同一条街可在路口、车道变化处拆分，上下行也可分开记录。下文道路段数按 way 计。 |
 | 道路用途 | 服务道路 6,318，其中停车场通道 2,425。住宅街 2,478，交通安宁区道路 517，步行街 128。停车场和出入口会显著增加短路段及丁字口的数量。 |
 | 道路等级 | 按 `kind` 分，tertiary / secondary / primary 各 1,136 / 602 / 108，trunk 110，motorway 165，unclassified 159。另有各级连接道 344，其中高速连接道 201。 |
-| 通行方向 | `oneway=yes` 2,216 段，`-1` 3 段，后者导出时已反转点序。按 [普通小客车路由](../src/routing.ts) 计算，双向可走 8,361，单向 2,120，两向都未纳入 1,584。单车道也可双向共用。 |
+| 通行方向 | `oneway=yes` 2,216 段，`-1` 3 段，后者导出时已反转点序。按 [普通小客车路由](../packages/core/algorithms/roads/routing.ts) 计算，双向可走 8,361，单向 2,120，两向都未纳入 1,584。单车道也可双向共用。 |
 | 车道与立交 | 1,243 段至少一向有转向字段。9,195 段车道数、11,657 段宽度采用默认值。桥面 133 段，隧道或下穿 192 段。平面线条相交不等于能转入。 |
-| 路口与环岛 | 按[路口分类](../src/junctions.ts)，每类分别按节点去重，有丁字口候选 6,363、四岔口 651、分隔道路交汇候选 323、多臂口 7。不同来向分类可重叠。39 段环道组成 20 组，其中 17 组在路由图中可闭环，另有 5 个迷你环岛节点。 |
+| 路口与环岛 | 按[路口分类](../packages/core/algorithms/roads/junctions.ts)，每类分别按节点去重，有丁字口候选 6,363、四岔口 651、分隔道路交汇候选 323、多臂口 7。不同来向分类可重叠。39 段环道组成 20 组，其中 17 组在路由图中可闭环，另有 5 个迷你环岛节点。 |
 | 转向限制 | 216 条已解析关系中，133 条只允许指定动作，83 条禁止指定动作，含禁左 30、禁右 29、禁掉头 22。另有 28 条关系未解析，其中 15 条通过中间道路连接。 |
 
 ## 哪些信息最容易混淆
@@ -47,4 +47,4 @@
 | 转弯观察与过街 | 环城路西段一条连续双向自行车道横穿虹桥路和花园街两个支路口。两个过街带都在支路让行线外侧。学校附近还要看儿童警告、公交站和斑马线。 |
 | 判断层级与出口 | 用 Sternbergstraße 下穿样本的长度设计独立桥孔，桥下接旭日环岛。保留双向限高牌，3.8 米仅用于练习。上层不提供机动车路线。 |
 
-市政府[自行车交通规划中的老城章节](https://www.regensburg.de/fm/121/gutachten_neuaufstellung_radverkehrsplan_regensburg.pdf#page=62)和[市中心交通与步行区研究](https://www.regensburg.de/fm/121/entwicklungskonzept-altstadt-fussgaengerzone.pdf#page=69)用于筛选窄巷、单行和不同道路使用者相遇的场景。模拟牌位、配时、桥型和路权组合均由项目设置。具体参考编号和道路样本见 [course.json](../src/course.json)。
+市政府[自行车交通规划中的老城章节](https://www.regensburg.de/fm/121/gutachten_neuaufstellung_radverkehrsplan_regensburg.pdf#page=62)和[市中心交通与步行区研究](https://www.regensburg.de/fm/121/entwicklungskonzept-altstadt-fussgaengerzone.pdf#page=69)用于筛选窄巷、单行和不同道路使用者相遇的场景。模拟牌位、配时、桥型和路权组合均由项目设置。具体参考编号和道路样本见 [course.json](../packages/core/practice/course.json)。
