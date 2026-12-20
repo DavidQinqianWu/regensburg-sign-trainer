@@ -292,7 +292,7 @@ test("turning right on green checks C independently of the D mirror and E indica
       holdUntil(() => car.yaw >= Math.PI / 6, "ArrowRight");
       tap("ArrowRight");
     }
-    holdUntil(() => car.yaw >= Math.PI / 2 - 0.08, "ArrowRight");
+    holdUntil(() => car.yaw >= Math.PI / 2 - 0.02, "ArrowRight");
     holdUntil(() => car.p[0] >= 12, "ArrowUp");
     assert.ok(!car.finished && Math.abs(car.yaw - Math.PI / 2) < 0.02);
     assert.deepEqual(

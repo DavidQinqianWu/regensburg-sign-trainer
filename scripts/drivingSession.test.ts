@@ -125,6 +125,36 @@ test("all eight exercises start on their recorded approaches with the original i
   ]);
 });
 
+test("a short steering tap turns mostly while pressed and stays small at city speed", () => {
+  const degree = Math.PI / 180;
+  for (const steering of [-1, 1]) {
+    const s = new DrivingSession(net, lessons[0]!, true);
+    s.speed = 30 / 3.6;
+    const start = s.yaw;
+    drive(s, 3, { ...idle, steering }); // 50 ms
+    const pressed = steering * (s.yaw - start);
+    drive(s, 12);
+    const total = steering * (s.yaw - start);
+    assert.ok(pressed > degree && pressed > total / 2);
+    assert.ok(total >= pressed && total < 3 * degree);
+    assert.ok(!s.finished);
+  }
+});
+
+test("counter-steering changes direction within two ticks and releasing adds little rotation", () => {
+  const s = new DrivingSession(net, lessons[0]!, true);
+  s.speed = 30 / 3.6;
+  const left = { ...idle, steering: -1 };
+  drive(s, 18, { ...idle, steering: 1 });
+  drive(s, 2, left);
+  assert.ok(s.pose(left).curvature < 0);
+  drive(s, 16, left);
+  const release = s.yaw;
+  drive(s, 12);
+  assert.ok(Math.abs(s.yaw - release) < (1.5 * Math.PI) / 180);
+  assert.ok(!s.finished);
+});
+
 test("braking to a halt requires releasing Down before reversing", () => {
   const s = new DrivingSession(net, lessons[0]!, true);
   const down = { ...idle, down: true };

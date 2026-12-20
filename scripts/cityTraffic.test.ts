@@ -116,7 +116,7 @@ test("a right turn into the court clears the provisional through conflict", () =
       if (observed === 0) session.signal(1);
       keys.push(observed++ < 20 ? "KeyD" : "KeyC");
     }
-    if (session.p[0] >= -82.2 && session.yaw < Math.PI - 0.085)
+    if (session.p[0] >= -82 && session.yaw < Math.PI - 0.02)
       keys.push("ArrowRight");
     tick(keys);
     if (sim.priorityEntry) {

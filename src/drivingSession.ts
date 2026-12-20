@@ -6,7 +6,9 @@ import { labels, type Lesson } from "./lessons.ts";
 import type { buildJunctions } from "./junctions.ts";
 import type { DirectedEdge } from "./routing.ts";
 import {
+  bearing,
   clamp,
+  delta,
   distance,
   local,
   move,
@@ -55,6 +57,7 @@ export class DrivingSession {
   lessonPhase?: (seconds: number) => number;
 
   private steer = 0;
+  private assistAfter = 0;
   private travel = 0;
   private reverseLock = false;
   private judge = new TurnJudge();
@@ -152,6 +155,48 @@ export class DrivingSession {
     return this.steer / Math.max(5.2, Math.abs(this.speed) * 0.95);
   }
 
+  private laneAssist() {
+    const edge = this.currentEdge;
+    if (
+      !edge ||
+      this.lesson ||
+      this.indicator ||
+      this.speed < 1 ||
+      this.time < this.assistAfter
+    )
+      return 0;
+
+    // Leave junctions, short bend segments and the narrowing lane to the driver.
+    const { road, i, reverse } = edge;
+    const from = road.points[i + Number(reverse)]!;
+    const to = road.points[i + Number(!reverse)]!;
+    if (
+      !road.marked ||
+      road.roundabout ||
+      (road.profile?.endWidth !== undefined && i === road.points.length - 2) ||
+      distance(from, to) < 8 ||
+      this.net.junctions.some((p) => distance(p, this.p) < 9)
+    )
+      return 0;
+
+    const yaw = bearing(from, to);
+    const heading = delta(yaw, this.yaw);
+    if (Math.abs(heading) > 0.12) return 0;
+    const { right } = local(this.p, from, yaw);
+    const lane = lanesFor(road, reverse).find(
+      (l) => Math.abs(l.offset - right) < l.width / 3,
+    );
+    if (!lane) return 0;
+
+    // Aim about a second ahead. Limit both the approach angle and wheel input.
+    const aim = clamp(
+      (lane.offset - right) / Math.max(9, this.speed),
+      -0.05,
+      0.05,
+    );
+    return clamp(3 * (heading + aim), -0.12, 0.12);
+  }
+
   // Capture absolute wheel travel so replay can jump to any frame without
   // integrating from the beginning. Keep brake and reverse independent.
   pose(input: Input) {
@@ -175,9 +220,13 @@ export class DrivingSession {
         this.speed + dt * driveAcceleration(this.speed),
       );
     } else this.speed = Math.max(-4, this.speed - dt * 2.7);
+    // Let the wheel unwind before helping, including between quick taps.
+    if (input.steering) this.assistAfter = this.time + dt + 0.15;
+    const turn = input.steering || this.laneAssist();
     this.time += dt;
-    const turn = input.steering;
-    this.steer += (turn - this.steer) * Math.min(1, dt * 10);
+    // Ease into a turn for small corrections, then unwind faster on release.
+    const response = turn === 0 ? 30 : 20;
+    this.steer += (turn - this.steer) * Math.min(1, dt * response);
     const metres = this.speed * dt;
     this.travel += metres;
     this.yaw += metres * this.curvature;
