@@ -30,7 +30,7 @@ import {
   createExaminer,
   speedWarning,
   visibleErrors,
-  viewFor,
+  driverLook,
   views,
   type Frame,
   type Examiner,
@@ -38,8 +38,11 @@ import {
 import {
   driveOptions,
   installOptions,
+  installSensitivity,
   showRunControls,
 } from "./driveOptions.ts";
+import { mouseLook } from "./mouseLook.ts";
+import { observationCue } from "./observation.ts";
 import { showReport } from "./report.ts";
 const el = (id: string) => document.getElementById(id)!;
 const params = new URLSearchParams(location.search);
@@ -78,6 +81,12 @@ let paused = false,
   hint = false,
   finished = false;
 let replay: { playing: boolean; t: number; index: number } | undefined;
+const mouse = mouseLook(
+  el("world") as HTMLCanvasElement,
+  el("mouse-look"),
+  () => !paused && !replay,
+  installSensitivity(),
+);
 let photo: (typeof scene.signs)[number] | undefined;
 function showPhoto(q: typeof photo) {
   photo = q;
@@ -112,6 +121,7 @@ function runLink(query: URLSearchParams) {
 
 let advanceClock = practiceClock();
 function reset(shuffle = false) {
+  mouse.stop();
   if (shuffle && run.density) run.seed = nextSeed(run.seed);
   history.replaceState(null, "", runLink(runParams(run, version)));
   advanceClock = practiceClock();
@@ -124,6 +134,7 @@ function reset(shuffle = false) {
   session.spawn(s, start.at, start.reverse);
   examiner = createExaminer(session, controls, activeCycle, {
     scoreSpeed: true,
+    mouseLook: () => mouse.look,
     limitAt,
   });
   sim = createTrafficSimulation(model, controls, activeCycle, run);
@@ -151,6 +162,7 @@ function pause() {
     return;
   }
   paused = true;
+  mouse.stop();
   keys.clear();
 
   el("pause").textContent = "▷";
@@ -161,9 +173,9 @@ function pause() {
   showRunControls(run, version, runLink);
   el("summary").textContent = session.currentRoad.name || "连接道路";
   el("reason").textContent =
-    "方向键驾驶，空格刹车，Q / E 打灯。V 切换视角，按住 A / S / D 看后视镜，Z / C 过肩观察。";
+    "方向键驾驶，空格刹车，Q / E 打灯。单击路面后移动鼠标，先看外后视镜，再继续转头过肩看。单击回正，Esc 退出。V 切换视角。";
   el("advice").textContent =
-    "同题重练会从原起点恢复信号和车流。观察键只记录模拟动作。";
+    "同题重练会从原起点恢复信号和车流。观察记录只反映模拟动作。";
   el("continue").hidden = false;
   el("headline").parentElement!.scrollTop = 0;
 }
@@ -171,6 +183,7 @@ function finish() {
   if (finished || replay) return;
   finished = paused = true;
   examiner.step(keys, sim, instruction(), true, true);
+  mouse.stop();
   keys.clear();
   el("overlay").hidden = false;
   el("pause").textContent = "▷";
@@ -262,6 +275,7 @@ installOptions(
   () => {
     if (paused) return false;
     paused = true;
+    mouse.stop();
     keys.clear();
     return true;
   },
@@ -279,6 +293,7 @@ function cameraLabel() {
 }
 cameraLabel();
 function toggleCamera() {
+  mouse.stop();
   driverView = !driverView;
   cameraLabel();
   if (replay) playback(0);
@@ -310,6 +325,10 @@ window.onkeydown = (e) => {
     document.querySelector("dialog[open]")
   )
     return;
+  if (e.code === "Escape" && mouse.look) {
+    mouse.stop();
+    return;
+  }
   if (e.code === "KeyV" && !e.repeat) {
     toggleCamera();
     return;
@@ -352,6 +371,7 @@ window.onkeyup = (e) => {
   if (keys.has(e.code)) key(e.code, false);
 };
 window.onblur = () => {
+  mouse.stop();
   keys.clear();
   if (
     !paused &&
@@ -413,10 +433,10 @@ function display(frame?: Frame) {
   const { p, yaw, speed, indicator } = frame ?? session;
   const currentRoad = frame ? byRoad.get(frame.way)! : session.currentRoad;
   const time = frame?.t ?? session.time;
-  const view =
-    frame && sideView.getAttribute("aria-pressed") === "true"
-      ? "side"
-      : (frame?.view ?? viewFor(keys));
+  const sideReplay = frame && sideView.getAttribute("aria-pressed") === "true";
+  const recorded = frame ?? driverLook(keys, mouse.look);
+  const gaze = sideReplay ? undefined : recorded.look;
+  const view = sideReplay ? "side" : recorded.view;
   const pressed = frame ? new Set(frame.keys.split(" ")) : keys;
   const blink = time % 0.8 < 0.42;
 
@@ -466,14 +486,16 @@ function display(frame?: Frame) {
     activeCycle,
     driverView,
     !!frame,
+    gaze,
   );
   const look = el("look");
-  const observation =
-    view === "leftShoulder"
-      ? "← 左后方"
-      : view === "rightShoulder"
-        ? "右后方 →"
-        : "";
+  const observation = observationCue(
+    view,
+    examiner.frames,
+    replay?.index ?? examiner.frames.length - 1,
+    time,
+    options.feedback || !!frame,
+  );
   if (look.textContent !== observation) look.textContent = observation;
   if (hint && !frame) {
     const q = scene.signs

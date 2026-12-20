@@ -1,5 +1,6 @@
 import { approachMap } from "../../src/approaches.ts";
 import { citySpeedLimits } from "../../src/citySpeed.ts";
+import type { Look } from "../../src/mouseLook.ts";
 import { buildControlGroups } from "../../src/controlGroups.ts";
 import { DrivingSession, drivingInput } from "../../src/drivingSession.ts";
 import { createExaminer } from "../../src/examiner.ts";
@@ -22,11 +23,12 @@ export const cycle = createSignalCycle(controls, 0, {
 
 // Share the map, never the driving or grading history. Use tick for keyboard
 // trajectories and pose to sample specific locations near lines and exits.
-export function cityDrive() {
+export function cityDrive(mouseLook?: () => Look | undefined) {
   const session = new DrivingSession(net, undefined, true, model.junctions);
   const examiner = createExaminer(session, controls, cycle, {
     scoreSpeed: true,
     limitAt,
+    mouseLook,
   });
   const sim = createTrafficSimulation(model, controls, cycle, {
     seed: 0,

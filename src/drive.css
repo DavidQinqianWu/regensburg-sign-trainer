@@ -481,6 +481,17 @@ kbd {
   display: flex;
   gap: 4px;
 }
+@media (pointer: fine) {
+  #views :is([data-key="KeyZ"], [data-key="KeyC"]) {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  #mouse-look {
+    display: none;
+  }
+}
+#mouse-look[aria-pressed="true"],
 #views button.down,
 #playback #replay-side[aria-pressed="true"],
 #playback button:hover,

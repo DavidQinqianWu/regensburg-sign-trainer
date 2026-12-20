@@ -19,6 +19,7 @@ import {
   type Point,
 } from "./roads.ts";
 import type { Traffic } from "./traffic.ts";
+import type { Look } from "./mouseLook.ts";
 import type { View } from "./examiner.ts";
 import type { VehiclePose } from "./drivingSession.ts";
 import type { Actor } from "./trafficSimulation.ts";
@@ -323,7 +324,7 @@ export async function createScene(
   }
   const { car, updateLights, updateWheels } = createTrainingCar();
   scene.add(car);
-  const { cabin, place } = driverCabin();
+  const { cabin, place, renderMirrors } = driverCabin();
   const glance = headTurn();
   scene.add(cabin);
   let previous = "";
@@ -348,11 +349,15 @@ export async function createScene(
     cycle: SignalCycle,
     driver = false,
     replay = false,
+    gaze?: Look,
   ) {
     const { p, yaw, braking, speed, travel, curvature } = vehicle;
-    const turn = glance(view, seconds, replay);
+    const turn = gaze?.yaw ?? glance(view, seconds, replay);
     const inside =
-      (view === "chase" && driver) || view.endsWith("Shoulder") || turn !== 0;
+      !!gaze ||
+      (view === "chase" && driver) ||
+      view.endsWith("Shoulder") ||
+      turn !== 0;
     const fov = inside ? insideFov : camera.aspect < 1 ? 72 : 54;
     if (camera.fov !== fov) {
       camera.fov = fov;
@@ -377,6 +382,7 @@ export async function createScene(
       view,
       inside,
       turn,
+      gaze?.pitch,
       active.id,
       actors.length ? seconds : "",
       canvas.width,
@@ -406,7 +412,8 @@ export async function createScene(
     cabin.visible = inside;
     if (inside) {
       car.visible = false;
-      place(camera, car, turn, curvature);
+      place(camera, car, turn, curvature, gaze?.pitch);
+      renderMirrors(renderer, scene, camera);
       canvas.style.transform = "";
       renderer.render(scene, camera);
       return;

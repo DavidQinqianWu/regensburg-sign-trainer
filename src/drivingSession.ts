@@ -115,6 +115,12 @@ export class DrivingSession {
   signal(direction: number) {
     this.cancelAt = Infinity;
     this.indicator = this.indicator === direction ? 0 : direction;
+    // A key press may be the last input before the edge changes. Capture
+    // it immediately, even when waiting at an angle to the road.
+    if (this.indicator && (this.speed === 0 || Math.abs(this.steer) < 0.05)) {
+      this.approachSignal = this.indicator;
+      if (this.junctionEntry) this.junctionEntry.signal = this.indicator;
+    }
   }
 
   private front({ control: c }: Lesson) {

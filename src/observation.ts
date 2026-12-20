@@ -7,6 +7,36 @@ export const shoulderSeconds = 0.165;
 const mirrorSeconds = 0.1;
 const lookback = 5;
 
+const viewLabels = {
+  chase: "",
+  rear: "内后视镜",
+  leftMirror: "左后视镜",
+  rightMirror: "右后视镜",
+  leftShoulder: "左侧过肩",
+  rightShoulder: "右侧过肩",
+};
+
+// The tick confirms only this continuous look. Whether it was early enough
+// is determined later, once the manoeuvre is known.
+export function observationCue(
+  view: View | "side",
+  frames: Frame[],
+  index: number,
+  time: number,
+  feedback: boolean,
+) {
+  if (view === "side" || view === "chase") return "";
+  const label = viewLabels[view];
+  if (!feedback) return label;
+  const minimum = view.endsWith("Shoulder") ? shoulderSeconds : mirrorSeconds;
+  for (let i = index; i >= 0; i--) {
+    const f = frames[i]!;
+    if (f.view !== view || f.speed < 0) break;
+    if (time - f.t + 1e-6 >= minimum) return label + " ✓";
+  }
+  return label;
+}
+
 // The exit is only identified part-way through a turn. Walk the recorded
 // headings back to the start of this sweep. A lane change may already be
 // counter-steering when its centre enters the next lane.
@@ -30,6 +60,7 @@ function motionStart(
       sweep += change;
       onset = f.t;
     }
+    if (f.speed === 0) break;
     yaw = f.yaw;
     next = f.t;
   }
@@ -72,7 +103,7 @@ export function checkObservation(
       log(
         label + name + "时间过短",
         stamp +
-          "，动作前连续按键 " +
+          "，动作前连续观察 " +
           longest.toFixed(2) +
           " s，训练要求至少 " +
           minimum +
@@ -81,9 +112,9 @@ export function checkObservation(
     else if (late !== undefined)
       log(
         label + name + "过晚",
-        stamp + "，" + late.toFixed(2) + " s 才按下观察键",
+        stamp + "，" + late.toFixed(2) + " s 才开始观察",
       );
-    else log(label + "前缺少" + name, stamp + "，此前 5 秒未使用对应观察键");
+    else log(label + "前缺少" + name, stamp + "，此前 5 秒没有对应的观察记录");
   }
   check(
     "后视镜观察",

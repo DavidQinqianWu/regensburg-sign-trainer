@@ -17,6 +17,7 @@ import type { TimingFrame } from "./timing.ts";
 import { priorityRule, signedLimit } from "./roadRules.ts";
 import { createOneWayCheck } from "./oneWayCheck.ts";
 import { createLaneDiscipline } from "./laneDiscipline.ts";
+import { mouseView, type Look } from "./mouseLook.ts";
 import { checkObservation } from "./observation.ts";
 
 export type View = TimingFrame["view"];
@@ -31,6 +32,11 @@ export function viewFor(keys: Set<string>): View {
   let view: View = "chase";
   for (const key of keys) view = views[key] ?? view;
   return view;
+}
+export function driverLook(keys: Set<string>, mouse?: Look) {
+  const keyboard = viewFor(keys);
+  const look = keyboard === "chase" ? mouse : undefined;
+  return { view: look ? mouseView(look) : keyboard, look };
 }
 export type Finding = {
   t: number;
@@ -87,12 +93,14 @@ export type Frame = TimingFrame &
     lane: number | null;
     overLimit?: number;
     keys: string;
+    look?: Look;
     actors: Actor[];
     instruction: string;
   };
 type Simulation = ReturnType<typeof createTrafficSimulation>;
 type Options = {
   scoreSpeed: boolean;
+  mouseLook?: () => Look | undefined;
   limitAt?: (edge: DirectedEdge, p: Point) => number | null;
   scenario?: Scenario;
   approach?: DirectedEdge;
@@ -439,7 +447,7 @@ export function createExaminer(
       indicator,
       currentRoad,
     } = session;
-    const view = viewFor(keys);
+    const { view, look } = driverLook(keys, options.mouseLook?.());
     const pos = edge && position(edge, p);
     const laneIssue = discipline?.(edge, pos, p, speed);
     if (laneIssue) log(laneIssue, "彩虹城 · 按车身中心轨迹和道路标线判断");
@@ -587,6 +595,7 @@ export function createExaminer(
       (last.t === t || (!sim.priorityEntry && findings.at(-1)?.t !== t)) &&
       t - last.t < 0.095 &&
       last.view === view &&
+      !!last.look === !!look &&
       last.overLimit === overLimit &&
       last.braking === pose.braking &&
       last.speed < 0 === speed < 0 &&
@@ -601,6 +610,7 @@ export function createExaminer(
       ...pose,
       p: [...p],
       view,
+      look,
       indicator,
       way: currentRoad.id,
       lane: pos?.lane?.index ?? null,

@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { View } from "./examiner.ts";
 import { shoulderSeconds } from "./observation.ts";
+import { eye, forwardPitch, sideMirrors } from "./sideMirrors.ts";
 
 const shoulderAngle = T.MathUtils.degToRad(112);
 
@@ -61,8 +62,7 @@ export function driverCabin() {
     metalness: 0.24,
   });
   const blue = new T.MeshBasicMaterial({ color: 0x51b5ec });
-  const driver = -0.36;
-  const eye = new T.Vector3(driver, 1.35, -0.23);
+  const renderMirrors = sideMirrors(cabin, trim);
   function block(
     material: T.Material,
     width: number,
@@ -112,7 +112,7 @@ export function driverCabin() {
   block(trim, 1.59, 0.09, 0.14, 0, 1.62, -0.408);
   block(trim, 1.58, 0.055, 2.03, 0, 1.65, 0.57);
   const wheel = new T.Group();
-  wheel.position.set(driver, 0.913, -0.68);
+  wheel.position.set(eye.x, 0.913, -0.68);
   wheel.rotation.x = -0.31;
   wheel.add(new T.Mesh(new T.TorusGeometry(0.18, 0.018, 12, 72), trim));
   for (const s of [-1, 1]) {
@@ -139,6 +139,7 @@ export function driverCabin() {
     vehicle: T.Object3D,
     look: number,
     curvature: number,
+    pitch = 0,
   ) {
     cabin.position.copy(vehicle.position);
     cabin.quaternion.copy(vehicle.quaternion);
@@ -147,8 +148,8 @@ export function driverCabin() {
       .copy(eye)
       .applyQuaternion(cabin.quaternion)
       .add(cabin.position);
-    camera.rotation.set(-0.035, -look, 0, "YXZ");
+    camera.rotation.set(pitch + forwardPitch, -look, 0, "YXZ");
     camera.quaternion.premultiply(cabin.quaternion);
   }
-  return { cabin, place };
+  return { cabin, place, renderMirrors };
 }

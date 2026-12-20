@@ -36,7 +36,7 @@ export function showReport(
 
   el("advice").textContent = collision
     ? "练习已在碰撞时停止。点击回看，检查接近速度、车距和制动时机。"
-    : "观察记录仅表示模拟按键。结果只涵盖本次可评估的动作。";
+    : "观察记录仅反映模拟视角。结果只涵盖本次可评估的动作。";
   el("review").textContent = collision ? "回看碰撞" : "回放驾驶";
   el("review").onclick = () => replay(collision?.t ?? 0);
   function entry(t: number, message: string, detail: string) {

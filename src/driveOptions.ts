@@ -1,5 +1,30 @@
 import { places } from "./cityStreets.ts";
 import { readRun, runParams, type PracticeRun } from "./practiceRun.ts";
+import { defaultSensitivity } from "./mouseLook.ts";
+
+// Sensitivity belongs to this device, not to the shared driving scenario.
+export function installSensitivity() {
+  const select = document.querySelector<HTMLSelectElement>("#sensitivity")!;
+  const key = "rainbow-city.sensitivity";
+  try {
+    select.value = localStorage.getItem(key) ?? String(defaultSensitivity);
+  } catch {
+    // Keep the default when browser storage is disabled.
+  }
+  if (!select.value) select.value = String(defaultSensitivity);
+  const current = select.value;
+  select.form!.addEventListener("submit", () => {
+    try {
+      localStorage.setItem(key, select.value);
+    } catch {
+      // Other settings still apply without storage.
+    }
+  });
+  select.form!.closest("dialog")!.addEventListener("close", () => {
+    select.value = current;
+  });
+  return Number(current);
+}
 
 export function driveOptions(params: URLSearchParams) {
   const density = params.get("density") ?? "";

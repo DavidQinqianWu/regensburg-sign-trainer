@@ -78,7 +78,7 @@ export function analyzeTiming(frames: readonly TimingFrame[]): TimingNote[] {
       if (approached && c.known && !cautious && c.distance < 6 && f.speed > 1) {
         note(
           "late-look",
-          "接近路口时才首次操作观察键。回放检查能否更早观察，按键无法证明实际视线。",
+          "接近路口时才首次切换视角。回放检查能否更早观察，视角记录无法证明实际视线。",
         );
       }
       observed = true;
