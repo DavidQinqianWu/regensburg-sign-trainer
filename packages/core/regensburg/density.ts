@@ -27,10 +27,21 @@ export function builtUp(buildings: PackedBuilding[]) {
     for (let a = i - reach; a <= i + reach; a++)
       for (let c = j - reach; c <= j + reach; c++) cover.set(key(a, c), (cover.get(key(a, c)) ?? 0) + share);
   }
+  // Squares are open themselves, so the wider quarter counts as well.
+  const mean = (i: number, j: number, r: number) => {
+    let sum = 0;
+    for (let a = -r; a <= r; a++) for (let c = -r; c <= r; c++) sum += Math.min(1, cover.get(key(i + a, j + c)) ?? 0);
+    return sum / (2 * r + 1) ** 2;
+  };
+  const known = new Map<number, number>();
   return ([x, z]: Point) => {
     const [i, j] = [Math.floor(x / cell), Math.floor(z / cell)];
-    let sum = 0;
-    for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) sum += Math.min(1, cover.get(key(i + a, j + c)) ?? 0);
-    return Math.min(1, Math.max(0, (sum / 9 - 0.3) / 0.12));
+    const k = key(i, j);
+    let value = known.get(k);
+    if (value === undefined) {
+      const dense = Math.max((mean(i, j, 1) - 0.3) / 0.12, (mean(i, j, 3) - 0.27) / 0.08);
+      known.set(k, (value = Math.min(1, Math.max(0, dense))));
+    }
+    return value;
   };
 }

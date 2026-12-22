@@ -166,6 +166,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
       colour.set(hex);
       for (let k = 0; k < values.length; k += 3) {
         positions.push(values[k]! - ox, values[k + 1]!, values[k + 2]! - oz);
+        if (name === "verge" && paved) colour.set(hex).lerp(cobbles, paved([values[k]!, values[k + 2]!]));
         tint.push(colour.r, colour.g, colour.b);
       }
     }
