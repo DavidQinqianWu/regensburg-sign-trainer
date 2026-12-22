@@ -1,10 +1,11 @@
-import { clamp } from "../algorithms/roads/geometry.ts";
+import { clamp, mapPoint } from "../algorithms/roads/geometry.ts";
 import type { Point, Road } from "../data/roads.ts";
 import type { Regensburg } from "./city.ts";
 import { tileSize } from "./roadMesh.ts";
 import { heightOn } from "./surface.ts";
 import { unpackLine, type SurroundingsSource } from "./surroundings.ts";
 import { waterLevel } from "./terrain.ts";
+import { unpackTrees, type MeasuredTree } from "./trees.ts";
 
 // Per metre of tree height: where the crown begins, and its radius. The
 // models are built to these proportions, so clearances can be checked here.
@@ -14,17 +15,22 @@ export const treeShapes = {
   conifer: { clear: 0.12, radius: 0.19 },
   // Few triangles, for places that no driver sees up close.
   simple: { clear: 0.2, radius: 0.25 },
+  // Leaves down to the ground. The second one is for bushes out of sight.
+  bush: { clear: 0, radius: 0.5 },
+  shrub: { clear: 0, radius: 0.5 },
 } as const;
 export type TreeShape = keyof typeof treeShapes;
 export type Tree = {
   p: Point;
   y: number;
   height: number;
+  base: number; // Where the crown begins, above y.
   radius: number;
   yaw: number;
   shape: TreeShape;
   tone: number; // 0 to 1, picks the tint.
-  origin: "single" | "row" | "wood";
+  colour?: string; // Seen from above, instead of the tone.
+  origin: "single" | "row" | "wood" | "measured";
 };
 export const wallKinds = ["wall", "hedge", "city"] as const;
 export type WallPiece = {
@@ -46,6 +52,8 @@ const woodSpacing = 6.5;
 // Trees this close to the edge of a wood or to a road form its visible face.
 const face = 13;
 const roadView = 22;
+// Measured trees are fewer and stand in gardens, where more of them are seen.
+const gardenView = 32;
 
 // Always the same number for the same place.
 export function hash(x: number, z: number, salt = 0) {
@@ -108,8 +116,9 @@ export function streetSide(road: Road, side: number) {
   return width + (assumed ? 1.8 : 0);
 }
 
-// Trees, hedges and walls exactly where OpenStreetMap has them, moved or left
-// out only where they would stand on something that is drawn wider than real.
+// Trees, hedges and walls exactly where OpenStreetMap or the survey has them,
+// moved or left out only where they would stand on something that is drawn
+// wider than real.
 export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) {
   const { surface, mesher, net, terrain, city } = map;
 
@@ -131,6 +140,11 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
   const walls = index(source.walls, (w) => w[1], 0);
   const singles = createGrid<Point>(tileSize);
   for (const p of source.trees) singles.add(p, [p[0], p[1], p[0], p[1]], 10);
+  const measured = new Map((source.measured?.tiles ?? []).map(([i, j, packed]) => [i + ":" + j, packed]));
+  const colours = source.measured?.colours ?? [];
+  // Signs must stay readable, although their drawn place is not exact.
+  const signs = createGrid<Point>(20);
+  if (measured.size) for (const p of map.traffic.signs.map(mapPoint)) signs.add(p, [...p, ...p], 8);
   type Piece = { a: Point; b: Point; half: number };
   const paths = createGrid<Piece>(tileSize);
   for (const path of city.paths ?? [])
@@ -244,12 +258,44 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
       height = Math.max(height, (headroom + 0.3 + Math.max(0, found.height - found.y)) / treeShapes.tall.clear);
     }
     const radius = height * treeShapes[shape].radius * (0.88 + 0.24 * r(3));
-    return { p, y: found.y, height, radius: Math.min(radius, Math.max(1.3, found.house + 0.4), Math.max(1.3, found.deck)), yaw: r(4) * 2 * Math.PI, shape, tone: r(5), origin };
+    return { p, y: found.y, height, base: height * treeShapes[shape].clear, radius: Math.min(radius, Math.max(1.3, found.house + 0.4), Math.max(1.3, found.deck)), yaw: r(4) * 2 * Math.PI, shape, tone: r(5), origin };
   }
 
   function sapling(p: Point, found: { y: number }): Tree {
     const height = 3 + 2.6 * hash(...p, 2);
-    return { p, y: found.y - 0.26 * height, height, radius: 2.1, yaw: hash(...p, 4) * 2 * Math.PI, shape: "simple", tone: hash(...p, 5), origin: "wood" };
+    return { p, y: found.y - 0.26 * height, height, base: height * treeShapes.simple.clear, radius: 2.1, yaw: hash(...p, 4) * 2 * Math.PI, shape: "simple", tone: hash(...p, 5), origin: "wood" };
+  }
+
+  // As high and wide as measured, but never in the way of traffic. The real
+  // tree is lopped there too, only the streets are drawn a little wider.
+  function shapeMeasured(t: MeasuredTree, p: Point, found: Exclude<ReturnType<typeof inspect>, string>): Tree | undefined {
+    let { height, radius } = t;
+    const r = (salt: number) => hash(t.x, t.z, salt);
+    const seen = Math.min(found.gap, found.deck) < gardenView;
+    const place = { p, y: found.y, yaw: r(4) * 2 * Math.PI, tone: r(5), colour: colours[t.colour], origin: "measured" as const };
+    if (found.house < 6) radius = Math.min(radius, Math.max(1, found.house + 0.7));
+    radius = Math.min(radius, 7.5, found.deck);
+    const sign = Math.min(...signs.at(...p).map((q) => Math.hypot(q[0] - p[0], q[1] - p[1])), Infinity);
+    if (t.kind === "bush") {
+      radius = Math.min(radius, found.free + 0.1, found.path + 0.1, sign - 0.5);
+      if (radius < 0.35) return;
+      // Low enough at the pavement to look over it to the signs.
+      if (found.free < radius + 1.2) height = Math.min(height, 1.9);
+      return { ...place, height, base: 0, radius, shape: seen ? "bush" : "shrub" };
+    }
+    let base = t.kind === "conifer" ? 0.3 + 0.05 * height : clamp(height * (0.14 + 0.12 * r(1)), 0.5, 4.5);
+    const clearance = (over: number) => {
+      const enough = height - over > Math.max(1.4, height * 0.3);
+      if (enough) base = Math.max(base, over);
+      return enough;
+    };
+    if (found.gap < radius + 1.5 && !clearance(headroom + 0.3 + Math.max(0, found.height - found.y))) radius = Math.min(radius, found.gap - 0.05);
+    if (Math.min(found.free, found.path) < radius && !clearance(2.4)) radius = Math.min(radius, Math.max(0.4, Math.min(found.free, found.path)));
+    if (sign < radius + 0.6 && !clearance(3.4)) radius = Math.min(radius, sign - 0.5);
+    if (radius < 0.4) return;
+    const slim = height / radius;
+    const shape: TreeShape = t.kind === "conifer" ? "conifer" : !seen ? "simple" : slim > 3.6 ? "tall" : "round";
+    return { ...place, height, base, radius, shape };
   }
 
   function along(points: Point[], spacing: number, visit: (p: Point) => void) {
@@ -270,6 +316,44 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
     const trees: Tree[] = [];
     const dropped: Record<Reason, number> = { road: 0, bridge: 0, path: 0, building: 0, water: 0 };
     let moved = 0;
+    const walls = buildWalls(i, j, at, mine);
+    const packed = measured.get(i + ":" + j);
+    if (packed) {
+      const taken = createGrid<Point>(20);
+      const crowded = ([x, z]: Point, by: number) => taken.at(x, z).some((q) => Math.hypot(q[0] - x, q[1] - z) < by);
+      const hedges = createGrid<WallPiece>(20);
+      for (const w of walls) if (w.kind === "hedge") hedges.add(w, pointBox(w.a, w.b), 1);
+      for (const t of unpackTrees(i, j, packed)) {
+        const bush = t.kind === "bush";
+        const p: Point = [t.x, t.z];
+        // A mapped hedge is drawn already.
+        if (bush && hedges.at(...p).some((w) => gapTo(...p, w.a, w.b) < 0.9)) continue;
+        const near = roadside(...p).gap;
+        // Out of sight half of them are enough.
+        if ((t.deep || bush) && near > gardenView && hash(...p, 9) < 0.5) continue;
+        const margin = bush ? 0.35 : 0.45;
+        let place = p;
+        let found = inspect(at, ...p, margin);
+        const reason = found;
+        // Crowns hang over the street. The trunk stands beside it, somewhere
+        // below the crown.
+        const step = bush ? 0.4 : 0.7;
+        for (let ring = 1; ring * step <= Math.max(bush ? 2.4 : 1.6, t.radius) && typeof found === "string"; ring++)
+          for (let k = 0; k < 12 && typeof found === "string"; k++) {
+            place = [p[0] + Math.cos((k * Math.PI) / 6) * ring * step, p[1] + Math.sin((k * Math.PI) / 6) * ring * step];
+            found = inspect(at, ...place, margin);
+          }
+        const tree = typeof found === "string" || (place !== p && crowded(place, bush ? 0.7 : 1.2)) ? undefined : shapeMeasured(t, place, found);
+        if (!tree) {
+          if (typeof reason === "string") dropped[reason as Reason]++;
+          continue;
+        }
+        if (place !== p) moved++;
+        taken.add(place, [...place, ...place], 2);
+        trees.push(tree);
+      }
+      return { trees, walls, moved, dropped };
+    }
 
     // A tree on its own that also belongs to a row or a wood stands once.
     const taken = createGrid<Point>(20);
@@ -353,7 +437,7 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
           trees.push(plant(p, p, "wood", found, found.gap < roadView));
         }
     }
-    return { trees, walls: buildWalls(i, j, at, mine), moved, dropped };
+    return { trees, walls, moved, dropped };
   }
 
   function buildWalls(i: number, j: number, at: Site, mine: (p: Point) => boolean) {

@@ -10,7 +10,9 @@ import type { TileLayer } from "./tileLayer.ts";
 // A clump of leaves: centre, radius and how much it is squashed.
 type Clump = { at: [number, number, number]; r: number; tall: number; detail: number };
 const bark = new T.Color(0xa39685);
-const leaves: Record<TreeShape, number> = { round: 0x9cc25e, tall: 0x8fb95c, conifer: 0x5f8f64, simple: 0x7fa856 };
+const leaves: Record<TreeShape, number> = { round: 0x9cc25e, tall: 0x8fb95c, conifer: 0x5f8f64, simple: 0x7fa856, bush: 0x93ba5a, shrub: 0x7fa856 };
+// Trees may be lopped high up. The rest of the trunk waits below the ground.
+const root = -1.3;
 
 function random(seed: number) {
   return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
@@ -77,7 +79,7 @@ function treeGeometry(shape: TreeShape, seed: number) {
     const from = position.length / 3;
     for (let k = 0; k <= sides; k++) {
       const a = (k / sides) * 2 * Math.PI;
-      for (const [y, r, shade] of [[-0.06, thick * 1.25, 0.95], [top, thick * 0.6, 0.55]] as const) {
+      for (const [y, r, shade] of [[root, thick * 1.25, 0.95], [top, thick * 0.6, 0.55]] as const) {
         position.push(Math.cos(a) * r, y, Math.sin(a) * r);
         normal.push(Math.cos(a), 0, Math.sin(a));
         color.push(bark.r * shade, bark.g * shade, bark.b * shade);
@@ -123,6 +125,10 @@ function treeGeometry(shape: TreeShape, seed: number) {
       color.push(leaf.r * 0.3, leaf.g * 0.3, leaf.b * 0.3);
       if (t === 0) for (let k = 0; k < sides; k++) index.push(hub, from + k * 2, from + ((k + 1) % sides) * 2);
     }
+  } else if (shape === "bush") {
+    add([...ring(3, 0.38, 0.22, 0.33, 1.15), { at: [0.02, 0.62, 0], r: 0.36, tall: 1.05, detail: 0 }]);
+  } else if (shape === "shrub") {
+    add([{ at: [0.02, 0.42, 0], r: 0.5, tall: 1.15, detail: 0 }]);
   } else {
     trunk(3, 0.014, clear + 0.15);
     add([{ at: [0.03, 0.5, 0.02], r: 0.29, tall: 1.15, detail: 0 }, { at: [-0.04, 0.77, -0.03], r: 0.23, tall: 1.1, detail: 0 }]);
@@ -150,7 +156,7 @@ function treeGeometry(shape: TreeShape, seed: number) {
 
 // Close up a crown is made of leafy twigs around a dark core. Each twig is a
 // flat card with holes, lit like the part of the crown that it belongs to.
-function leafyGeometry(shape: "round" | "tall", seed: number) {
+function leafyGeometry(shape: "round" | "tall" | "bush", seed: number) {
   const { clear, radius } = treeShapes[shape];
   const next = random(seed);
   const position: number[] = [],
@@ -181,20 +187,22 @@ function leafyGeometry(shape: "round" | "tall", seed: number) {
     };
     for (let k = 0; k < sides; k++) at(k, false), at(k + 1, false), at(k, true), at(k, true), at(k + 1, false), at(k + 1, true);
   }
+  const low = shape === "bush";
   const thick = shape === "round" ? 0.0135 : 0.0115;
   const fork = new T.Vector3(0.004, clear + crown * 0.16, 0);
-  limb(new T.Vector3(0, -0.06, 0), fork, thick * 1.15, thick * 0.75, 7, 1);
+  if (!low) limb(new T.Vector3(0, root, 0), fork, thick * 1.15, thick * 0.75, 7, 1);
   const lobes: { at: T.Vector3; r: number }[] = [];
-  const count = shape === "round" ? 6 : 5;
+  const count = shape === "round" ? 6 : low ? 4 : 5;
   for (let k = 0; k < count; k++) {
     const a = ((k + 0.5 * next()) / count) * 2 * Math.PI;
     const away = radius * (0.42 + 0.16 * next());
-    lobes.push({ at: new T.Vector3(Math.cos(a) * away, clear + crown * (0.26 + 0.3 * next()), Math.sin(a) * away), r: radius * (0.44 + 0.1 * next()) });
+    lobes.push({ at: new T.Vector3(Math.cos(a) * away, clear + crown * (low ? 0.24 + 0.2 * next() : 0.26 + 0.3 * next()), Math.sin(a) * away), r: radius * ((low ? 0.52 : 0.44) + 0.1 * next()) });
   }
-  lobes.push({ at: new T.Vector3(0.02, clear + crown * 0.68, -0.02), r: radius * 0.56 }, { at: new T.Vector3(-0.02, clear + crown * 0.42, 0.02), r: radius * 0.62 });
-  for (const { at } of lobes) limb(fork, at, thick * 0.55, thick * 0.12, 4, 0.8);
+  if (low) lobes.push({ at: new T.Vector3(0.02, 0.6, -0.02), r: radius * 0.62 });
+  else lobes.push({ at: new T.Vector3(0.02, clear + crown * 0.68, -0.02), r: radius * 0.56 }, { at: new T.Vector3(-0.02, clear + crown * 0.42, 0.02), r: radius * 0.62 });
+  for (const { at } of low ? [] : lobes) limb(fork, at, thick * 0.55, thick * 0.12, 4, 0.8);
   const stretch = Math.min(1.35, crown / (2 * radius));
-  const cards = shape === "round" ? 17 : 15;
+  const cards = shape === "round" ? 17 : low ? 13 : 15;
   for (const lobe of lobes) {
     for (let k = 0; k < cards; k++) {
       // Evenly spread directions on a sphere, slightly shaken.
@@ -206,10 +214,10 @@ function leafyGeometry(shape: "round" | "tall", seed: number) {
       v.copy(out).multiplyScalar(reach);
       v.y *= stretch;
       v.add(lobe.at);
-      const size = radius * (0.27 + 0.12 * next());
+      const size = radius * ((low ? 0.36 : 0.27) + 0.12 * next());
       const wide = Math.hypot(v.x, v.z);
       if (wide > radius - size * 0.5) v.multiply(new T.Vector3((radius - size * 0.5) / wide, 1, (radius - size * 0.5) / wide));
-      v.y = T.MathUtils.clamp(v.y, clear + size * 0.45, 1 - size * 0.6);
+      v.y = T.MathUtils.clamp(v.y, clear + size * (low ? 0.2 : 0.45), 1 - size * 0.6);
       const centre = v.clone();
       n.copy(centre).sub(middle);
       n.y *= (2 * radius) / crown;
@@ -243,6 +251,83 @@ function leafyGeometry(shape: "round" | "tall", seed: number) {
   g.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(color, 3));
   g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+// The same for spruces: drooping boughs in rings around a dark cone.
+function coniferGeometry(seed: number) {
+  const { clear, radius } = treeShapes.conifer;
+  const next = random(seed);
+  const plain = treeGeometry("conifer", seed);
+  const [position, normal, color, uv] = ["position", "normal", "color", "uv"].map((name) => [...plain.getAttribute(name).array]) as [number[], number[], number[], number[]];
+  // The skirts shrink into the shade behind the boughs, the trunk stays.
+  for (let k = 0; k < position.length; k += 3) {
+    uv[(k / 3) * 2] = uv[(k / 3) * 2 + 1] = 0.02;
+    if (Math.hypot(position[k]!, position[k + 2]!) < 0.02 && position[k + 1]! < clear + 0.12) continue;
+    for (const c of [0, 2]) position[k + c]! *= 0.72;
+    for (const c of [0, 1, 2]) color[k + c]! *= 0.4;
+  }
+  const leaf = new T.Color(leaves.conifer);
+  const [v, out, side, up] = Array.from({ length: 4 }, () => new T.Vector3()) as [T.Vector3, T.Vector3, T.Vector3, T.Vector3];
+  const rings = 8;
+  for (let t = 0; t < rings; t++) {
+    const share = (t + 0.25) / rings;
+    const count = Math.round(4 + 9 * (1 - share));
+    for (let k = 0; k < count; k++) {
+      const a = ((k + 0.6 * next() + (t % 2) * 0.5) / count) * 2 * Math.PI;
+      const size = radius * (0.2 + 0.24 * (1 - share)) * (0.85 + 0.3 * next());
+      const away = Math.max(0, radius * (1 - share) * (0.8 + 0.2 * next()) - size * 0.6);
+      const y = clear + (1 - clear) * share + 0.03 * next();
+      out.set(Math.cos(a), 0, Math.sin(a));
+      side.set(-out.z, 0.3 * (next() - 0.5), out.x);
+      // Boughs hang down towards their ends.
+      up.copy(out).multiplyScalar(0.75).setY(-0.65 - 0.3 * next()).normalize();
+      const shade = (0.62 + 0.5 * share) * (0.8 + 0.35 * next());
+      for (const [s, q] of [[-1, -1], [1, -1], [1, 1], [1, 1], [-1, 1], [-1, -1]] as const) {
+        v.copy(out).multiplyScalar(away).setY(Math.min(y, 1 - size)).addScaledVector(side, s * size).addScaledVector(up, q * size);
+        position.push(v.x, v.y, v.z);
+        normal.push(out.x * 0.8, 0.6, out.z * 0.8);
+        const light = shade * (q > 0 ? 1.12 : 0.7);
+        color.push(leaf.r * light, leaf.g * light, leaf.b * light);
+        uv.push(0.52 + s * 0.46, 0.52 + q * 0.46);
+      }
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+  g.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(color, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+// Twigs that stand out of a hedge, for one piece of length, height and width 1.
+function hedgeGeometry(seed: number) {
+  const next = random(seed);
+  const [position, normal, color, uv]: number[][] = [[], [], [], []];
+  const leaf = new T.Color(sections.hedge.colour);
+  const [long, high, wide] = [3, 1.5, 0.9]; // The usual size, so that twigs keep their shape.
+  const card = (x: number, y: number, z: number, out: T.Vector3) => {
+    const size = 0.3 + 0.1 * next();
+    const face = out.clone().add(new T.Vector3(next() - 0.5, next() - 0.5, next() - 0.5).multiplyScalar(1.3)).normalize();
+    const side = new T.Vector3(next() - 0.5, next() - 0.5, next() - 0.5).cross(face).normalize();
+    const up = new T.Vector3().crossVectors(face, side);
+    const shade = (0.5 + 0.55 * y) * (0.85 + 0.3 * next());
+    for (const [s, t] of [[-1, -1], [1, -1], [1, 1], [1, 1], [-1, 1], [-1, -1]] as const) {
+      const at = [x, y, z].map((v, c) => v + (side.getComponent(c) * s + up.getComponent(c) * t) * (size / [long, high, wide][c]!));
+      position!.push(at[0]!, Math.max(0, at[1]!), at[2]!);
+      normal!.push(out.x, out.y + 0.35, out.z);
+      color!.push(leaf.r * shade, leaf.g * shade, leaf.b * shade);
+      uv!.push(0.52 + s * 0.46, 0.52 + t * 0.46);
+    }
+  };
+  for (const side of [-1, 1]) for (let row = 0; row < 2; row++) for (let k = 0; k < 6; k++) card((k + 0.2 + 0.6 * next()) / 6, 0.26 + 0.42 * row + 0.12 * next(), side * (0.42 - 0.06 * row), new T.Vector3(0, 0.15, side));
+  for (let k = 0; k < 7; k++) card((k + 0.2 + 0.6 * next()) / 7, 0.94, (next() - 0.5) * 0.5, new T.Vector3(0, 1, 0));
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(position!, 3));
+  g.setAttribute("normal", new T.Float32BufferAttribute(normal!, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(color!, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv!, 2));
   return g;
 }
 
@@ -379,13 +464,22 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
   twigs.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
   };
-  const close: Partial<Record<TreeShape, T.BufferGeometry>> = { round: leafyGeometry("round", 3), tall: leafyGeometry("tall", 4) };
+  const close: Partial<Record<TreeShape, T.BufferGeometry>> = { round: leafyGeometry("round", 3), tall: leafyGeometry("tall", 4), bush: leafyGeometry("bush", 6), conifer: coniferGeometry(33) };
+  const fringe = hedgeGeometry(8);
   const names = Object.keys(treeShapes) as TreeShape[];
   // Shared by all tiles, so a tile frees only its own instance data.
   const shapes = Object.fromEntries(names.map((name, k) => [name, treeGeometry(name, 31 + k)])) as Record<TreeShape, T.BufferGeometry>;
   // Fresh and yellowish at one end, dull and bluish at the other.
   const [warm, cool] = [new T.Color(1.32, 1.2, 0.92), new T.Color(0.84, 0.94, 1.02)];
   const tint = new T.Color();
+  // Colours in the photo are those of leaves in the sun, seen from above. The
+  // models are painted for a usual tree, so only the difference counts.
+  const usual = new T.Color(0x64774c);
+  const paint = (hex: string) => {
+    tint.set("#" + hex);
+    const part = (c: "r" | "g" | "b") => T.MathUtils.clamp(0.25 + (0.8 * tint[c]) / usual[c], 0.5, 1.6);
+    return tint.setRGB(part("r"), part("g"), part("b"));
+  };
 
   function stand(trees: Tree[], shape: TreeShape, ox: number, oz: number) {
     const m = new T.InstancedMesh(shapes[shape], leafy, trees.length);
@@ -396,8 +490,10 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
       const [x, z] = [t.p[0] - ox, t.p[1] - oz];
       const wide = t.radius / treeShapes[shape].radius;
       const [c, s] = [Math.cos(t.yaw) * wide, Math.sin(t.yaw) * wide];
-      matrices.set([c, 0, -s, 0, 0, t.height, 0, 0, s, 0, c, 0, x, t.y, z, 1], k * 16);
-      tint.lerpColors(cool, warm, t.tone).toArray(colours, k * 3);
+      // Stretched so that the crown begins and ends where it should.
+      const tall = (t.height - t.base) / (1 - treeShapes[shape].clear);
+      matrices.set([c, 0, -s, 0, 0, tall, 0, 0, s, 0, c, 0, x, t.y + t.height - tall, z, 1], k * 16);
+      (t.colour ? paint(t.colour) : tint.lerpColors(cool, warm, t.tone)).toArray(colours, k * 3);
       box.min.set(Math.min(box.min.x, x - t.radius), Math.min(box.min.y, t.y - 1.5), Math.min(box.min.z, z - t.radius));
       box.max.set(Math.max(box.max.x, x + t.radius), Math.max(box.max.y, t.y + t.height), Math.max(box.max.z, z + t.radius));
     });
@@ -405,7 +501,7 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
     // Known already, which saves going through every instance again.
     m.boundingBox = box;
     m.boundingSphere = box.getBoundingSphere(new T.Sphere());
-    m.castShadow = shape !== "simple";
+    m.castShadow = shape !== "simple" && shape !== "shrub";
     m.receiveShadow = false;
     const leafyShape = close[shape];
     if (!leafyShape) return m;
@@ -421,7 +517,26 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
     lod.position.set(tileSize / 2, box.min.y, tileSize / 2);
     for (const part of [near, m]) part.position.copy(lod.position).negate();
     lod.addLevel(near, 0);
-    lod.addLevel(m, 230, 0.05);
+    // There are many bushes, and they are small.
+    lod.addLevel(m, shape === "bush" ? 140 : 230, 0.05);
+    return lod;
+  }
+
+  // Loose twigs around the plain body of the hedges, only close to the car.
+  function sprout(hedges: WallPiece[], ox: number, oz: number) {
+    const m = new T.InstancedMesh(fringe, twigs, hedges.length);
+    hedges.forEach((w, k) => {
+      const [dx, dz] = [w.b[0] - w.a[0], w.b[1] - w.a[1]];
+      const across = 0.95 / (Math.hypot(dx, dz) || 1);
+      m.instanceMatrix.array.set([dx, w.yb - w.ya, dz, 0, 0, (w.ha + w.hb) / 2, 0, 0, -dz * across, 0, dx * across, 0, w.a[0] - ox, w.ya, w.a[1] - oz, 1], k * 16);
+    });
+    m.computeBoundingSphere();
+    m.receiveShadow = true;
+    const lod = new T.LOD();
+    lod.position.set(tileSize / 2, hedges[0]!.ya, tileSize / 2);
+    m.position.copy(lod.position).negate();
+    lod.addLevel(m, 0);
+    lod.addLevel(new T.Object3D(), 170, 0.05);
     return lod;
   }
 
@@ -437,5 +552,7 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
       m.castShadow = m.receiveShadow = true;
       group.add(m);
     }
+    const hedges = tile.walls.filter((w) => w.kind === "hedge");
+    if (hedges.length) group.add(sprout(hedges, ox, oz));
   };
 }

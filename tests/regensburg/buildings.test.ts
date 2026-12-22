@@ -105,13 +105,15 @@ test("roofs cover concave outlines completely", () => {
 
 test("a tile is built within a frame", () => {
   const many = Array.from({ length: Math.ceil(37000 / source.buildings.length) }, () => source.buildings).flat();
-  // Other tests share the processor, so the best of three runs counts.
+  // Other tests share the processor, so only the time spent on it counts, in
+  // the best of three runs.
   const fastest = (work: () => void) =>
     Math.min(
       ...[1, 2, 3].map(() => {
-        const from = performance.now();
+        const from = process.cpuUsage();
         work();
-        return performance.now() - from;
+        const { user, system } = process.cpuUsage(from);
+        return (user + system) / 1000;
       }),
     );
   assert.ok(fastest(() => createBuildingMesher(map, many)) < 300);
