@@ -5,6 +5,7 @@ import type { MapData } from "../data/roads.ts";
 import type { Traffic } from "../data/traffic.ts";
 import type { RegensburgFile } from "./build.ts";
 import type { LandscapeSource } from "./landscape.ts";
+import { withModels, type Lod2Source } from "./lod2.ts";
 import { createRoadMesher } from "./roadMesh.ts";
 import { createSurface } from "./surface.ts";
 import type { SurroundingsSource } from "./surroundings.ts";
@@ -29,8 +30,11 @@ async function optional<A>(name: string, request: typeof fetch) {
     return undefined;
   }
 }
-export const loadSurroundings = (request: typeof fetch = fetch) => optional<SurroundingsSource>("surroundings.json", request);
 export const loadLandscape = (request: typeof fetch = fetch) => optional<LandscapeSource>("landscape.json", request);
+export async function loadSurroundings(request: typeof fetch = fetch) {
+  const [source, lod2] = await Promise.all([optional<SurroundingsSource>("surroundings.json", request), optional<Lod2Source>("lod2.json", request)]);
+  return source && withModels(source, lod2);
+}
 
 export function openRegensburg(file: RegensburgFile) {
   const { roads, signs, observations, lamps, version } = file;

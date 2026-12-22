@@ -73,6 +73,7 @@ const start = placeStart(net, street)!;
 const label = (id: string) => (known(id) ? placeLabel(net, id) : "");
 const activeCycle = createSignalCycle(controls, signalSeed, undefined, true);
 const names = surroundings && createNamePlan(map, surroundings);
+if (surroundings?.credit) el("drive-source").lastElementChild!.append(" · 沿路建筑 © " + surroundings.credit + "，外墙为模拟");
 const scene = await createScene(
   el("world") as HTMLCanvasElement,
   map,

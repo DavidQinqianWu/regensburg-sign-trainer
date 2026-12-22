@@ -111,6 +111,6 @@ test("a tile is built within a frame", () => {
   from = performance.now();
   for (const { i, j } of tiles) mesher.build(i, j);
   const buildings = tiles.reduce((n, t) => n + t.drawn, 0);
-  // Generous, because tests share the processor. It takes about 0.06 ms.
+  // Generous, because tests share the processor. It takes about 0.13 ms.
   assert.ok((performance.now() - from) / buildings < 0.3);
 });
