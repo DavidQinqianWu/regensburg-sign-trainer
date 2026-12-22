@@ -110,8 +110,9 @@ export async function readColours(photo: ReturnType<typeof photoShelf>, i: numbe
 export function leafiness(r: number, g: number, b: number) {
   const sum = r + g + b + 1;
   // Shade on asphalt is as green as a dark tree, but bluer.
-  if (2 * g - r - b > 0.06 * sum && g - b > 0.07 * sum) return 2;
-  const [blue, red] = [2 * g - r - b > 0.06 * sum && r > b * 0.98, sum < 290 && r > b * 1.04 && g - b > 0.015 * sum];
+  const dark = sum < 215;
+  if (2 * g - r - b > 0.06 * sum && g - b > (dark ? 0.1 : 0.07) * sum) return 2;
+  const [blue, red] = [!dark && 2 * g - r - b > 0.06 * sum && r > b * 0.98, sum < 290 && r > b * 1.04 && g - b > 0.015 * sum];
   return blue || red ? 1 : 0;
 }
 
@@ -175,11 +176,12 @@ export function describe(crowns: Crown[], regions: Int32Array, height: Float32Ar
       if (height[v * cells + u]! > 5) high++;
     }
     // A cone falls evenly from its tip to its rim, a round crown only at the
-    // rim. Most conifers are also bluer than leafy trees.
+    // rim. Most conifers are also bluer and darker than leafy trees.
     const fall = (crown.pointed * crown.radius) / crown.height;
     const blue = colour[2] / colour[1];
     const slim = crown.height / crown.radius;
-    const conifer = !crown.bush && crown.height > 5 && crown.radius > 1.1 && ((fall > 0.45 && blue > 0.66) || (fall > 0.33 && slim > 4 && blue > 0.72));
+    const dull = blue > 0.85 || (colour[0] + colour[1] + colour[2]) / 3 < 98;
+    const conifer = !crown.bush && dull && crown.height > 8 && crown.radius > 1.1 && slim > 2.5 && ((fall > 0.52 && blue > 0.68) || (fall > 0.35 && slim > 4 && blue > 0.74));
     return { ...crown, colour, conifer, deep: !crown.bush && high > all * 0.93 };
   });
 }

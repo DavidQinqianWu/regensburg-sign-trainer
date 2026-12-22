@@ -48,14 +48,20 @@ function blur(values: Float32Array, n: number, reach: number) {
   return out;
 }
 
-/** Where plants stand: high, green around, and wider than a pole or a wire. */
-export function plants({ cells: n, cell, height, green, house }: Canopy) {
+/**
+ * Where plants stand: high, green around, and wider than a pole or a wire.
+ * Also the distance to vehicles, walls and other hard things.
+ */
+function plants({ cells: n, cell, height, green, house }: Canopy) {
   const raised = sums(height.map((h) => (h >= lowest ? 1 : 0)), n),
     leaves = sums(green.map((g, k) => (g > 1 && height[k]! >= lowest ? 1 : 0)), n),
     maybe = sums(green.map((g, k) => (g && height[k]! >= lowest ? 1 : 0)), n),
     mean = sums(height, n),
     square = sums(height.map((h) => h * h), n);
   const reach = Math.round(1 / cell);
+  const near = Math.round(0.5 / cell);
+  const bare = (h: number, k: number) => h > 1.5 && maybe(k % n, Math.floor(k / n), near) < 0.1 * raised(k % n, Math.floor(k / n), near);
+  const hard = chamfer(height.map((h, k) => (bare(h, k) ? 0 : 1e6)), n, cell);
   const mask = new Uint8Array(n * n);
   for (let k = 0; k < mask.length; k++) {
     const h = height[k]!;
@@ -68,20 +74,20 @@ export function plants({ cells: n, cell, height, green, house }: Canopy) {
     // Copper beeches and crowns in the shade of others are hardly green.
     // Beside a wall the surface model slopes down like a crown, so there only
     // leaves count.
-    else if (h > 4 && house[k]! > 3) {
+    else if (h > 4 && house[k]! > 2) {
       const ragged = square(u, v, reach) - mean(u, v, reach) ** 2 > 0.35;
-      if ((ragged && share > 0.15) || maybe(u, v, reach) / all > 0.6) mask[k] = 1;
+      if ((ragged && share > 0.15) || (hard[k]! > 1 && maybe(u, v, reach) / all > 0.5)) mask[k] = 1;
     }
   }
   // Erode and grow back. What is thinner than this disappears.
   const inner = chamfer(Float32Array.from(mask, (m) => (m ? 1e6 : 0)), n, cell);
   const core = chamfer(Float32Array.from(inner, (d) => (d > 0.45 ? 0 : 1e6)), n, cell);
-  return mask.map((m, k) => (m && core[k]! < 0.8 ? 1 : 0));
+  return { mask: mask.map((m, k) => (m && core[k]! < 0.8 ? 1 : 0)), hard };
 }
 
 export function findCrowns(canopy: Canopy) {
   const { cells: n, cell, height } = canopy;
-  const mask = plants(canopy);
+  const { mask, hard } = plants(canopy);
   const own = Float32Array.from(height, (h, k) => (mask[k] ? Math.min(h, 45) : 0));
   const reach = Math.max(1, Math.round(0.5 / cell));
   const smooth = blur(blur(own, n, reach), n, reach);
@@ -90,6 +96,8 @@ export function findCrowns(canopy: Canopy) {
   // tip, all others join the crown they lean on.
   const step = 0.05;
   const order = descending(smooth, mask, step);
+  // A label is the number of a crown, -1 for nothing yet, -2 for what grows
+  // below a crown without being part of it.
   const labels = new Int32Array(n * n).fill(-1);
   const parent: number[] = [],
     tips: number[] = [];
@@ -146,13 +154,13 @@ export function findCrowns(canopy: Canopy) {
     labels[k] = peak > bushTop && (h < peak * 0.3 || apart(tip, k) > usualRadius(peak) * 2) ? -2 : best;
   }
 
-  type Sum = { count: number; x: number; z: number; top: number };
+  type Sum = { count: number; x: number; z: number };
   const found = new Map<number, Sum>();
   for (let k = 0; k < labels.length; k++) {
     if (labels[k]! < 0) continue;
     const r = (labels[k] = root(labels[k]!));
     let s = found.get(r);
-    if (!s) found.set(r, (s = { count: 0, x: 0, z: 0, top: 0 }));
+    if (!s) found.set(r, (s = { count: 0, x: 0, z: 0 }));
     s.count++;
     s.x += k % n;
     s.z += Math.floor(k / n);
@@ -169,7 +177,7 @@ export function findCrowns(canopy: Canopy) {
     let top = 0;
     for (let b = Math.max(0, tv - 3); b <= Math.min(n - 1, tv + 3); b++) for (let a = Math.max(0, tu - 3); a <= Math.min(n - 1, tu + 3); a++) top = Math.max(top, light[b * n + a]!);
     // Splinters between larger crowns, and the ends of branches.
-    if (radius < 0.25 + 0.06 * top) continue;
+    if (radius < Math.min(1.6, 0.3 + 0.1 * top)) continue;
     let ring = 0,
       seen = 0;
     const half = Math.max(1, radius * 0.6);
@@ -181,23 +189,24 @@ export function findCrowns(canopy: Canopy) {
     }
     names.set(r, crowns.length);
     // Twigs at the rim are too thin for the mask.
-    crowns.push({ x: (s.x / s.count + 0.5) * cell, z: (s.z / s.count + 0.5) * cell, height: top, radius: radius * 1.08, pointed: seen > 4 ? (smooth[tip]! - ring / seen) / half : 0, bush: false });
+    crowns.push({ x: (s.x / s.count + 0.5) * cell, z: (s.z / s.count + 0.5) * cell, height: top, radius: radius * 1.08, pointed: seen > 12 ? (smooth[tip]! - ring / seen) / half : 0, bush: false });
   }
   for (let k = 0; k < labels.length; k++) if (labels[k]! >= 0) regions[k] = names.get(labels[k]!) ?? -1;
-  addBushes(canopy, mask, light, regions, crowns);
+  addBushes(canopy, mask, hard, light, regions, crowns);
   return { crowns, regions };
 }
 
 // Hedges and thickets have no tips worth looking for. They are filled with
-// bushes as wide as the space allows.
-function addBushes({ cells: n, cell, height, house }: Canopy, mask: Uint8Array, light: Float32Array, regions: Int32Array, crowns: Crown[]) {
+// bushes as wide as the space allows. Beside houses and vehicles the surface
+// model slopes down to the ground, which is no hedge.
+function addBushes({ cells: n, cell, height, house }: Canopy, mask: Uint8Array, hard: Float32Array, light: Float32Array, regions: Int32Array, crowns: Crown[]) {
   const high = Float32Array.from(regions, (r) => (r >= 0 ? 0 : 1e6));
   chamfer(high, n, cell);
   const low = new Uint8Array(n * n);
   for (let v = 1; v < n - 1; v++)
     for (let u = 1; u < n - 1; u++) {
       const k = v * n + u;
-      if (!mask[k] || regions[k]! >= 0 || height[k]! > bushTop + 1 || house[k]! < 1.9) continue;
+      if (!mask[k] || regions[k]! >= 0 || height[k]! > bushTop + 1 || house[k]! < 1.9 || hard[k]! < 1.3) continue;
       // The side of a tree, not something growing beside it.
       const slope = Math.hypot(light[k + 1]! - light[k - 1]!, light[k + n]! - light[k - n]!) / (2 * cell);
       if (high[k]! < 1.3 && slope > 1.2) continue;

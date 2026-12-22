@@ -105,7 +105,8 @@ async function surveyor() {
     const [height, colours] = await Promise.all([readCanopy(folder!, i, j), readColours(photo, i, j)]);
     const drawn = stencil(i, j);
     for (const ring of outlines) if (touches(ring, i, j)) drawn.ring(ring);
-    for (const road of bridges) if (touches(road.points, i, j)) drawn.line(road.points, roadWidth(road) / 2 + 2);
+    // With pavements and railings, whose shade looks like leaves.
+    for (const road of bridges) if (touches(road.points, i, j)) drawn.line(road.points, roadWidth(road) / 2 + 6.5);
     const { crowns, regions } = findCrowns(toField(height, colours, drawn.mask));
     const seen = describe(crowns, regions, height, colours).filter((c) => own(c) && !shaded(c));
     if (values.check) await draw(i, j, seen, colours, height);
