@@ -1,9 +1,9 @@
 import type { MapData, Road } from "../data/roads.ts";
 import type { Terrain } from "./terrain.ts";
 
-// The export has no water layer. The rivers still show up in the terrain as
-// flat channels, so follow them outwards from under the long bridges.
-export function findWater(t: Terrain, city: MapData) {
+// The export has no water layer. The survey fills rivers with a level surface,
+// so follow the level ground outwards from under the long bridges.
+export function findWater(t: Terrain, city: MapData, still: Uint8Array) {
   const { columns, rows, heights, spacing, origin } = t;
   const level = new Float32Array(columns * rows).fill(NaN);
   const paved = new Uint8Array(columns * rows);
@@ -23,7 +23,9 @@ export function findWater(t: Terrain, city: MapData) {
       }
     }
   }
-  let queue: number[] = [];
+  // No street crosses the southern arm below the weir at Pfaffenstein.
+  const arm = cell(-3152, 561);
+  const starts: number[] = still[arm] ? [arm] : [];
   for (const road of city.roads) {
     const cells = [...along(road, 6)];
     if (!cells.length) continue;
@@ -31,42 +33,45 @@ export function findWater(t: Terrain, city: MapData) {
       if (!road.tunnel) for (const c of cells) paved[c] = 1;
       continue;
     }
-    const lowest = cells.reduce((a, b) => (heights[b]! < heights[a]! ? b : a));
-    const bank = Math.min(heights[cells[0]!]!, heights[cells.at(-1)!]!);
-    // A river, rather than the street under a flyover.
-    if (cells.length > 12 && heights[lowest]! < 3.5 && bank - heights[lowest]! > 2)
-      queue.push(lowest);
+    // The survey connects the banks below a deck, and often there is a weir,
+    // so look at the river on both sides.
+    for (const c of cells)
+      for (let v = -4; v <= 4; v++)
+        for (let u = -4; u <= 4; u++) {
+          const n = c + v * columns + u;
+          if (still[n]) starts.push(n);
+        }
   }
-  for (const c of queue) level[c] = heights[c]!;
-  while (queue.length) {
-    const next: number[] = [];
-    for (const c of queue) {
-      const x = c % columns;
+  const seen = new Uint8Array(level.length);
+  const parts = starts.flatMap((start) => {
+    if (seen[start]) return [];
+    seen[start] = 1;
+    const part = [start];
+    for (const c of part)
       for (const d of [1, -1, columns, -columns]) {
         const n = c + d;
-        if (n < 0 || n >= level.length || Math.abs((n % columns) - x) > 1) continue;
-        if (!Number.isNaN(level[n]!) || paved[n]) continue;
-        const h = heights[n]!;
-        // The Danube plain east of the harbour is almost level with the
-        // river. Its banks are too low to rely on the step alone there.
-        const east = (x - origin[0]) * spacing;
-        // Beyond the mapped roads nothing confirms what is river.
-        const south = Math.floor(n / columns) - origin[1] > 350;
-        if (east > 3700 || east < (south ? -9300 : -7600)) continue;
-        const plain = (x - origin[0]) * spacing > 1080 && Math.floor(n / columns) > origin[1] - 13;
-        if (plain ? h > -2.55 || h - level[c]! < -1.5 : Math.abs(h - level[c]!) > 1.1)
-          continue;
-        level[n] = level[c]! * 0.97 + h * 0.03;
-        next.push(n);
+        if (n < 0 || n >= level.length || Math.abs((n % columns) - (c % columns)) > 1) continue;
+        if (seen[n] || !still[n] || Math.abs(heights[n]! - heights[c]!) > 0.3) continue;
+        seen[n] = 1;
+        part.push(n);
       }
-    }
-    queue = next;
-  }
+    return [part];
+  });
+  // Level fields and yards lie beside bridges too. A short piece of water
+  // between two decks continues a river that was found already.
+  const reach = 12;
+  const joins = (part: number[]) =>
+    part.some((c) => {
+      for (let v = -reach; v <= reach; v += 2)
+        for (let u = -reach; u <= reach; u += 2) if (Math.abs((level[c + v * columns + u] ?? NaN) - heights[c]!) < 0.6) return true;
+      return false;
+    });
+  for (const part of parts.sort((a, b) => b.length - a.length)) if (part.length > 1500 || part[0] === arm || joins(part)) for (const c of part) level[c] = heights[c]!;
   // Lower the bed and extend the level by two samples, so the shoreline is
   // the line where the sloping bank meets the water.
   for (let i = 0; i < level.length; i++)
     if (!Number.isNaN(level[i]!)) heights[i] = Math.min(heights[i]!, level[i]!) - 1.6;
-  // Roads along the bank stay dry, on a low embankment if necessary.
+  // Roads along the bank stay dry, on a low bank if necessary.
   const ring = [-columns - 1, -columns, -columns + 1, -1, 0, 1, columns - 1, columns, columns + 1];
   const dry = new Uint8Array(level.length);
   for (let c = 0; c < level.length; c++)
@@ -79,7 +84,7 @@ export function findWater(t: Terrain, city: MapData) {
         const l = level[c + v * columns + u];
         if (l !== undefined && l > highest) highest = l;
       }
-    heights[c] = Math.max(heights[c]!, highest + 1.3);
+    heights[c] = Math.max(heights[c]!, highest + 0.5);
   }
   for (let pass = 0; pass < 2; pass++) {
     const before = level.slice();

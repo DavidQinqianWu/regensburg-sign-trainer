@@ -9,6 +9,7 @@ import { solveElevation } from "./elevation.ts";
 import { findWater } from "./water.ts";
 import { applyRoadside, layPaths, type RoadsideSource } from "./roadside.ts";
 import { createSurface } from "./surface.ts";
+import { surveyedHeights, surveyedRoad, type Survey } from "./survey.ts";
 import { groundHeight, waterLevel, packTerrain, terrainSpacing, type PackedTerrain, type Terrain } from "./terrain.ts";
 
 export type RegensburgFile = {
@@ -25,7 +26,7 @@ export type RegensburgFile = {
 // Leave a margin around the roads so the horizon never ends at the last one.
 const margin = 1100;
 
-function cropTerrain(city: MapData, roads: Road[]): Terrain {
+function cropTerrain(city: MapData, roads: Road[], survey: Survey): { terrain: Terrain; still: Uint8Array } {
   const [ox, oz] = city.origin!;
   let [west, north, east, south] = [Infinity, Infinity, -Infinity, -Infinity];
   for (const { points } of roads)
@@ -42,16 +43,15 @@ function cropTerrain(city: MapData, roads: Road[]): Terrain {
   const columns = right - left,
     rows = bottom - top;
   const heights = new Float32Array(columns * rows);
-  for (let j = 0; j < rows; j++)
-    for (let i = 0; i < columns; i++) heights[j * columns + i] = city.heights[top + j]![left + i]! - 330;
-  return {
-    columns,
-    rows,
-    spacing: terrainSpacing,
-    origin: [ox - left, oz - top],
-    heights,
-    water: new Float32Array(columns * rows).fill(NaN),
-  };
+  const still = new Uint8Array(columns * rows);
+  const measured = surveyedHeights(survey, city.heights);
+  for (let j = 0; j < rows; j++) {
+    const from = (top + j) * survey.columns + left;
+    heights.set(measured.subarray(from, from + columns), j * columns);
+    still.set(survey.still.subarray(from, from + columns), j * columns);
+  }
+  const water = new Float32Array(columns * rows).fill(NaN);
+  return { terrain: { columns, rows, spacing: terrainSpacing, origin: [ox - left, oz - top], heights, water }, still };
 }
 
 const round = (n: number, digits: number) => Number(n.toFixed(digits));
@@ -59,9 +59,9 @@ const round = (n: number, digits: number) => Number(n.toFixed(digits));
 // Turn the OSM and Mapillary snapshot into the drivable map. Everything the
 // sources do not contain is derived here once, so it can be reviewed and
 // tested instead of being guessed again while driving.
-export function buildRegensburg(source: MapData, traffic: Traffic, roadside: RoadsideSource, version: string) {
+export function buildRegensburg(source: MapData, traffic: Traffic, roadside: RoadsideSource, version: string, survey: Survey) {
   const roads: Road[] = structuredClone(source.roads).filter(isPublicRoad);
-  const terrain = cropTerrain(source, roads);
+  const { terrain, still } = cropTerrain(source, roads, survey);
   assignSettings(roads);
   function widen(road: Road, width: number) {
     const profile = road.profile!;
@@ -88,11 +88,13 @@ export function buildRegensburg(source: MapData, traffic: Traffic, roadside: Roa
   const { signs, dropped } = planSigns(roads, traffic, approaches, arms);
 
   const natural: Terrain = { ...terrain, heights: terrain.heights.slice() };
-  findWater(terrain, { ...source, roads });
+  findWater(terrain, { ...source, roads }, still);
+  const measured = new Map(roads.map((road) => [road, surveyedRoad(survey, road)]));
   const { profiles, crossings } = solveElevation(
     roads,
     (p) => groundHeight(natural, p),
     (p) => waterLevel(terrain, p),
+    (road, at) => measured.get(road)?.(at),
   );
   roads.forEach((road, i) => (road.profileHeights = profiles[i]!.map((s) => s.map((h) => round(h, 2)))));
   for (const road of roads) road.points = road.points.map(([x, z]) => [round(x, 2), round(z, 2)]);
