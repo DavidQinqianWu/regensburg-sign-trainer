@@ -27,6 +27,8 @@
     "data:lod2": "node scripts/import/lod2.ts",
     "data:surroundings": "node scripts/import/surroundings.ts",
     "data:landscape": "node scripts/import/landscape.ts",
+    "data:ground": "node scripts/import/ground.ts",
+    "data:aerial": "node scripts/import/aerial.ts",
     "data:regensburg": "node scripts/build/regensburg.ts",
     "data:practice": "node scripts/build/practice.ts",
     "preview": "vite preview",

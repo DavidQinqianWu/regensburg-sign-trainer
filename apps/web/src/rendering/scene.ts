@@ -9,6 +9,7 @@ import type { Road } from "#core/data/roads.ts";
 import type { LandscapeSource } from "#core/regensburg/landscape.ts";
 import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
 import type { Regensburg } from "#core/regensburg/city.ts";
+import { loadGroundIndex } from "#core/regensburg/groundPhoto.ts";
 import type { NamePlan } from "#core/regensburg/nameSigns.ts";
 import { createTrainingCar } from "../models/ix3/trainingCar.ts";
 import { driverCabin, driverFieldOfView, headTurn } from "./driverView.ts";
@@ -63,7 +64,7 @@ export async function createScene(
   const atlas = await createSignAtlas(
     traffic.signs.flatMap((s) => s.stack ?? [s.code ?? ""]),
   );
-  const tiles = createTiles(scene, map, atlas, cycle, surroundings, names, landscape);
+  const tiles = createTiles(scene, map, atlas, cycle, surroundings, names, landscape, await loadGroundIndex());
   const { car, updateLights, updateWheels } = createTrainingCar();
   car.traverse((o) => (o.castShadow = o instanceof T.Mesh));
   scene.add(car);
