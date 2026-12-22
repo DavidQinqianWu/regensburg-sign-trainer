@@ -202,7 +202,7 @@ test("replay captures wheel pose and the end of reverse braking between samples"
 test("view keys, instruction and indicator changes are recorded between ordinary samples", () => {
   const { sample, session, examiner } = setup();
   assert.equal(viewFor(new Set(["ArrowUp"])), "chase");
-  const keys = ["KeyA", "KeyS", "KeyD", "KeyZ", "KeyC"];
+  const keys = ["LookLeft", "LookRear", "LookRight", "KeyZ", "KeyC"];
   sample(0, 100);
   sample(0.01, 100);
   keys.forEach((key, i) => sample((i + 2) / 100, 100, { keys: [key] }));
@@ -229,7 +229,7 @@ test("a lane change requires advance indication, a mirror check and the matching
   const { sample, session, left, errors } = setup();
   sample(0, 115, { x: left });
   session.signal(1);
-  sample(1, 110, { x: left, keys: ["KeyD"] });
+  sample(1, 110, { x: left, keys: ["LookRight"] });
   sample(2, 105, { x: left, keys: ["KeyC"] });
   sample(3, 100);
   assert.deepEqual(errors(), []);
@@ -246,7 +246,7 @@ test("right turns consume prior observations and report each missed action once"
   for (const prepared of [true, false]) {
     const { sample, session, errors } = setup();
     if (prepared) session.signal(1);
-    sample(0, 10, { keys: prepared ? ["KeyS"] : [] });
+    sample(0, 10, { keys: prepared ? ["LookRear"] : [] });
     sample(1, 5, { keys: prepared ? ["KeyC"] : ["KeyZ"] });
     sample(2, 0, { x: 6, yaw: Math.PI / 2 });
     sample(3, 0, { x: 10, yaw: Math.PI / 2 });
@@ -266,7 +266,7 @@ test("a left turn rejects expired observations and distinguishes a wrong or canc
   for (const cancelled of [false, true]) {
     const { sample, session, left, errors } = setup();
     session.signal(cancelled ? -1 : 1);
-    sample(0, 15, { x: left, keys: ["KeyA"] });
+    sample(0, 15, { x: left, keys: ["LookLeft"] });
     sample(1, 12, { x: left, keys: ["KeyZ"] });
     sample(6, 3, { x: left });
     if (cancelled) session.signal(-1);
@@ -376,22 +376,16 @@ test("off-route assessment turns all manoeuvre errors into skipped checks", () =
   assert.ok(examiner.findings.every((f) => f.kind === "skip"));
   assert.deepEqual(errors(), []);
 });
-test("traffic events are consumed once and ambiguous collisions are excluded", () => {
+test("traffic events are consumed once and are information only", () => {
   const { sample, sim, examiner } = setup();
-  for (const scorable of [false, true]) {
-    const t = Number(scorable);
-    sim.events.push({
-      time: t,
-      actor: 7 + t,
-      kind: "collision",
-      distance: 0,
-      scorable,
-    });
+  for (const kind of ["hazard", "brake"] as const) {
+    const t = Number(kind === "brake");
+    sim.events.push({ time: t, actor: 7 + t, kind, distance: 5, scorable: true });
     sample(t, 100);
     sample(t + 0.1, 100);
   }
   assert.deepEqual(
     examiner.findings.map((f) => f.kind),
-    ["skip", "error"],
+    ["info", "info"],
   );
 });

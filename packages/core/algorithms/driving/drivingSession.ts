@@ -275,11 +275,6 @@ export class DrivingSession {
       this.finished = true;
       return;
     }
-    if (this.net.blocked?.(this.p, this.yaw)) {
-      this.report("撞上道路中央的安全岛");
-      this.finished = true;
-      return;
-    }
     if (this.junctions) this.checkMovement(this.junctions);
     if (!this.free && this.lesson) this.checkLesson(this.lesson, dist);
     else if (!this.junctions) this.checkFreeTurn();

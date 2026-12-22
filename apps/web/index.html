@@ -183,11 +183,11 @@
         >
           鼠标环视
         </button>
-        <button data-key="KeyZ">左肩 Z</button>
-        <button data-key="KeyA">左镜 A</button>
-        <button data-key="KeyS">内镜 S</button>
-        <button data-key="KeyD">右镜 D</button>
-        <button data-key="KeyC">右肩 C</button>
+        <button data-key="KeyZ">左肩</button>
+        <button data-key="LookLeft">左镜</button>
+        <button data-key="LookRear">内镜</button>
+        <button data-key="LookRight">右镜</button>
+        <button data-key="KeyC">右肩</button>
       </div>
       <div class="dashboard glass">
         <span id="gear">D</span><b id="speed">0</b> km/h
@@ -199,12 +199,12 @@
       </div>
       <div class="keys glass">
         <div>
-          <button data-key="ArrowLeft" aria-label="左转向">←</button
-          ><button data-key="ArrowRight" aria-label="右转向">→</button>转向
+          <button data-key="ArrowLeft" aria-label="左转向"><span class="letter">A</span><span class="arrow">←</span></button
+          ><button data-key="ArrowRight" aria-label="右转向"><span class="letter">D</span><span class="arrow">→</span></button>转向
         </div>
-        <div><button data-key="ArrowUp" aria-label="前进">↑</button>前进</div>
+        <div><button data-key="ArrowUp" aria-label="前进"><span class="letter">W</span><span class="arrow">↑</span></button>前进</div>
         <div>
-          <button data-key="ArrowDown" aria-label="减速或倒车">↓</button>减速 /
+          <button data-key="ArrowDown" aria-label="减速或倒车"><span class="letter">S</span><span class="arrow">↓</span></button>减速 /
           倒车
         </div>
         <div><button data-key="Space" aria-label="刹车">空格</button>刹车</div>
@@ -292,18 +292,18 @@
           <section>
             <h3>驾驶操作</h3>
             <p>
-              ↑ 前进，↓ 减速或倒车，← / → 转向，空格刹车。Q / E
+              W 前进，S 减速或倒车，A / D 转向，空格刹车。方向键同样可用。Q / E
               打左灯或右灯，再按一次关闭。
             </p>
             <p>
               单击路面后移动鼠标，先看外后视镜，再继续向同侧转头过肩看，中间不用回正。开启反馈后，✓ 表示本次观察时长达标。单击回正，Esc 退出。
             </p>
             <p>
-              按住 A / S / D 看左镜、内镜或右镜。按住 Z / C 向左或向右过肩看。V 切换车内与跟车视角。
+              左右观察用鼠标。需要时也可以按住 Z / C 向左或向右过肩看。V 切换车内与跟车视角。
             </p>
             <p>
               H 显示提示，P 暂停或继续，R 同题重练，N 更换车流。手机可按住屏幕按钮操作。
-              暂停或结束后可在本机保存、载入场景。碰撞会立即停止练习，即使关闭实时反馈也会提示。
+              暂停或结束后可在本机保存、载入场景。本练习只看交规，不检测碰撞。
             </p>
           </section>
           <section>

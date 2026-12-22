@@ -106,7 +106,7 @@ export type Actor = {
 };
 export type TrafficEvent = {
   time: number;
-  kind: "hazard" | "collision" | "brake";
+  kind: "hazard" | "brake";
   distance: number;
   actor: number;
   scorable: boolean;
@@ -131,7 +131,6 @@ type Mobile = Actor & {
   conflict?: boolean;
   track?: boolean;
   background?: boolean;
-  hit?: boolean;
   y?: number;
   yielding?: number; // Since when it waits for traffic from the right.
 };
@@ -1279,8 +1278,7 @@ export function createTrafficSimulation(
       ego.indicator ||
       Math.abs(ego.speed) > 0.2 ||
       -ahead < half + CAR_LENGTH / 2 ||
-      -ahead > 12 ||
-      events.some((e) => e.kind === "collision")
+      -ahead > 12
     )
       return;
     context.visibility = context.blocked ? "blocked" : "clear";
@@ -1409,18 +1407,8 @@ export function createTrafficSimulation(
         Math.abs(right) < driver.width / 2 + side + 0.2
       )
         context.blocked = true;
-      if (!a.hit && touchesDriver(ego, a)) {
-        a.hit = true;
-        events.push({
-          time: ego.time,
-          kind: "collision",
-          distance: 0,
-          actor: a.id,
-          scorable: !!a.hazard && !!hazard?.scorable,
-        });
-      }
     }
-    const danger = actors.find((a) => a.hazard && !a.hit);
+    const danger = actors.find((a) => a.hazard);
     if (
       dt > 0 &&
       hazard &&
@@ -1514,8 +1502,7 @@ export function createTrafficSimulation(
       delete context.node;
     }
     // Right turns and through traffic share an approach. Keep the evidence
-    // from entry but score only the through movement, including a terminal
-    // collision with the incoming car before the far kerb is reached.
+    // from entry but score only the through movement, once the car reaches the far kerb.
     if (pending && garden) {
       const { ahead, right } = local(ego.p, garden.center, garden.yaw);
       if (
@@ -1527,8 +1514,8 @@ export function createTrafficSimulation(
       ) {
         pending = undefined;
       } else if (
-        (current === garden.through && ahead >= garden.half) ||
-        priorityCar?.hit
+        current === garden.through &&
+        ahead >= garden.half
       ) {
         priorityEvents.push(pending);
         pending = undefined;

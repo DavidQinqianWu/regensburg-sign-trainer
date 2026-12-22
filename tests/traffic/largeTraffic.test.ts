@@ -143,11 +143,7 @@ for (const [kind, seed] of [
       assert.equal(sim.events.length, 0);
       session.p = move(actor.p, actor.yaw, -reach + 0.02);
       sim.step(0, session);
-      sim.step(0, session);
-      assert.deepEqual(
-        sim.events.map((e) => e.kind),
-        ["collision"],
-      );
+      assert.equal(sim.events.length, 0);
     },
   );
 }

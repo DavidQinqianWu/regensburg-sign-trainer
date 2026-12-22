@@ -222,7 +222,7 @@ test("replay poses are independent of previous frames and reuse the model pool",
   );
 });
 
-test("sudden crossing logs visibility and braking and never scores an unavoidable collision", () => {
+test("sudden crossing logs visibility and braking and never scores an unavoidable hazard", () => {
   const safe = simulation("road", 0, true);
   safe.ego.speed = 9;
   safe.step();
@@ -241,7 +241,7 @@ test("sudden crossing logs visibility and braking and never scores an unavoidabl
   for (let i = 0; i < 120; i++) late.step();
   assert.deepEqual(
     late.sim.events.map((e) => e.kind),
-    ["hazard", "collision"],
+    ["hazard"],
   );
   assert.ok(late.sim.events.every((e) => !e.scorable));
 });

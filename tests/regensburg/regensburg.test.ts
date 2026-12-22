@@ -136,7 +136,6 @@ test("traffic moves without jumps in town, at the roundabout and on the motorway
       }
     }
     assert.ok(travelled > 150, id + " " + travelled);
-    assert.equal(examiner.collision, undefined, id);
   }
 });
 
@@ -178,7 +177,7 @@ test("cars pass refuge islands and stay out of bus lanes", () => {
   }
 });
 
-test("driving into a refuge island ends the run", () => {
+test("driving over a refuge island neither ends the run nor counts as an error", () => {
   const road = city.roads.find((r) => r.id === 143476032)!;
   const p = road.refuges![0]!.p;
   const i = road.points.findIndex((q) => distance(q, p) < 0.02);
@@ -186,8 +185,10 @@ test("driving into a refuge island ends the run", () => {
   const session = new DrivingSession(net, undefined, true, model.junctions);
   session.spawn(s, s.length - 9);
   session.p = [s.b[0] - Math.sin(s.yaw) * 9, s.b[1] + Math.cos(s.yaw) * 9];
-  for (let t = 0; t < 300 && !session.finished; t++) session.advance(1 / 30, { up: true, down: false, brake: false, steering: 0.001 });
-  assert.deepEqual(session.errors, ["撞上道路中央的安全岛"]);
+  for (let t = 0; t < 150; t++) session.advance(1 / 30, { up: true, down: false, brake: false, steering: 0.001 });
+  assert.ok(session.travel > 12);
+  assert.equal(session.finished, false);
+  assert.deepEqual(session.errors, []);
 });
 
 test("separate paths keep off the carriageway except where they cross it", () => {

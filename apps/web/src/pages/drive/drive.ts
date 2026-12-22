@@ -36,7 +36,6 @@ import {
   speedWarning,
   visibleErrors,
   driverLook,
-  views,
   type Frame,
   type Examiner,
 } from "#core/algorithms/assessment/examiner.ts";
@@ -49,6 +48,7 @@ import {
 import { mouseLook } from "./mouseLook.ts";
 import { observationCue } from "#core/algorithms/assessment/observation.ts";
 import type { PlacedSign } from "#core/regensburg/signPlan.ts";
+import { driveKeyboard } from "./keyboard.ts";
 import { showReport } from "./report.ts";
 
 const el = (id: string) => document.getElementById(id)!;
@@ -73,6 +73,7 @@ const scene = await createScene(
 );
 const guide = roadGuide(model);
 const keys = new Set<string>();
+const keyboard = driveKeyboard();
 const radar = (el("radar") as HTMLCanvasElement).getContext("2d")!;
 const byRoad = new Map(city.roads.map((r) => [r.id, r]));
 let session: DrivingSession,
@@ -154,6 +155,7 @@ function reset(shuffle = false) {
   scene.relocate();
   paused = hint = finished = false;
   keys.clear();
+  keyboard.clear();
   el("overlay").hidden = true;
   el("report").replaceChildren();
   el("playback").hidden = true;
@@ -178,6 +180,7 @@ function pause() {
   paused = true;
   mouse.stop();
   keys.clear();
+  keyboard.clear();
 
   el("pause").textContent = "▷";
   el("overlay").hidden = false;
@@ -187,7 +190,7 @@ function pause() {
   showRunControls(run, version, runLink, label);
   el("summary").textContent = session.currentRoad.name || "连接道路";
   el("reason").textContent =
-    "方向键驾驶，空格刹车，Q / E 打灯。单击路面后移动鼠标，先看外后视镜，再继续转头过肩看。单击回正，Esc 退出。V 切换视角。";
+    "W / A / S / D 驾驶，空格刹车，Q / E 打灯。单击路面后移动鼠标，先看外后视镜，再继续转头过肩看。单击回正，Esc 退出。V 切换视角。";
   el("advice").textContent =
     "同题重练会从原起点恢复信号和车流。观察记录只反映模拟动作。";
   el("continue").hidden = false;
@@ -199,6 +202,7 @@ function finish() {
   examiner.step(keys, sim, instruction(), true, true);
   mouse.stop();
   keys.clear();
+  keyboard.clear();
   el("overlay").hidden = false;
   el("pause").textContent = "▷";
   showReport(examiner, version, beginReplay);
@@ -291,6 +295,7 @@ installOptions(
     paused = true;
     mouse.stop();
     keys.clear();
+    keyboard.clear();
     return true;
   },
   () => {
@@ -351,9 +356,13 @@ window.onkeydown = (e) => {
     if (e.code === "Escape") exitReplay();
     return;
   }
-  if (e.code.startsWith("Arrow") || e.code === "Space" || views[e.code]) {
+  const control = keyboard.control(e.code);
+  if (control) {
     e.preventDefault();
-    if (!e.repeat) key(e.code, true);
+    if (!e.repeat && !paused) {
+      keyboard.press(e.code);
+      key(control, true);
+    }
     return;
   }
   if (e.repeat) return;
@@ -382,11 +391,16 @@ window.onkeydown = (e) => {
   }
 };
 window.onkeyup = (e) => {
-  if (keys.has(e.code)) key(e.code, false);
+  // Q and E are recorded as held keys but are not driving controls.
+  const control = keyboard.control(e.code)
+    ? keyboard.release(e.code)
+    : e.code;
+  if (control && keys.has(control)) key(control, false);
 };
 window.onblur = () => {
   mouse.stop();
   keys.clear();
+  keyboard.clear();
   if (
     !paused &&
     (session.speed !== 0 || session.pose(drivingInput(keys)).travel !== 0)
@@ -625,7 +639,7 @@ function frame(now: number) {
       session.advance(step, drivingInput(keys));
       sim.step(step, session);
       examiner.step(keys, sim, instruction());
-      if (session.finished || examiner.collision) {
+      if (session.finished) {
         display();
         finish();
       }

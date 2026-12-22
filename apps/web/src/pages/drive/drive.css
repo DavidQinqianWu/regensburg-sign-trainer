@@ -500,12 +500,14 @@ kbd {
   gap: 4px;
 }
 @media (pointer: fine) {
-  #views :is([data-key="KeyZ"], [data-key="KeyC"]) {
+  #views [data-key],
+  .keys .arrow {
     display: none;
   }
 }
 @media (pointer: coarse) {
-  #mouse-look {
+  #mouse-look,
+  .keys .letter {
     display: none;
   }
 }

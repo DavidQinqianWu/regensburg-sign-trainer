@@ -180,7 +180,5 @@ export function roadNetwork(
 export type Network = ReturnType<typeof roadNetwork> & {
   // Asphalt beyond the nominal road width, on maps that model it.
   paved?: (p: Point, road?: Road) => boolean;
-  // A car at this position touches an island on the carriageway.
-  blocked?: (p: Point, yaw: number) => boolean;
 };
 export type Control = Network["controls"][number];

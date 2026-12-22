@@ -48,14 +48,14 @@ test("a merge across a dashed divider accepts advance checks and detects late on
     const { session, examiner, roll } = north(0);
     if (mode !== "late-signal") session.signal(1);
     if (mode !== "late") {
-      roll(15, "KeyD");
+      roll(15, "LookRight");
       roll(15, "KeyC");
     }
     roll(15);
     roll(12, "ArrowRight");
     if (mode === "late-signal") session.signal(1);
     if (mode === "late") {
-      roll(11, "ArrowRight", "KeyD");
+      roll(11, "ArrowRight", "LookRight");
       roll(11, "ArrowRight", "KeyC");
     } else roll(22, "ArrowRight");
     roll(37);
@@ -94,7 +94,7 @@ test("the approach solid begins 13 m before its control and ends at the bar", ()
 test("a gradual change across a dashed line does not count as prolonged straddling", () => {
   const { pose, session, examiner } = cityDrive();
   session.signal(1);
-  pose([0, 70], 0, 0, new Set(["KeyD"]), 0.3);
+  pose([0, 70], 0, 0, new Set(["LookRight"]), 0.3);
   pose([0, 70], 0, 0, new Set(["KeyC"]), 0.3);
   pose([0, 70], 0, 0, new Set(), 0.3);
   for (let i = 1; i <= 240; i++)

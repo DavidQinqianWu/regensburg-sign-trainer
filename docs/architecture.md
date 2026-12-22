@@ -28,12 +28,12 @@
 | 目录 | 职责 |
 | --- | --- |
 | `roads/` | 道路几何、车道、路口、路网、路线搜索和限速规则 |
-| `traffic/` | 信号周期、交通参与者移动、让行和碰撞检测 |
+| `traffic/` | 信号周期、交通参与者移动、让行 |
 | `driving/` | 驾驶状态、视线方向、练习场景和考试导航 |
 | `assessment/` | 车道纪律、逆行、观察动作、评分和回放校验 |
 | `signs/` | 路牌与道路的匹配、证据判断和缺失路牌推断 |
 
-例如，新增车型时，在 [vehicles](../apps/web/src/models/vehicles/) 创建外观，在 [catalog.ts](../apps/web/src/models/catalog.ts) 注册。碰撞使用的长宽由 [trafficFootprint.ts](../packages/core/algorithms/traffic/trafficFootprint.ts) 定义。若要让新车型出现在展厅，还要更新展厅的模型选择器和 [showroomModel.ts](../apps/web/src/pages/showroom/showroomModel.ts)。
+例如，新增车型时，在 [vehicles](../apps/web/src/models/vehicles/) 创建外观，在 [catalog.ts](../apps/web/src/models/catalog.ts) 注册。车流保持间距时使用的长宽由 [trafficFootprint.ts](../packages/core/algorithms/traffic/trafficFootprint.ts) 定义。若要让新车型出现在展厅，还要更新展厅的模型选择器和 [showroomModel.ts](../apps/web/src/pages/showroom/showroomModel.ts)。
 
 ## 前端、后端和管理端
 

@@ -48,7 +48,7 @@ function run(street: string, density = 2, seed = 0) {
 test("an empty garden approach has a known gap and waiting does not cost points", () => {
   const { sim, examiner, tick, approach } = run("garden", 0);
   approach(22, true);
-  for (let i = 0; i < 60 * 25; i++) tick(["KeyD", "Space"]);
+  for (let i = 0; i < 60 * 25; i++) tick(["LookRight", "Space"]);
   assert.equal(sim.context.visibility, "clear");
   assert.equal(sim.context.priority, "go");
   assert.equal(sim.context.safeGap, true);
@@ -77,7 +77,7 @@ test("yielding to traffic from the right then starting after it clears is record
         (a) => a.kind === "car" && a.p[1] > 63 && a.indicator === -1,
       ),
     );
-    for (let i = 0; i < 60 * 6; i++) tick(["KeyD", "Space"]);
+    for (let i = 0; i < 60 * 6; i++) tick(["LookRight", "Space"]);
     assert.equal(sim.context.priority, "go");
     assert.equal(sim.context.safeGap, true);
     assert.equal(sim.context.conflict, false);
@@ -112,7 +112,7 @@ test("a right turn into the court clears the provisional through conflict", () =
     const keys = session.speed * 3.6 < 20 ? ["ArrowUp"] : [];
     if (session.p[0] >= -92.2 && observed < 40) {
       if (observed === 0) session.signal(1);
-      keys.push(observed++ < 20 ? "KeyD" : "KeyC");
+      keys.push(observed++ < 20 ? "LookRight" : "KeyC");
     }
     if (session.p[0] >= -82 && session.yaw < Math.PI - 0.02)
       keys.push("ArrowRight");
@@ -125,15 +125,14 @@ test("a right turn into the court clears the provisional through conflict", () =
   assert.equal(entries, 1);
   assert.equal(session.currentRoad.name, "南苑街");
   assert.ok(session.p[1] >= 75);
-  assert.equal(examiner.collision, undefined);
   assert.deepEqual(sim.priorityEvents, []);
   assert.ok(!examiner.findings.some((f) => f.message === "未让右侧来车先行"));
 });
 
-test("a through collision confirms the original entry frame and approaching too fast still checks speeding", () => {
+test("failing to yield confirms the original entry frame and approaching too fast still checks speeding", () => {
   const { sim, examiner, session, tick } = run("garden");
   let entries = 0;
-  while (session.time < 20 && !examiner.collision && session.p[0] < -71) {
+  while (session.time < 20 && !sim.priorityEvents.length) {
     tick(session.speed * 3.6 < 22 ? ["ArrowUp"] : []);
     if (sim.priorityEntry) {
       entries++;
@@ -143,8 +142,6 @@ test("a through collision confirms the original entry frame and approaching too 
     }
   }
   assert.equal(entries, 1);
-  assert.ok(examiner.collision);
-  assert.equal(session.currentEdge, model.junctions.edge(11, 1, false));
   assert.deepEqual(
     sim.priorityEvents.map((e) => e.result),
     ["conflict"],

@@ -95,7 +95,7 @@ test("a mouse shoulder check counts in a turn and replay preserves its angles", 
     pose([3.3, 8], 0.2, 0);
     session.signal(1);
     look = pan({ yaw: 0, pitch: 0 }, dx, 25);
-    pose([3.3, 8], 0.2, 0, new Set(["KeyD"]));
+    pose([3.3, 8], 0.2, 0, new Set(["LookRight"]));
     assert.equal(examiner.frames.at(-1)?.view, "rightMirror");
     assert.equal(examiner.frames.at(-1)?.look, undefined);
     pose([3.3, 8], 0.2, 0, new Set(), 0.2);

@@ -22,7 +22,6 @@ import type {
   Actor,
   createTrafficSimulation,
 } from "../traffic/trafficSimulation.ts";
-import type { TrafficKind } from "../traffic/trafficFootprint.ts";
 import type { TimingFrame } from "./timing.ts";
 import { priorityRule, signedLimit } from "../roads/roadRules.ts";
 import { createOneWayCheck } from "./oneWayCheck.ts";
@@ -32,9 +31,9 @@ import { checkObservation } from "./observation.ts";
 
 export type View = TimingFrame["view"];
 export const views: Record<string, View> = {
-  KeyA: "leftMirror",
-  KeyS: "rear",
-  KeyD: "rightMirror",
+  LookLeft: "leftMirror",
+  LookRear: "rear",
+  LookRight: "rightMirror",
   KeyZ: "leftShoulder",
   KeyC: "rightShoulder",
 };
@@ -58,16 +57,6 @@ export type Finding = {
   basis: string;
   kind: "error" | "skip" | "info";
   speedLimit?: number;
-  collision?: { actor: number; speedKmh: number };
-};
-
-const trafficNames: Record<TrafficKind, string> = {
-  bus: "公交车",
-  car: "小汽车",
-  truck: "卡车",
-  schoolBus: "校车",
-  pedestrian: "行人",
-  bicycle: "骑行者",
 };
 
 // Practice feedback uses the dashboard reading. Posted limits stay unchanged.
@@ -98,8 +87,8 @@ export function visibleErrors(
       e.speedLimit === undefined &&
       start <= time &&
       time - start < 3 &&
-      (e.collision !== undefined ||
-        ((feedback || replay) && e.kind === "error"))
+      (feedback || replay) &&
+      e.kind === "error"
     );
   });
 }
@@ -182,7 +171,6 @@ export function createExaminer(
   let speeding = false,
     trafficEvents = 0;
   let overLimit: number | undefined;
-  let collision: Finding | undefined;
   let priorityIndex = 0;
   const clearCrossings: { t: number; basis: string }[] = [];
   let enabled = true;
@@ -595,24 +583,6 @@ export function createExaminer(
     }
     while (trafficEvents < sim.events.length) {
       const e = sim.events[trafficEvents++]!;
-      if (e.kind === "collision") {
-        const actor = sim.actors.find((a) => a.id === e.actor);
-        const who = actor ? trafficNames[actor.kind] : "交通参与者";
-        const speedKmh = Math.round(Math.abs(speed) * 3.6);
-        const hit = log(
-          "与" + who + "发生碰撞",
-          "本车 " +
-            speedKmh +
-            " km/h · " +
-            (e.scorable && enabled
-              ? "专项练习具备制动条件"
-              : "碰撞已确认，责任未判定"),
-          e.scorable ? "error" : "skip",
-        );
-        hit.collision = { actor: e.actor, speedKmh };
-        collision ??= hit;
-        continue;
-      }
       log(
         e.kind === "hazard" ? "行人出现" : "开始制动",
         "模拟参与者 " + e.actor + " · 距离 " + e.distance.toFixed(1) + " m",
@@ -659,9 +629,6 @@ export function createExaminer(
     frames,
     findings,
     clearCrossings,
-    get collision() {
-      return collision;
-    },
     get overLimit() {
       return overLimit;
     },
