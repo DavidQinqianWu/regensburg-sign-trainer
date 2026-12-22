@@ -7,7 +7,13 @@ import {
   type VehiclePose,
 } from "../driving/drivingSession.ts";
 import type { DirectedEdge } from "../roads/routing.ts";
-import { lanesFor, laneWidth, roadWidth, laneShift } from "../roads/lanes.ts";
+import {
+  lanesFor,
+  laneWidth,
+  roadWidth,
+  laneShift,
+  taperShift,
+} from "../roads/lanes.ts";
 import { bearing, delta, distance, local, move } from "../roads/geometry.ts";
 import type { Point } from "../../data/roads.ts";
 import type { Scenario } from "../driving/scenario.ts";
@@ -121,7 +127,8 @@ function position(edge: DirectedEdge, p: Point) {
   const end = edge.road.points[edge.i + Number(!edge.reverse)]!;
   const yaw = bearing(origin, end);
   const { right: offset, ahead } = local(p, origin, yaw);
-  const shift = laneShift(edge, ahead / (distance(origin, end) || 1));
+  const progress = ahead / (distance(origin, end) || 1);
+  const shift = laneShift(edge, progress);
   const right = offset - shift;
   const lanes = lanesFor(edge.road, edge.reverse);
   // The outside lanes retain their width. The narrowing takes space
@@ -130,7 +137,7 @@ function position(edge: DirectedEdge, p: Point) {
     right -
     roadWidth(edge.road) / 2 +
     lanes.length * laneWidth(edge.road) +
-    (edge.reverse ? 0 : 2 * shift);
+    (edge.reverse ? 0 : 2 * taperShift(edge, progress));
   const lane =
     median < 0
       ? undefined
@@ -170,6 +177,7 @@ export function createExaminer(
     lastChange = -Infinity;
   let previousFront: Point | undefined, stoppedAt: number | undefined;
   let crossedNode: number | undefined;
+  let busRun: { from: number; told: boolean } | undefined;
   let entryLane: ControlGroup | undefined;
   let speeding = false,
     trafficEvents = 0;
@@ -230,6 +238,20 @@ export function createExaminer(
           : "车辆轨迹与练习路网";
     log(text, basis);
   };
+
+  // Crossing a bus lane to turn right or to reach a yard is allowed, so only
+  // a longer stretch along it counts, once per bus lane.
+  function checkBusLane(pos: ReturnType<typeof position>) {
+    if (!pos.lane?.bus || Math.cos(session.yaw - pos.yaw) < 0.9) {
+      busRun = undefined;
+      return;
+    }
+    busRun ??= { from: session.travel, told: false };
+    const allowed = session.indicator > 0 ? 60 : 30;
+    if (busRun.told || session.travel - busRun.from < allowed) return;
+    busRun.told = true;
+    log("在公交专用车道上行驶", "OSM 公交车道标注 · 标志 245");
+  }
 
   function checkLane(edge: DirectedEdge, pos: ReturnType<typeof position>) {
     const index = pos.lane?.index;
@@ -507,6 +529,7 @@ export function createExaminer(
     if (edge && pos && speed >= 0) {
       lastMatched = t;
       checkLane(edge, pos);
+      checkBusLane(pos);
       checkLine(edge, pos, front, sim);
       if (
         options.scoreSpeed &&

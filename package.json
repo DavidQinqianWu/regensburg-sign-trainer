@@ -22,6 +22,7 @@
     "data:offline": "node --env-file=.env scripts/import/preflight.ts && npm run data:osm -- --offline && npm run data:signs -- --offline && npm run data:terrain -- --offline && npm run data:export && npm run data:validate",
     "data:validate": "node scripts/check/validate-city.ts",
     "data:inference": "node scripts/check/inference.ts",
+    "data:roadside": "node scripts/import/roadside.ts",
     "data:regensburg": "node scripts/build/regensburg.ts",
     "data:practice": "node scripts/build/practice.ts",
     "preview": "vite preview",

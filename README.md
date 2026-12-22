@@ -20,7 +20,7 @@ Use Node 24, run `npm ci` and `npm run dev`, then open the [map](http://localhos
 
 ## Rebuild the map
 
-`npm run data:regensburg` derives `public/regensburg.json` offline from `public/city.json` and `public/traffic.json` in a few seconds. The code is in [core/regensburg](packages/core/regensburg/). Run it after each `npm run data:export`. The renderer builds 160 m tiles around the car and drops those far behind.
+`npm run data:regensburg` derives `public/regensburg.json` offline from `public/city.json`, `public/traffic.json` and `public/roadside.json` in a few seconds. The code is in [core/regensburg](packages/core/regensburg/). Run it after each `npm run data:export`. `npm run data:roadside` refreshes foot and cycle paths, bus lanes and refuge islands from OpenStreetMap without a database. The renderer builds 160 m tiles around the car and drops those far behind.
 
 The original Three.js model follows the [first-generation BMW iX3 dimensions](https://www.press.bmwgroup.com/united-kingdom/article/attachment/T0311014EN_GB/488907#page=1), uniformly scaled to the trainer's 4.28 m bumper-to-bumper length. The driving camera and viewer share the same body panels, wheel positions and lights. The viewer tessellates curved surfaces more finely. The model, materials and reflections are generated locally without external model or image requests.
 

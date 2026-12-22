@@ -1,5 +1,5 @@
 import { distance, mapPoint } from "../algorithms/roads/geometry.ts";
-import { roadWidth } from "../algorithms/roads/lanes.ts";
+import { refugeShift, roadWidth } from "../algorithms/roads/lanes.ts";
 import type { MapData, Road } from "../data/roads.ts";
 import type { Observation, Traffic } from "../data/traffic.ts";
 import { collectArms, assignLimits, assignSettings, isPublicRoad, typicalWidth } from "./roads.ts";
@@ -7,6 +7,8 @@ import { placeControls } from "./controls.ts";
 import { observedPriority, planSigns, type PlacedSign } from "./signPlan.ts";
 import { solveElevation } from "./elevation.ts";
 import { findWater } from "./water.ts";
+import { applyRoadside, layPaths, type RoadsideSource } from "./roadside.ts";
+import { createSurface } from "./surface.ts";
 import { groundHeight, waterLevel, packTerrain, terrainSpacing, type PackedTerrain, type Terrain } from "./terrain.ts";
 
 export type RegensburgFile = {
@@ -57,7 +59,7 @@ const round = (n: number, digits: number) => Number(n.toFixed(digits));
 // Turn the OSM and Mapillary snapshot into the drivable map. Everything the
 // sources do not contain is derived here once, so it can be reviewed and
 // tested instead of being guessed again while driving.
-export function buildRegensburg(source: MapData, traffic: Traffic, version: string) {
+export function buildRegensburg(source: MapData, traffic: Traffic, roadside: RoadsideSource, version: string) {
   const roads: Road[] = structuredClone(source.roads).filter(isPublicRoad);
   const terrain = cropTerrain(source, roads);
   assignSettings(roads);
@@ -77,6 +79,7 @@ export function buildRegensburg(source: MapData, traffic: Traffic, version: stri
     }
   }
   assignLimits(roads);
+  const added = applyRoadside(roads, roadside);
   const byId = new Map(roads.map((r) => [r.id, r]));
   const photos = observedPriority(traffic.signs, byId, collectArms(roads));
   const { approaches, arms } = placeControls(roads, photos);
@@ -91,6 +94,14 @@ export function buildRegensburg(source: MapData, traffic: Traffic, version: stri
   );
   roads.forEach((road, i) => (road.profileHeights = profiles[i]!.map((s) => s.map((h) => round(h, 2)))));
   for (const road of roads) road.points = road.points.map(([x, z]) => [round(x, 2), round(z, 2)]);
+
+  const paths = layPaths(
+    roadside.paths,
+    roads,
+    createSurface(roads, terrain),
+    terrain,
+    (road, p) => roadWidth(road) / 2 + refugeShift(road, p),
+  );
 
   const kept = new Set(roads.flatMap((r) => r.nodeIds!));
   const observations: Observation[] = [];
@@ -128,11 +139,11 @@ export function buildRegensburg(source: MapData, traffic: Traffic, version: stri
       restrictions: routing.restrictions.filter((r) => byId.has(r.from) && byId.has(r.to)),
       unsupported: routing.unsupported.filter((u) => (u.kind === "way" ? byId.has(u.id) : u.wayIds?.some((id) => byId.has(id)))),
     },
-    paths: source.paths ?? [],
+    paths,
     terrain: packTerrain(terrain),
     signs: signs.map((s) => ({ ...s, lat: round(s.lat, 7), lng: round(s.lng, 7), heading: s.heading === null ? null : round(s.heading, 1) })),
     observations,
     lamps: traffic.lamps.map((l) => mapPoint(l)).map(([x, z]) => [round(x, 1), round(z, 1)]),
   };
-  return { file, report: { dropped, crossings, approaches } };
+  return { file, report: { dropped, crossings, approaches, added } };
 }

@@ -149,7 +149,7 @@ function reset(shuffle = false) {
   });
   sim = createTrafficSimulation(model, controls, activeCycle, {
     ...run,
-    open: { height: net.height },
+    open: { height: net.height, paved: net.paved },
   });
   scene.relocate();
   paused = hint = finished = false;

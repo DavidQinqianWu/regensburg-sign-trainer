@@ -1,6 +1,6 @@
 import { supportedFace } from "../data/signFaces.ts";
 import { bearing, clamp, distance, local, mapPoint, move } from "../algorithms/roads/geometry.ts";
-import { roadWidth } from "../algorithms/roads/lanes.ts";
+import { laneWidth, roadWidth } from "../algorithms/roads/lanes.ts";
 import type { Point, Road } from "../data/roads.ts";
 import type { Marker, Traffic } from "../data/traffic.ts";
 import { degree, walk, type Approach } from "./controls.ts";
@@ -253,5 +253,22 @@ export function planSigns(roads: Road[], traffic: Traffic, approaches: Approach[
     }
     void node;
   }
+
+  // Refuge islands usually carry a keep-right sign facing either direction.
+  for (const road of roads)
+    for (const { index, node } of road.crossings ?? []) {
+      const p = road.points[index]!;
+      if (!road.refuges?.some((r) => distance(r.p, p) < 0.02)) continue;
+      if (signs.some((s) => s.code === "222" && distance(mapPoint(s), p) < 12)) continue;
+      const axis = roadWidth(road) / 2 - road.forward * laneWidth(road);
+      for (const reverse of [false, true]) {
+        // The way may end at the crossing. The sign stays on its own way.
+        const segment = reverse ? index : index - 1;
+        if (!road.points[segment] || !road.points[segment + 1]) continue;
+        const length = distance(road.points[segment]!, road.points[segment + 1]!);
+        const back = Math.min(3.4, length);
+        post(road, segment, reverse ? back : length - back, reverse, ["222"], ["ai", "refuge", node, +reverse].join("-"), "inferred", "OSM 标注的安全岛，按惯例从右侧通过", reverse ? -axis : axis);
+      }
+    }
   return { signs, dropped };
 }

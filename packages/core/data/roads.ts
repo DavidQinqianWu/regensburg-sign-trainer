@@ -23,6 +23,14 @@ export type Road = {
   /** Authored 267 sign facing traffic entering the exit of a one-way street. */
   noEntryIndex?: number;
   crossings?: { node: number; index: number; zebra: boolean }[];
+  /** Lanes reserved for buses, by index in the direction of travel. */
+  busLanes?: { forward?: number[]; backward?: number[] };
+  /** Refuge islands on the axis, also those just beyond the end of the way. */
+  refuges?: Refuge[];
+  /** What OSM says about a side that has no facility of its own. */
+  beside?: { left?: Beside; right?: Beside };
+  /** Offset of a separate cycle path that accompanies a side of the way. */
+  cyclePath?: { left?: number; right?: number };
   marked: boolean;
   /** Heights of evenly spaced samples along each segment, in metres. */
   profileHeights?: number[][];
@@ -51,18 +59,30 @@ export type MapData = {
   heightSpacing?: number;
   origin?: Point;
   routing?: RoutingData;
-  paths?: {
-    id: number;
-    points: Point[];
-    kind: "cycleway" | "sidewalk" | "shared";
-    width: number;
-  }[];
+  paths?: SeparatePath[];
 };
+export type SeparatePath = {
+  id: number;
+  points: Point[];
+  kind: "cycleway" | "sidewalk" | "shared";
+  width: number;
+  /** Cyclists and walkers have their own half. Side of the cycle half. */
+  split?: 1 | -1;
+  /** Gravel or earth instead of a sealed surface. */
+  loose?: boolean;
+  /** The crossing of a road is marked for cyclists. */
+  marked?: boolean;
+};
+/** No pavement here, or one that is mapped as a way of its own. */
+export type Beside = "no" | "separate";
+export type Refuge = { p: Point; shift: number };
 
 export type SidePath = {
   kind: "cycleway" | "sidewalk";
   offset: number;
   width: number;
+  /** A cycle lane on the carriageway instead of a raised track. */
+  lane?: "advisory" | "exclusive";
 };
 export type LaneProfile = {
   countSource: "lanes" | "directional" | "turns" | "default";

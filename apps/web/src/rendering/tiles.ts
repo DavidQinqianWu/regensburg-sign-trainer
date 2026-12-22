@@ -259,7 +259,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
       // The amber band marks a sign nobody has photographed.
       if (q.origin === "inferred") box(move(p, yaw, 0.02), y + base - size / 2 - 0.16, yaw, [0.1, 0.13, 0.1], 0xff9d1c);
       if (island) {
-        box(p, y - 0.02, yaw, [0.9, 0.26, 3.2], 0xcfcabd);
+        if (!mesher.onRefuge(p)) box(p, y - 0.02, yaw, [0.9, 0.26, 3.2], 0xcfcabd);
         for (const k of [0, 1, 2]) box(move(p, yaw, -0.06), y + 0.42 + 0.16 * k, yaw, [0.4, 0.16, 0.06], k % 2 ? 0xf2f2ee : 0xd8322b);
       }
     }

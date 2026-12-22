@@ -1,6 +1,7 @@
-import type { Road, SidePath, LaneProfile, Tags } from "../../data/roads.ts";
+import type { Point, Road, SidePath, LaneProfile, Tags } from "../../data/roads.ts";
 import type { DirectedEdge } from "./routing.ts";
 import type { buildJunctions } from "./junctions.ts";
+import { bearing, clamp, distance, move } from "./geometry.ts";
 
 export const defaultLaneWidth = 3.35;
 export const roadWidth = (road: Road) =>
@@ -15,12 +16,32 @@ export function segmentWidth(road: Road, index: number, fraction: number) {
 }
 // Lane offsets are measured in the direction of travel from the segment
 // centre. Follow the moving outer edge through a change in width.
-export function laneShift(edge: DirectedEdge, progress: number) {
+export function taperShift(edge: DirectedEdge, progress: number) {
   return (
     (segmentWidth(edge.road, edge.i, edge.reverse ? 1 - progress : progress) -
       roadWidth(edge.road)) /
     2
   );
+}
+// Both directions swing out around a refuge island. The carriageway is
+// widest beside the island and back to normal after some 25 m.
+const swing = 25;
+export function refugeShift(road: Road, p: Point) {
+  let shift = 0;
+  for (const r of road.refuges ?? []) {
+    const t = clamp((swing - distance(p, r.p)) / (swing - 5), 0, 1);
+    shift = Math.max(shift, r.shift * t * t * (3 - 2 * t));
+  }
+  return shift;
+}
+export function laneShift(edge: DirectedEdge, progress: number) {
+  const { road, i, reverse } = edge;
+  const taper = taperShift(edge, progress);
+  if (!road.refuges) return taper;
+  const from = road.points[i + Number(reverse)]!,
+    to = road.points[i + Number(!reverse)]!;
+  const p = move(from, bearing(from, to), distance(from, to) * progress);
+  return taper + refugeShift(road, p);
 }
 export const sidePaths = (road: Road) => road.profile?.sides ?? [];
 
@@ -146,6 +167,7 @@ export function lanesFor(road: Road, reverse = false) {
     : road.forward;
   const width = laneWidth(road);
   const arrows = reverse ? road.back : road.turn;
+  const buses = road.busLanes?.[reverse ? "backward" : "forward"];
   return Array.from({ length: count }, (_, index) => ({
     index,
     width,
@@ -154,7 +176,14 @@ export function lanesFor(road: Road, reverse = false) {
       arrows?.length === count
         ? (arrows[index] ?? "").split(";").filter((t) => t && t !== "none")
         : [],
+    ...(buses?.includes(index) && { bus: true }),
   }));
+}
+// The lanes an ordinary car may use.
+export function carLanes(road: Road, reverse = false) {
+  const lanes = lanesFor(road, reverse);
+  const open = lanes.filter((l) => !l.bus);
+  return open.length ? open : lanes;
 }
 
 // Candidates for guiding a manoeuvre. A lane arrow constrains the exit,
@@ -166,7 +195,7 @@ export function laneConnections(
 ) {
   const move = junctions.movement(incoming, outgoing);
   if (move === "unknown") return [];
-  const target = lanesFor(outgoing.road, outgoing.reverse);
+  const target = carLanes(outgoing.road, outgoing.reverse);
   if (!target.length) return [];
   // Intermediate shape / control nodes don't consume a turn-only arrow.
   if (
@@ -181,14 +210,14 @@ export function laneConnections(
       outgoing.i === outgoing.road.points.length - 2;
     return target.map(({ index }) => ({
       from: index,
-      to: merge ? target.length - 1 : index,
+      to: merge ? target.at(-1)!.index : index,
       source: "inferred" as const,
     }));
   }
   const action =
     move === "straight" ? "through" : move === "motorway-exit" ? "right" : move;
   const constrained = ["left", "right", "through"].includes(action);
-  const approach = lanesFor(incoming.road, incoming.reverse);
+  const approach = carLanes(incoming.road, incoming.reverse);
   const source = approach.filter(
     (lane) =>
       !constrained ||
@@ -200,16 +229,18 @@ export function laneConnections(
   );
   return source.map((lane, i) => ({
     from: lane.index,
-    to: Math.min(
-      target.length - 1,
-      action === "right"
-        ? Math.max(0, target.length - source.length + i)
-        : action === "left"
-          ? i
-          : action === "through" && target.length === approach.length
-            ? lane.index
-            : Math.floor(((i + 0.5) * target.length) / source.length),
-    ),
+    to: target[
+      Math.min(
+        target.length - 1,
+        action === "right"
+          ? Math.max(0, target.length - source.length + i)
+          : action === "left"
+            ? i
+            : action === "through" && target.length === approach.length
+              ? approach.indexOf(lane)
+              : Math.floor(((i + 0.5) * target.length) / source.length),
+      )
+    ]!.index,
     source:
       constrained && lane.turns.length
         ? ("arrow" as const)

@@ -9,7 +9,13 @@ import {
 } from "./gardenPriority.ts";
 import { driveAcceleration } from "../driving/drivingSession.ts";
 import type { ControlGroups, Facility } from "./controlGroups.ts";
-import { lanesFor, roadWidth, sidePaths, laneWidth } from "../roads/lanes.ts";
+import {
+  carLanes,
+  lanesFor,
+  roadWidth,
+  sidePaths,
+  laneWidth,
+} from "../roads/lanes.ts";
 import {
   bearing,
   clamp,
@@ -71,7 +77,10 @@ type Options = {
   hazard?: boolean;
   scenario?: Scenario;
   /** A real road network: other levels, faster roads, several rings. */
-  open?: { height: (p: Point, road: Road) => number };
+  open?: {
+    height: (p: Point, road: Road) => number;
+    paved?: (p: Point, road?: Road) => boolean;
+  };
 };
 type Ego = {
   p: Point;
@@ -566,13 +575,42 @@ export function createTrafficSimulation(
     }
   }
 
+  // The cycle facility on the right of an edge, as part of the road or as a
+  // path of its own beside it.
+  function cycleSide({ road, reverse }: Edge) {
+    const own = sidePaths(road).find(
+      (s) => s.kind === "cycleway" && (reverse ? -s.offset : s.offset) > 0,
+    );
+    if (own) return Math.abs(own.offset);
+    return road.cyclePath?.[reverse ? "left" : "right"];
+  }
+  // One cyclist some way ahead, riding straight on where the driver may want
+  // to turn right. The ride ends where the mapped facility does.
+  function rideAhead(ego: Ego, edge: Edge, at: number, lane: number) {
+    if (actors.some((a) => a.kind === "bicycle")) return;
+    const from = 45 + random() * 40;
+    const legs: Leg[] = [];
+    for (const l of corridor(model, edge, at, lane, true)) {
+      if (l.end <= from) continue;
+      const offset = cycleSide(l.edge);
+      if (offset === undefined || l.edge.road.roundabout) break;
+      legs.push({ ...l, offset, turn: 0, corner: undefined });
+      if (l.turn) break;
+    }
+    if (!legs.length) return;
+    const begin = Math.max(from, legs[0]!.start + 1);
+    if (legs.at(-1)!.end - begin < 40) return;
+    const rider = add(ego, "bicycle", legs, begin, 3.8 + random() * 1.2);
+    if (rider) rider.background = true;
+  }
+
   function populate(ego: Ego, edge: Edge) {
     const at = clamp(
       local(ego.p, start(edge), bearing(start(edge), end(edge))).ahead,
       0,
       length(edge),
     );
-    const lane = lanesFor(edge.road, edge.reverse).length - 1;
+    const lane = carLanes(edge.road, edge.reverse).at(-1)?.index ?? 0;
     const path = corridor(model, edge, at, lane);
     if (!path.length) return;
     if (options.hazard && (!scenario || generated)) {
@@ -636,7 +674,7 @@ export function createTrafficSimulation(
         model,
         first,
         Math.max(0, run - (gapExercise ? 56 : 24)),
-        lanesFor(first.road, first.reverse).length - 1,
+        carLanes(first.road, first.reverse).at(-1)?.index ?? 0,
         false,
         c,
       );
@@ -673,6 +711,7 @@ export function createTrafficSimulation(
     )
       return;
     lastOrigin = ego.p;
+    if (open && density >= 2) rideAhead(ego, edge, at, lane);
     // Keep an ordinary leading queue out of the authored crossing.
     if (garden && path.some((l) => l.edge === garden.incoming)) return;
     const cross = path.find(
@@ -696,14 +735,9 @@ export function createTrafficSimulation(
         pedestrian(ego, cross, cross.end, false, f);
     }
     const turn = path.find((l) => l.turn === 1 && l.end > 14);
-    if (turn && density >= 2 && !cross) {
+    if (turn && density >= 2 && !cross && !open) {
       // Only pair this unsignalised conflict with a mapped straight cycle
       // lane on both sides. A motor turn phase cannot release a cyclist.
-      const side = (e: Edge) =>
-        sidePaths(e.road).find(
-          (s) =>
-            s.kind === "cycleway" && (e.reverse ? -s.offset : s.offset) > 0,
-        );
       const before = path.slice(0, path.indexOf(turn) + 1);
       const straight = model.graph
         .successors(turn.edge)
@@ -711,7 +745,7 @@ export function createTrafficSimulation(
           (e) =>
             model.junctions.movement(turn.edge, e) === "straight" &&
             length(e) >= 7 &&
-            side(e) &&
+            cycleSide(e) !== undefined &&
             !e.road.controls?.some((c) => c.node === e.to) &&
             !model.unresolved.has(e.road.id),
         );
@@ -719,20 +753,20 @@ export function createTrafficSimulation(
         straight &&
         before.every(
           (l) =>
-            side(l.edge) &&
+            cycleSide(l.edge) !== undefined &&
             !l.edge.road.controls?.some((c) => c.node === l.edge.to),
         )
       ) {
         const bikePath = before.map((l) => ({
           ...l,
-          offset: Math.abs(side(l.edge)!.offset),
+          offset: cycleSide(l.edge)!,
           turn: 0,
         }));
         bikePath.push({
           edge: straight,
           a: start(straight),
           yaw: bearing(start(straight), end(straight)),
-          offset: Math.abs(side(straight)!.offset),
+          offset: cycleSide(straight)!,
           lane: 0,
           start: turn.end,
           end: turn.end + 6,
@@ -834,6 +868,16 @@ export function createTrafficSimulation(
     return free < required;
   }
 
+  // A cyclist going the same way reaches the corner before a turning car.
+  const passesCorner = (rider: Mobile, leg: Leg) => {
+    if (Math.cos(rider.yaw - leg.yaw) < 0.8) return false;
+    const q = local(end(leg.edge), rider.p, rider.yaw);
+    return (
+      q.ahead > -4 &&
+      q.ahead < 6 + 3.5 * rider.speed &&
+      Math.abs(q.right) < roadWidth(leg.edge.road) + 6
+    );
+  };
   function driveActor(
     a: Mobile,
     ego: Ego,
@@ -1139,7 +1183,9 @@ export function createTrafficSimulation(
           other.kind === "bicycle" &&
           !other.track &&
           leg.turn === 1 &&
-          other.at < leg.end + 3
+          (other.background
+            ? passesCorner(other, leg)
+            : other.at < leg.end + 3)
         )
           gap = Math.min(gap, leg.end - a.at - half - 1.9);
       }
@@ -1162,8 +1208,15 @@ export function createTrafficSimulation(
       gap / dt,
     );
     a.braking = a.speed < before || a.speed === 0;
-    const at = a.at + a.speed * dt;
-    if (at >= a.path.at(-1)!.end) return false;
+    const last = a.path.at(-1)!.end;
+    const rider = a.background && a.kind === "bicycle";
+    // A cyclist gets off at the end of the mapped path instead of vanishing.
+    const at = Math.min(a.at + a.speed * dt, rider ? last - 0.7 : Infinity);
+    if (rider && at === last - 0.7) {
+      a.speed = 0;
+      if (distance(ego.p, a.p) > 70) return false;
+    }
+    if (at >= last) return false;
     const p = position(a.path, at);
     // A long chassis spans several path segments during a turn.
     const reach = heavy ? size.length * 0.32 : 0.6;
@@ -1201,6 +1254,8 @@ export function createTrafficSimulation(
       const { road } = (a.path.find((l) => l.end > at) ?? leg).edge;
       a.way = road.id;
       a.y = open.height(p, road);
+      // Cycle paths lie level with the kerb.
+      if (rider && open.paved?.(p, road) === false) a.y += 0.13;
     }
     a.p = p;
     a.yaw = yaw;

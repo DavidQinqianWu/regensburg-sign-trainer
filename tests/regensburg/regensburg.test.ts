@@ -11,6 +11,11 @@ import { openRegensburg } from "#core/regensburg/city.ts";
 import { roadGuide } from "#core/regensburg/guide.ts";
 import { customPlace, places, placeStart } from "#core/regensburg/places.ts";
 import { tileSize } from "#core/regensburg/roadMesh.ts";
+import { refugeConflicts } from "#core/regensburg/refugeCheck.ts";
+import { busLanes } from "#core/regensburg/roadside.ts";
+import { carLanes, lanesFor } from "#core/algorithms/roads/lanes.ts";
+import { corridor } from "#core/algorithms/traffic/trafficRoute.ts";
+import type { Road } from "#core/data/roads.ts";
 import type { PlacedSign } from "#core/regensburg/signPlan.ts";
 import { waterLevel } from "#core/regensburg/terrain.ts";
 
@@ -133,4 +138,124 @@ test("traffic moves without jumps in town, at the roundabout and on the motorway
     assert.ok(travelled > 150, id + " " + travelled);
     assert.equal(examiner.collision, undefined, id);
   }
+});
+
+test("bus lanes follow the tagged order and ignore cycle lanes in the list", () => {
+  const road = (lanes: number, forward: number, oneway: boolean) =>
+    ({ lanes, forward, profile: { directionSource: oneway ? "oneway" : "directional" } }) as Road;
+  const cases: [Road, Record<string, string>, Road["busLanes"]][] = [
+    [road(3, 3, true), { "psv:lanes": "yes|yes|designated" }, { forward: [2] }],
+    [road(3, 3, true), { "access:lanes": "yes|yes|bus;taxi" }, { forward: [2] }],
+    [road(2, 2, true), { "bicycle:lanes": "no|designated|no", "bus:lanes": "yes|no|designated", "vehicle:lanes": "yes|no|yes" }, { forward: [1] }],
+    [road(5, 2, false), { "bus:lanes:backward": "no|no|designated" }, { backward: [2] }],
+    // Without a direction the list does not say which side the bus lane is on.
+    [road(2, 1, false), { "psv:lanes": "yes|designated" }, undefined],
+    [road(1, 1, true), { "bus:lanes": "designated" }, undefined],
+  ];
+  for (const [r, tags, expected] of cases) assert.deepEqual(busLanes(r, tags), expected);
+  const all = city.roads.filter((r) => r.busLanes);
+  assert.ok(all.length > 80);
+  for (const r of all)
+    for (const reverse of [false, true])
+      if (r.busLanes![reverse ? "backward" : "forward"]) {
+        const open = carLanes(r, reverse);
+        assert.ok(open.length && open.length < lanesFor(r, reverse).length, "way " + r.id);
+      }
+});
+
+test("cars pass refuge islands and stay out of bus lanes", () => {
+  const { checked, conflicts } = refugeConflicts(map);
+  assert.ok(checked > 2000);
+  assert.deepEqual(conflicts, []);
+  for (const edge of model.graph.edges) {
+    const { road, reverse } = edge;
+    if (!road.busLanes) continue;
+    for (const lane of carLanes(road, reverse))
+      for (const l of corridor(model, edge, 0, lane.index)) {
+        const lanes = lanesFor(l.edge.road, l.edge.reverse);
+        assert.ok(!lanes[l.lane]!.bus, "way " + l.edge.road.id);
+      }
+  }
+});
+
+test("driving into a refuge island ends the run", () => {
+  const road = city.roads.find((r) => r.id === 143476032)!;
+  const p = road.refuges![0]!.p;
+  const i = road.points.findIndex((q) => distance(q, p) < 0.02);
+  const s = net.segments.find((s) => s.road === road && s.i === i - 1)!;
+  const session = new DrivingSession(net, undefined, true, model.junctions);
+  session.spawn(s, s.length - 9);
+  session.p = [s.b[0] - Math.sin(s.yaw) * 9, s.b[1] + Math.cos(s.yaw) * 9];
+  for (let t = 0; t < 300 && !session.finished; t++) session.advance(1 / 30, { up: true, down: false, brake: false, steering: 0.001 });
+  assert.deepEqual(session.errors, ["撞上道路中央的安全岛"]);
+});
+
+test("separate paths keep off the carriageway except where they cross it", () => {
+  assert.ok(map.city.paths!.length > 5000);
+  let on = 0,
+    all = 0;
+  for (const path of map.city.paths!)
+    for (let i = 1; i < path.points.length; i++) {
+      const [a, b] = [path.points[i - 1]!, path.points[i]!];
+      const [ux, uz] = [(b[0] - a[0]) / (distance(a, b) || 1), (b[1] - a[1]) / (distance(a, b) || 1)];
+      const p: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      all++;
+      const y = map.surface.ground(p);
+      if (map.surface.near(...p).some((s) => {
+        const along = (p[0] - s.x) * s.ux + (p[1] - s.z) * s.uz;
+        const across = Math.abs((p[0] - s.x) * -s.uz + (p[1] - s.z) * s.ux);
+        return along > 0 && along < s.length && across < s.half - 0.3 && across > s.half * 0.5 && Math.abs(s.ux * ux + s.uz * uz) > 0.95 && Math.abs(s.heights[0]! - y) < 2;
+      })) on++;
+    }
+  assert.ok(on / all < 0.01, on + " of " + all);
+});
+
+test("a long stretch in a bus lane is a mistake, once", () => {
+  const road = city.roads.find((r) => r.id === 48854465)!;
+  const s = net.segments.filter((s) => s.road === road).sort((a, b) => b.length - a.length)[0]!;
+  const run = (bus: boolean) => {
+    const session = new DrivingSession(net, undefined, true, model.junctions);
+    session.spawn(s, 2);
+    if (bus) {
+      const lane = lanesFor(road).at(-1)!;
+      session.p = [s.a[0] + Math.sin(s.yaw) * 2 + Math.cos(s.yaw) * lane.offset, s.a[1] - Math.cos(s.yaw) * 2 + Math.sin(s.yaw) * lane.offset];
+    }
+    const examiner = createExaminer(session, controls, cycle, { scoreSpeed: false });
+    const sim = createTrafficSimulation(model, controls, cycle, { density: 0, seed: 1, open: { height: net.height } });
+    const keys = new Set(["ArrowUp"]);
+    for (let t = 0; t < 30 * 12 && session.travel < Math.min(60, s.length - 6); t++) {
+      session.advance(1 / 30, drivingInput(keys));
+      sim.step(1 / 30, session);
+      examiner.step(keys, sim, "");
+    }
+    return examiner.findings.filter((f) => f.message.includes("公交")).length;
+  };
+  assert.ok(s.length > 45);
+  assert.deepEqual([run(false), run(true)], [0, 1]);
+});
+
+test("cyclists ride along mapped cycle paths without jumps", () => {
+  let riders = 0,
+    ridden = 0;
+  const roads = city.roads.filter((r) => r.cyclePath?.right !== undefined && r.trafficSource);
+  const starts = roads.flatMap((road) => net.segments.filter((s) => s.road === road && s.length > 70 && model.graph.allows(road.id)));
+  for (const [k, s] of starts.slice(0, 24).entries()) {
+    const session = new DrivingSession(net, undefined, true, model.junctions);
+    session.spawn(s, 3);
+    const sim = createTrafficSimulation(model, controls, cycle, { density: 2, seed: k, open: { height: net.height, paved: net.paved } });
+    session.advance(0, drivingInput(new Set()));
+    let last: { id: number; p: [number, number] } | undefined;
+    for (let t = 0; t < 30 * 12; t++) {
+      session.advance(1 / 30, drivingInput(new Set()));
+      sim.step(1 / 30, session);
+      const bike = sim.actors.find((a) => a.kind === "bicycle") as typeof last;
+      if (bike && last?.id === bike.id) {
+        const d = distance(bike.p, last.p);
+        assert.ok(d < 0.6, "way " + s.road.id + " " + d);
+        ridden += d;
+      } else if (bike) riders++;
+      last = bike && { id: bike.id, p: [...bike.p] };
+    }
+  }
+  assert.ok(riders >= 8 && ridden > 200, riders + " riders, " + ridden + " m");
 });

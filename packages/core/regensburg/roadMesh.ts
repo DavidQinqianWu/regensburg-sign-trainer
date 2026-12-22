@@ -1,7 +1,8 @@
-import { bearing, clamp, delta, distance, move } from "../algorithms/roads/geometry.ts";
-import { laneWidth, roadWidth } from "../algorithms/roads/lanes.ts";
+import { bearing, clamp, delta, distance, local, move } from "../algorithms/roads/geometry.ts";
+import { laneWidth, refugeShift, roadWidth } from "../algorithms/roads/lanes.ts";
 import { laneArrows, zebraOffsets } from "../algorithms/roads/roadPaint.ts";
-import type { Point, Road } from "../data/roads.ts";
+import type { Point, Refuge, Road, SeparatePath } from "../data/roads.ts";
+import { createPathIndex, drawPaths } from "./pathMesh.ts";
 import { degree } from "./controls.ts";
 import { collectArms, leaves, roadRank, type Arm } from "./roads.ts";
 import { heightOn, levelGap, type Surface } from "./surface.ts";
@@ -28,7 +29,7 @@ export type TileMesh = {
   rails: { p: Point; y: number; yaw: number; length: number; pitch: number }[];
   posts: { p: Point; y: number; yaw: number }[];
 };
-type Xyz = readonly [number, number, number];
+export type Xyz = readonly [number, number, number];
 type Fillet = {
   corner: Point;
   centre: Point;
@@ -47,7 +48,7 @@ const ahead = (s: { x: number; z: number; ux: number; uz: number }, x: number, z
   (x - s.x) * s.ux + (z - s.z) * s.uz;
 const isRaised = (road: Road) => !!road.bridge;
 
-export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terrain, signalCrossings = new Set<number>()) {
+export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terrain, signalCrossings = new Set<number>(), separate: SeparatePath[] = []) {
   const arms = collectArms(roads);
   const lines = new Map<Road, Line>(roads.map((road) => [road, layout(road)]));
   const tiles = new Map<string, { roads: Set<Line>; fillets: Fillet[]; discs: { p: Point; r: number; y: number }[]; islands: { p: Point; ring: Point[]; y: number }[] }>();
@@ -95,12 +96,13 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
     };
     return { road, stations, length: at, flare: [extra(before), extra(after)] };
   }
-  // Widen gradually where the next way has more lanes.
+  // Widen gradually where the next way has more lanes, and around refuges.
   function halfAt(line: Line, at: number) {
+    const around = line.road.refuges ? refugeShift(line.road, pointAt(line, at, 0)) : 0;
     const taper = Math.min(18, line.length * 0.6);
     const from = line.flare[0] * clamp(1 - at / taper, 0, 1),
       to = line.flare[1] * clamp(1 - (line.length - at) / taper, 0, 1);
-    return roadWidth(line.road) / 2 + Math.max(from, to);
+    return roadWidth(line.road) / 2 + Math.max(from, to) + around;
   }
   function indexAt(line: Line, at: number) {
     let i = 0;
@@ -167,7 +169,8 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
       if (along < 0 || along > s.length || Math.abs(heightOn(s, along) - y) > levelGap) return false;
       const line = lines.get(s.road)!;
       const across = (x - s.x) * -s.uz + (z - s.z) * s.ux;
-      const shoulder = s.road.kind === "motorway" && across > 0 ? 2.5 : 0;
+      const lane = s.road.profile?.sides?.find((p) => p.lane && Math.sign(p.offset) === Math.sign(across));
+      const shoulder = s.road.kind === "motorway" && across > 0 ? 2.5 : (lane?.width ?? 0);
       return Math.abs(across) < halfAt(line, line.stations[s.i]!.at + along) + shoulder + 0.3;
     });
   }
@@ -263,6 +266,92 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
     const p: Point = [ring.reduce((n, q) => n + q[0], 0) / ring.length, ring.reduce((n, q) => n + q[1], 0) / ring.length];
     bucket(...p).islands.push({ p, ring, y: road.profileHeights![0]![0]! });
   }
+
+  // Refuge islands, each kept once although several ways refer to it.
+  type Island = { p: Point; yaw: number; road: Road; half: number; y: number };
+  const refuges = new Map<Refuge["p"], Island>();
+  const refugeCells = new Map<string, Island[]>();
+  for (const road of roads)
+    for (const [i, p] of (road.refuges ? road.points : []).entries()) {
+      const refuge = road.refuges!.find((r) => distance(r.p, p) < 0.02);
+      const key = refuge && [...refuges.keys()].find((q) => distance(q, p) < 0.02);
+      if (!refuge || key) continue;
+      const line = lines.get(road)!;
+      const s = line.stations[i]!;
+      const axis = roadWidth(road) / 2 - road.forward * laneWidth(road);
+      const island = {
+        p: [p[0] + s.nx * axis, p[1] + s.nz * axis] as Point,
+        yaw: Math.atan2(s.nz, s.nx),
+        road,
+        half: refuge.shift * 0.95,
+        y: road.profileHeights![Math.min(i, road.points.length - 2)]!.at(i === road.points.length - 1 ? -1 : 0)!,
+      };
+      refuges.set(p, island);
+      const cell = tileKey(Math.floor(island.p[0] / 20), Math.floor(island.p[1] / 20));
+      refugeCells.set(cell, [...(refugeCells.get(cell) ?? []), island]);
+    }
+  function refugesNear([x, z]: Point) {
+    const [u, v] = [Math.floor(x / 20), Math.floor(z / 20)];
+    return [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => refugeCells.get(tileKey(u + a, v + b)) ?? []));
+  }
+  // Half the length of the walking gap, and the length of each kerbed part.
+  const refugeGap = 1.5,
+    refugeLength = 3.2;
+  function blocked(p: Point, yaw: number) {
+    const islands = refugesNear(p);
+    if (!islands.length) return false;
+    const y = surface.height(p);
+    return islands.some((island) => {
+      if (Math.abs(island.y - y) > levelGap) return false;
+      for (const f of [-1.9, -0.6, 0.6, 1.9])
+        for (const r of [-0.8, 0.8]) {
+          const { ahead, right } = local(move(p, yaw, f, r), island.p, island.yaw);
+          if (Math.abs(right) < island.half - 0.1 && Math.abs(ahead) > refugeGap && Math.abs(ahead) < refugeGap + refugeLength - 0.2) return true;
+        }
+      return false;
+    });
+  }
+
+  const pathIndex = createPathIndex(separate);
+  // Clear width between the edge of a carriageway and a path along it.
+  function pathBeside(line: Line, at: number, side: number, half: number) {
+    if (/^motorway/.test(line.road.kind ?? "")) return;
+    const p = pointAt(line, at, side * half);
+    const k = indexAt(line, at);
+    const yaw = bearing(line.road.points[k]!, line.road.points[k + 1]!);
+    let best: { gap: number; width: number } | undefined;
+    for (const s of pathIndex.near(p)) {
+      if (Math.abs(Math.cos(s.yaw - yaw)) < 0.85) continue;
+      const { ahead: along, right } = local(p, s.a, s.yaw);
+      if (along < -1 || along > s.length + 1) continue;
+      const foot = move(s.a, s.yaw, along);
+      const out = local(foot, p, yaw).right * side;
+      const gap = Math.abs(right) - s.path.width / 2;
+      if (out > 0 && gap < 8 && gap < (best?.gap ?? Infinity)) best = { gap: Math.max(0, gap), width: s.path.width };
+    }
+    return best;
+  }
+
+  // Any part of a carriageway on this level, including corners and tapers.
+  function onAsphalt(x: number, z: number, y: number, margin: number) {
+    if (inFillet(x, z, y)) return true;
+    return surface.near(x, z).some((s) => {
+      const along = ahead(s, x, z);
+      if (along < -margin || along > s.length + margin || Math.abs(heightOn(s, clamp(along, 0, s.length)) - y) > levelGap) return false;
+      const across = Math.abs((x - s.x) * -s.uz + (z - s.z) * s.ux);
+      if (across > s.half + 4) return false;
+      const line = lines.get(s.road)!;
+      return across < halfAt(line, clamp(line.stations[s.i]!.at + along, 0, line.length)) + margin;
+    });
+  }
+  const signalPoints = roads.flatMap((r) => (r.crossings ?? []).filter((c) => signalCrossings.has(c.node)).map((c) => r.points[c.index]!));
+  const signalCells = new Map<string, Point[]>();
+  for (const p of signalPoints) {
+    const key = tileKey(Math.floor(p[0] / 10), Math.floor(p[1] / 10));
+    signalCells.set(key, [...(signalCells.get(key) ?? []), p]);
+  }
+  const crossingNear = (p: Point) =>
+    [-1, 0, 1].some((a) => [-1, 0, 1].some((b) => signalCells.get(tileKey(Math.floor(p[0] / 10) + a, Math.floor(p[1] / 10) + b))?.some((q) => distance(p, q) < 4)));
 
   function build(i: number, j: number): TileMesh {
     const layers: TileMesh["layers"] = {
@@ -364,7 +453,7 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
         const [x, z] = pointAt(line, mid, side * (hm + o));
         return !covered(x, z, ym, road, -1, -0.15) && !inFillet(x, z, ym);
       };
-      const sections = profileOf(road, side, shoulder, plain);
+      const sections = withPath(profileOf(road, side, shoulder, plain), pathBeside(line, mid, side, hm));
       let at = 0,
         up = 0;
       const [ya, yb] = [roadHeight(line, from), roadHeight(line, to)];
@@ -469,13 +558,16 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
         }
         return true;
       };
-      function dashes(offset: number, w: number, on: number, off: number, from = 0, to = line.length) {
+      const axisOffset = half - road.forward * width;
+      const swing = (at: number) => (road.refuges ? refugeShift(road, pointAt(line, at, 0)) : 0);
+      function dashes(base: number, w: number, on: number, off: number, from = 0, to = line.length, way = oneWay ? 0 : Math.sign(Math.round((base - axisOffset) * 20))) {
         const period = on + off;
         for (let at = Math.floor(from / period) * period; at < to; at += period) {
           let a = Math.max(from, at);
           const end = Math.min(to, at + on);
           while (a < end - 0.05) {
-            const b = Math.min(end, a + 4);
+            const b = Math.min(end, a + (road.refuges ? 1.5 : 4));
+            const offset = base + way * swing((a + b) / 2);
             if (mine(line, a, b) && visible(a + 0.05, offset) && visible(b - 0.05, offset)) strip(paint, line, a, b, offset - w / 2, offset + w / 2, lay, 4);
             a = b;
           }
@@ -494,6 +586,30 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
             .map(([a, b]) => [clamp(a!, 0, line.length), clamp(b!, 0, line.length)] as const);
           if (axis && road.lanes > 3) {
             for (const o of [-0.13, 0.13]) dashes(offset + o, 0.12, 4, 0);
+            continue;
+          }
+          // The axis splits into two solid lines around a refuge.
+          if (axis && road.refuges) {
+            let start = 0;
+            for (let at = 0; at < line.length; at += 1.5) {
+              const b = Math.min(line.length, at + 1.5);
+              if (swing((at + b) / 2) < 0.08) continue;
+              if (at > start) dashes(offset, 0.14, on, off, start, at, 0);
+              for (const w of [-1, 1]) dashes(offset, 0.12, 4, 0, at, b, w);
+              start = b;
+            }
+            dashes(offset, 0.14, on, off, start, line.length, 0);
+            continue;
+          }
+          // A broad line sets a bus lane apart. It opens before a junction.
+          const reverse = k < road.lanes - road.forward;
+          const own = (reverse ? [road.lanes - road.forward - 1 - k, road.lanes - road.forward - k] : [k - 1, k].map((n) => n - (road.lanes - road.forward)));
+          const buses = road.busLanes?.[reverse ? "backward" : "forward"];
+          if (!axis && buses && own.some((n) => buses.includes(n)) && !own.every((n) => buses.includes(n))) {
+            const [a, b] = busLine(road, line, reverse);
+            dashes(offset, 0.25, 4, 0, a, b);
+            dashes(offset, 0.25, 1.5, 1.5, 0, a);
+            dashes(offset, 0.25, 1.5, 1.5, b, line.length);
             continue;
           }
           let at = 0;
@@ -521,6 +637,19 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
             if (open) strip(paint, line, at, b, o((at + b) / 2) - w, o((at + b) / 2) + w, lay, 4);
           }
         }
+      paintBus(line);
+      for (const s of road.profile?.sides ?? [])
+        if (s.lane && !road.tunnel) {
+          const side = Math.sign(s.offset);
+          for (let a = 0; a < line.length - 0.05; a += s.lane === "advisory" ? 2 : 3) {
+            const b = Math.min(line.length, a + (s.lane === "advisory" ? 1 : 3));
+            if (!mine(line, a, b)) continue;
+            const o = side * halfAt(line, (a + b) / 2);
+            const [x, z] = pointAt(line, (a + b) / 2, o + side * 0.1);
+            const y = roadHeight(line, (a + b) / 2);
+            if (!covered(x, z, y, road) && !inFillet(x, z, y)) strip(paint, line, a, b, o - 0.08, o + 0.08, lay);
+          }
+        }
       const at = (index: number) => line.stations[index]!.at;
       for (const c of road.controls ?? []) {
         const s = at(c.index);
@@ -536,7 +665,7 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
         const s = at(c.index);
         if (!inside(...pointAt(line, s, 0)) || s < 2 || s > line.length - 2) continue;
         if (c.zebra) for (const o of zebraOffsets(road)) strip(paint, line, s - 2, s + 2, o - 0.25, o + 0.25, lay);
-        else if (signalCrossings.has(c.node))
+        else if (signalCrossings.has(c.node) && !pathIndex.cycleCrossing(road.points[c.index]!))
           for (const e of [-2, 2])
             for (let o = -half + 0.2; o < half - 0.3; o += 0.7) strip(paint, line, s + e - 0.06, s + e + 0.06, o, o + 0.5, lay);
       }
@@ -556,6 +685,100 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
         }
       }
     }
+
+    // "BUS" along the lane, read in the direction of travel.
+    function paintBus(line: Line) {
+      const { road } = line;
+      if (!road.busLanes || line.length < 14) return;
+      const [w, half, spacing] = [laneWidth(road), roadWidth(road) / 2, 70];
+      const letters: Point[][][] = [
+        [[[0, 0], [0, 1], [0.7, 1], [0.9, 0.88], [0.9, 0.64], [0.7, 0.52], [0, 0.52]], [[0.7, 0.52], [1, 0.38], [1, 0.14], [0.75, 0], [0, 0]]],
+        [[[0, 1], [0, 0.18], [0.25, 0], [0.75, 0], [1, 0.18], [1, 1]]],
+        [[[1, 0.84], [0.75, 1], [0.25, 1], [0, 0.84], [0, 0.66], [0.25, 0.53], [0.75, 0.47], [1, 0.34], [1, 0.16], [0.75, 0], [0.25, 0], [0, 0.16]]],
+      ];
+      for (const reverse of [false, true]) {
+        const count = reverse ? road.lanes - road.forward : road.forward;
+        for (const lane of road.busLanes[reverse ? "backward" : "forward"] ?? []) {
+          const offset = (reverse ? -1 : 1) * (half - w * (count - lane - 0.5));
+          const n = Math.max(1, Math.round(line.length / spacing));
+          for (let m = 0; m < n; m++) {
+            const at = (line.length * (m + 0.5)) / n;
+            const p = pointAt(line, at, offset);
+            if (!inside(...p)) continue;
+            const y = roadHeight(line, at);
+            const yaw = bearing(pointAt(line, at - 1, offset), pointAt(line, at + 1, offset)) + (reverse ? Math.PI : 0);
+            const size = 0.62;
+            letters.forEach((strokes, l) => {
+              for (const stroke of strokes)
+                for (let k = 1; k < stroke.length; k++) {
+                  const [a, b] = [stroke[k - 1]!, stroke[k]!].map(([u, v]) => move(p, yaw, (v - 0.5) * 3, (l - 1) * (size + 0.24) + (u - 0.5) * size)) as [Point, Point];
+                  const heading = bearing(a, b);
+                  // Lengthwise strokes look thin from the driver's seat.
+                  const t = 0.07 + 0.07 * Math.abs(Math.sin(heading - yaw));
+                  const c = [move(a, heading, -0.04, -t), move(a, heading, -0.04, t), move(b, heading, 0.04, t), move(b, heading, 0.04, -t)].map((q) => lift(q, y, 0.012));
+                  quad(layers.paint, c[0]!, c[1]!, c[2]!, c[3]!);
+                }
+            });
+          }
+        }
+      }
+    }
+    for (const { p, yaw, half, y } of refuges.values()) {
+      if (!inside(...p)) continue;
+      for (const way of [0, Math.PI]) {
+        // Straight sides and a round nose towards the traffic.
+        const heading = yaw + way;
+        const nose = Array.from({ length: 7 }, (_, k): Point => {
+          const t = -Math.PI / 2 + (k * Math.PI) / 6;
+          return move(p, heading, refugeGap + refugeLength - half + Math.cos(t) * half, Math.sin(t) * half);
+        });
+        const ring = [move(p, heading, refugeGap, -half), ...nose, move(p, heading, refugeGap, half)];
+        const centre = move(p, heading, refugeGap + refugeLength / 2);
+        const inner = (q: Point): Point => {
+          const { ahead: a, right: r } = local(q, centre, heading);
+          return move(centre, heading, a * 0.92, r * 0.76);
+        };
+        ring.forEach((q, k) => {
+          const n = ring[(k + 1) % ring.length]!;
+          quad(layers.kerb, lift(q, y, -0.03), lift(q, y, 0.14), lift(n, y, 0.14), lift(n, y, -0.03));
+          quad(layers.kerb, lift(q, y, 0.14), lift(inner(q), y, 0.15), lift(inner(n), y, 0.15), lift(n, y, 0.14));
+          tri(layers.paving, lift(inner(q), y, 0.15), lift(inner(n), y, 0.15), lift(centre, y, 0.15));
+        });
+      }
+    }
+
+    const grid = new Map<string, number>();
+    const corner = (u: number, v: number) => {
+      const key = tileKey(u, v);
+      let y = grid.get(key);
+      if (y === undefined) grid.set(key, (y = groundAt(u * step, v * step).y));
+      return y;
+    };
+    drawPaths(pathIndex.tile(i, j), layers, {
+      inside,
+      // Height of the terrain triangles themselves, not of the finer source.
+      ground(x, z) {
+        const [u, v] = [Math.floor(x / step), Math.floor(z / step)];
+        const [s, t] = [x / step - u, z / step - v];
+        const [b, c] = [corner(u + 1, v), corner(u, v + 1)];
+        if (s + t <= 1) return corner(u, v) * (1 - s - t) + b * s + c * t;
+        return corner(u + 1, v + 1) * (s + t - 1) + b * (1 - t) + c * (1 - s);
+      },
+      road(x, z, about) {
+        let best: { gap: number; y: number } | undefined;
+        for (const s of surface.near(x, z)) {
+          if (s.road.bridge || s.road.tunnel) continue;
+          const along = clamp(ahead(s, x, z), 0, s.length);
+          const y = heightOn(s, along);
+          if (Math.abs(y - about) > levelGap) continue;
+          const gap = Math.hypot(x - s.x - along * s.ux, z - s.z - along * s.uz) - s.half;
+          if (gap < (best?.gap ?? Infinity)) best = { gap, y };
+        }
+        return best && { gap: best.gap, y: surface.level(x, z, best.y) };
+      },
+      asphalt: (x, z, y, margin) => onAsphalt(x, z, y, margin),
+      signalled: (p) => crossingNear(p),
+    });
 
     for (const { p, r, y } of tile?.discs ?? [])
       for (let k = 0; k < 14; k++) {
@@ -650,11 +873,30 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
     // in town usually have a pavement on both sides.
     const tagged = road.profile?.sides;
     const own = tagged?.filter((s) => Math.sign(s.offset) === side) ?? [];
-    for (const s of own) sections.push({ layer: s.kind === "cycleway" ? "cycle" : "paving", width: s.width, from: 0.11, to: 0.11 });
+    const lane = own.find((s) => s.lane);
+    if (lane) sections.unshift({ layer: "asphalt", width: lane.width, from: 0, to: 0 });
+    for (const s of own) if (!s.lane) sections.push({ layer: s.kind === "cycleway" ? "cycle" : "paving", width: s.width, from: 0.11, to: 0.11 });
     if (inMedian(road, side)) return [...sections, bank];
-    if (!tagged || (!own.length && !tagged.some((s) => s.kind === "sidewalk"))) sections.push({ layer: "paving", width: 1.8, from: 0.11, to: 0.11 });
+    const beside = road.beside?.[side > 0 ? "right" : "left"];
+    if (!beside && (!tagged || (!own.length && !tagged.some((s) => s.kind === "sidewalk")))) sections.push({ layer: "paving", width: 1.8, from: 0.11, to: 0.11 });
     sections.push({ layer: "kerb", width: 0.08, from: 0.11, to: 0.11 }, { ...bank, from: 0.11 });
     return sections;
+  }
+  // Level ground from the kerb to a path along the street. The path itself is
+  // drawn on top, so the pavement assumed for untagged streets gives way.
+  function withPath(sections: Section[], path: { gap: number; width: number } | undefined) {
+    const bank = sections.at(-1);
+    if (!path || bank?.layer !== "verge") return sections;
+    let used = 0;
+    const kept: Section[] = [];
+    for (const s of sections.slice(0, -1)) {
+      if (s.layer === "paving" && used + s.width > path.gap + 0.3) continue;
+      kept.push(s);
+      used += s.width;
+    }
+    const flat = Math.max(0.1, path.gap + path.width - used);
+    const level = bank.from > 0.1 ? 0.07 : bank.from;
+    return [...kept, { layer: "verge" as const, width: flat, from: level, to: level }, { ...bank, from: level }];
   }
   function cornerProfile(a: Arm, b: Arm) {
     // The corner belongs to the right side of one arm and the left of the other.
@@ -668,6 +910,14 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
     if (inMedian(b.road, -b.step)) return q;
     const total = (s: Section[]) => s.reduce((n, x) => n + (x.layer === "verge" ? 0 : x.width), 0);
     return total(p) >= total(q) ? p : q;
+  }
+
+  // The solid part of the line beside a bus lane ends before the stop line.
+  function busLine(road: Road, line: Line, reverse: boolean): [number, number] {
+    const open = Math.min(20, line.length / 3);
+    const ends = degree(arms.get(road.nodeIds![reverse ? 0 : road.nodeIds!.length - 1]!)!) > 2;
+    if (!ends) return [0, line.length];
+    return reverse ? [open, line.length] : [0, line.length - open];
   }
 
   // Terrain on a 5 m grid that yields to the roads crossing it.
@@ -748,6 +998,6 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
       }
     return { positions, index, wild };
   }
-  return { build, groundAt, paved };
+  return { build, groundAt, paved, blocked, onRefuge: (p: Point) => refugesNear(p).some((r) => distance(r.p, p) < 9) };
 }
 export type RoadMesher = ReturnType<typeof createRoadMesher>;

@@ -1,5 +1,6 @@
 import type { approachMap } from "../roads/approaches.ts";
 import {
+  carLanes,
   laneConnections,
   lanesFor,
   laneShift,
@@ -48,8 +49,9 @@ function leg(edge: Edge, lane: number, at: number): Leg {
 // lane, which leads to the side its arrow points to.
 function nearestLane(model: Model, edge: Edge, lane: number, exits: Edge[]) {
   const yaw = bearing(start(edge), end(edge));
-  const lanes = lanesFor(edge.road, edge.reverse);
-  const arrow = lanes[lane]?.turns.join(";") ?? "";
+  const lanes = carLanes(edge.road, edge.reverse);
+  const own = Math.max(0, lanes.findIndex((l) => l.index === lane));
+  const arrow = lanes[own]?.turns.join(";") ?? "";
   const wish = arrow.startsWith("merge") ? 0 : /right/.test(arrow) ? 1 : /left/.test(arrow) ? -1 : 0;
   const cost = (e: Edge) => {
     const turn = delta(bearing(start(e), end(e)), yaw);
@@ -59,13 +61,15 @@ function nearestLane(model: Model, edge: Edge, lane: number, exits: Edge[]) {
     .filter((e) => length(e) && lanesFor(e.road, e.reverse).length)
     .sort((a, b) => cost(a) - cost(b))[0];
   if (!next) return;
-  const count = lanesFor(next.road, next.reverse).length;
-  const to =
+  const target = carLanes(next.road, next.reverse);
+  const count = target.length;
+  const at =
     wish > 0
-      ? Math.max(0, count - lanes.length + lane)
+      ? Math.max(0, count - lanes.length + own)
       : wish < 0
-        ? Math.min(lane, count - 1)
-        : Math.floor(((lane + 0.5) * count) / lanes.length);
+        ? Math.min(own, count - 1)
+        : Math.floor(((own + 0.5) * count) / lanes.length);
+  const to = target[Math.min(at, count - 1)]!.index;
   return { next, mapping: { to }, movement: model.junctions.movement(edge, next) };
 }
 

@@ -1,6 +1,12 @@
 import { AREA, CAR_LENGTH } from "../../config.ts";
 import { cityCycleTrack } from "../../practice/cityPaths.ts";
-import { laneWidth, lanesFor, roadWidth } from "../roads/lanes.ts";
+import {
+  carLanes,
+  laneWidth,
+  lanesFor,
+  refugeShift,
+  roadWidth,
+} from "../roads/lanes.ts";
 import type { DirectedEdge } from "../roads/routing.ts";
 import {
   bearing,
@@ -57,7 +63,7 @@ export class DrivingSession {
 
   private steer = 0;
   private assistAfter = 0;
-  private travel = 0;
+  travel = 0;
   private reverseLock = false;
   private judge = new TurnJudge();
   private readonly junctions?: Junctions;
@@ -105,12 +111,15 @@ export class DrivingSession {
     this.approach = undefined;
     this.junctionEntry = undefined;
     this.yaw = segment.yaw + (reverse ? Math.PI : 0);
+    const { a, yaw, length, road } = segment;
+    const along = clamp(at, 0, length);
     this.p = move(
-      segment.a,
-      segment.yaw,
-      clamp(at, 0, segment.length),
+      a,
+      yaw,
+      along,
       (reverse ? -1 : 1) *
-        (lanesFor(segment.road, reverse).at(-1)?.offset ?? 0),
+        ((carLanes(road, reverse).at(-1)?.offset ?? 0) +
+          refugeShift(road, move(a, yaw, along))),
     );
   }
 
@@ -181,7 +190,8 @@ export class DrivingSession {
     const yaw = bearing(from, to);
     const heading = delta(yaw, this.yaw);
     if (Math.abs(heading) > 0.12) return 0;
-    const { right } = local(this.p, from, yaw);
+    const { ahead, right: offset } = local(this.p, from, yaw);
+    const right = offset - refugeShift(road, move(from, yaw, ahead));
     const lane = lanesFor(road, reverse).find(
       (l) => Math.abs(l.offset - right) < l.width / 3,
     );
@@ -262,6 +272,11 @@ export class DrivingSession {
         Math.abs(z) <= track.end &&
         !track.crossings.some((c) => Math.abs(z - c.z) <= c.half);
       this.report(onTrack ? "驶入自行车道" : "驶出练习道路");
+      this.finished = true;
+      return;
+    }
+    if (this.net.blocked?.(this.p, this.yaw)) {
+      this.report("撞上道路中央的安全岛");
       this.finished = true;
       return;
     }

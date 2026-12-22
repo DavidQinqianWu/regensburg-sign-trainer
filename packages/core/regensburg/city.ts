@@ -38,8 +38,8 @@ export function openRegensburg(file: RegensburgFile) {
   const signalled = new Set(
     observations.filter((o) => o.crossing === "traffic_signals").map((o) => Number(o.id)),
   );
-  const mesher = createRoadMesher(roads, surface, terrain, signalled);
-  const net: Network = { ...roadNetwork(city, surface.height), paved: mesher.paved };
+  const mesher = createRoadMesher(roads, surface, terrain, signalled, file.paths);
+  const net: Network = { ...roadNetwork(city, surface.height), paved: mesher.paved, blocked: mesher.blocked };
   const limitAt = ({ road, reverse }: DirectedEdge) =>
     (reverse ? road.limits?.backward : road.limits?.forward)?.limit ??
     (road.setting === "motorway" ? 125 : null);

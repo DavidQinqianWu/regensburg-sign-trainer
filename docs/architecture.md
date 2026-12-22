@@ -45,6 +45,6 @@
 
 ## 数据与验证
 
-`public/` 是数据工具和训练端共用的静态目录。Vite 将它复制到根目录的 `dist/`。运行 `npm run data:regensburg` 会从 `city.json` 和 `traffic.json` 重新生成地图。运行 `npm run data:practice` 会校验配对快照并重新生成 [course.json](../packages/core/practice/course.json)。生成逻辑在 [practiceReference.ts](../packages/core/practice/practiceReference.ts)。
+`public/` 是数据工具和训练端共用的静态目录。Vite 将它复制到根目录的 `dist/`。运行 `npm run data:regensburg` 会从 `city.json`、`traffic.json` 和 `roadside.json` 重新生成地图。`npm run data:roadside` 从 OpenStreetMap 更新 `roadside.json`（人行道、自行车道、公交车道、安全岛），不需要数据库。运行 `npm run data:practice` 会校验配对快照并重新生成 [course.json](../packages/core/practice/course.json)。生成逻辑在 [practiceReference.ts](../packages/core/practice/practiceReference.ts)。
 
 运行 `npm test` 执行所有测试，或用 `node --test "tests/traffic/*.test.ts"` 单独检查交通模拟。运行 `npm run build` 检查类型并构建前端。修改道路或快照后，可用 `npm run data:validate` 离线重放试点路线。
