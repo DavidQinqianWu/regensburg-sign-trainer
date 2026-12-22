@@ -1,4 +1,4 @@
-import { AREA, CAR_LENGTH } from "../../config.ts";
+import { insideMap, CAR_LENGTH } from "../../config.ts";
 import { cityCycleTrack } from "../../practice/cityPaths.ts";
 import {
   carLanes,
@@ -7,6 +7,7 @@ import {
   refugeShift,
   roadWidth,
 } from "../roads/lanes.ts";
+import { roadLayer } from "../roads/roadVisibility.ts";
 import type { DirectedEdge } from "../roads/routing.ts";
 import {
   bearing,
@@ -246,20 +247,23 @@ export class DrivingSession {
     if (this.finished) return;
     this.drive(dt, input);
     const dist = this.lesson ? distance(this.p, this.lesson.control.point) : 0;
-    const roadAtCar = this.net.nearest(
+    let roadAtCar = this.net.nearest(
       this.p,
       this.free ? this.currentRoad : undefined,
       this.lesson ? undefined : this.yaw,
     );
+    if (this.free && roadAtCar.gap > 2) {
+      // On a wide junction the next road can begin far from the shared node.
+      // Take the road under the car, unless it belongs to a bridge above.
+      const under = this.net.nearest(this.p, undefined, this.yaw);
+      if (under.way && under.gap <= 0.45 && roadLayer(under.way) === roadLayer(this.currentRoad)) roadAtCar = under;
+    }
     if (roadAtCar.way) this.currentRoad = roadAtCar.way;
     if (
       (roadAtCar.gap > 0.45 &&
         !this.net.paved?.(this.p, roadAtCar.way ?? this.currentRoad)) ||
       (!this.free && this.lesson && dist > this.lesson.run + 16) ||
-      this.p[0] < (AREA.west - 12.13) * 72945 ||
-      this.p[0] > (AREA.east - 12.13) * 72945 ||
-      this.p[1] < (49.028 - AREA.north) * 111195 ||
-      this.p[1] > (49.028 - AREA.south) * 111195
+      !insideMap(49.028 - this.p[1] / 111195, 12.13 + this.p[0] / 72945)
     ) {
       const track =
         this.free && this.speed > 0 && cityCycleTrack(this.net.roads);

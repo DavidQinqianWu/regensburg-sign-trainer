@@ -51,7 +51,8 @@ export function findWater(t: Terrain, city: MapData) {
         // river. Its banks are too low to rely on the step alone there.
         const east = (x - origin[0]) * spacing;
         // Beyond the mapped roads nothing confirms what is river.
-        if (east > 3700 || east < -7600) continue;
+        const south = Math.floor(n / columns) - origin[1] > 350;
+        if (east > 3700 || east < (south ? -9300 : -7600)) continue;
         const plain = (x - origin[0]) * spacing > 1080 && Math.floor(n / columns) > origin[1] - 13;
         if (plain ? h > -2.55 || h - level[c]! < -1.5 : Math.abs(h - level[c]!) > 1.1)
           continue;

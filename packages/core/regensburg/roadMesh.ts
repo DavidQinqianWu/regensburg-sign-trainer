@@ -989,20 +989,52 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
       const p = [vertex(a), vertex(b), vertex(c)];
       const [x, y, z] = [0, 1, 2].map((k) => (p[0]![k]! + p[1]![k]! + p[2]![k]!) / 3) as [number, number, number];
       const [low, high] = [Math.min(...p.map((q) => q[1])), Math.max(...p.map((q) => q[1]))];
-      return surface.near(x, z).some((s) => {
+      let lowest: number | undefined;
+      for (const s of surface.near(x, z)) {
         const along = ahead(s, x, z);
-        if (along < -2 || along > s.length + 2 || Math.abs((x - s.x) * -s.uz + (z - s.z) * s.ux) > s.half + 1.8) return false;
+        if (along < -2 || along > s.length + 2 || Math.abs((x - s.x) * -s.uz + (z - s.z) * s.ux) > s.half + 1.8) continue;
         const road = heightOn(s, along);
-        return high > road + 0.05 && low < road + 4.8 && y > road - 0.3;
-      });
+        if (high > road + 0.05 && low < road + 4.8 && y > road - 0.3) lowest = Math.min(lowest ?? Infinity, road);
+      }
+      return lowest;
     };
+    // A hole is wider than the road. Below it lies a sunken floor, with banks
+    // up to the ground on both sides, but not across the road.
+    const holes: { corners: number[]; floor: number }[] = [];
+    const face = (...corners: [number, number, number]) => {
+      const road = blocks(...corners);
+      if (road === undefined) index.push(...corners);
+      else holes.push({ corners, floor: road - 0.45 });
+    };
+    const overRoad = (x: number, z: number, floor: number) =>
+      surface.near(x, z).some((s) => {
+        const along = ahead(s, x, z);
+        return along > -2 && along < s.length + 2 && Math.abs((x - s.x) * -s.uz + (z - s.z) * s.ux) < s.half + 0.6 && Math.abs(heightOn(s, along) - floor) < 1.5;
+      });
     for (let v = 0; v < n; v++)
       for (let u = 0; u < n; u++) {
         const a = v * (n + 1) + u;
         const [b, c, d] = [a + 1, a + n + 1, a + n + 2];
-        if (!blocks(a, c, b)) index.push(a, c, b);
-        if (!blocks(b, c, d)) index.push(b, c, d);
+        face(a, c, b);
+        face(b, c, d);
       }
+    const edges = new Set(holes.flatMap(({ corners: [a, b, c] }) => [a + ":" + b, b + ":" + c, c + ":" + a]));
+    const add = (k: number, y: number) => {
+      positions.push(positions[k * 3]!, y, positions[k * 3 + 2]!);
+      wild.push(wild[k]!);
+      return wild.length - 1;
+    };
+    for (const { corners, floor } of holes) {
+      const sunk = (k: number) => Math.min(positions[k * 3 + 1]!, floor);
+      index.push(...corners.map((k) => add(k, sunk(k))));
+      for (const [k, a] of corners.entries()) {
+        const b = corners[(k + 1) % 3]!;
+        if (edges.has(b + ":" + a) || overRoad((positions[a * 3]! + positions[b * 3]!) / 2, (positions[a * 3 + 2]! + positions[b * 3 + 2]!) / 2, floor)) continue;
+        const [p, q, r, s] = [add(a, positions[a * 3 + 1]!), add(b, positions[b * 3 + 1]!), add(a, sunk(a)), add(b, sunk(b))];
+        // Seen from the hole, so wound towards its inside.
+        index.push(p, q, s, p, s, r);
+      }
+    }
     const cell = 10;
     for (let x = x0; x < x0 + tileSize; x += cell)
       for (let z = z0; z < z0 + tileSize; z += cell) {

@@ -29,8 +29,9 @@ const signs = traffic.signs as PlacedSign[];
 
 test("road geometry is the unchanged OSM geometry apart from added waiting lines", () => {
   const source = JSON.parse(readFileSync("public/city.json", "utf8"));
+  const south = JSON.parse(readFileSync("public/south.json", "utf8"));
   const original = new Map<number, { points: [number, number][]; nodeIds: number[] }>(
-    source.roads.map((r: { id: number }) => [r.id, r]),
+    [...south.city.roads, ...source.roads].map((r: { id: number; points: [number, number][]; nodeIds: number[] }) => [r.id, r]),
   );
   assert.ok(city.roads.length > 6000);
   for (const road of city.roads) {

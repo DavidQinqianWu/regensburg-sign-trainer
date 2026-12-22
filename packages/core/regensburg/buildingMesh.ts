@@ -520,7 +520,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
 
     // Mapped colours are names or web colours, far stronger than real paint.
     const own = /^[0-9a-f]{6}$/i.test(packed[4]) ? (linear(parseInt(packed[4], 16)).map((v, k) => v * 0.6 + plaster[0]![k]! * 0.3) as unknown as Colour) : undefined;
-    const coat = own ?? (kind === "industry" || (kind === "shop" && !old && size > 450) ? pick(cladding) : kind === "cathedral" ? stone : kind === "tower" ? pick([stone, plaster[0]!, plaster[6]!]) : kind === "church" ? pick([plaster[6]!, plaster[0]!, plaster[2]!]) : pick(old ? oldPlaster : plaster));
+    const coat = own ?? (kind === "industry" || (kind === "shop" && !old && size > 450 && storeys < 3) ? pick(cladding) : kind === "cathedral" ? stone : kind === "tower" ? pick([stone, plaster[0]!, plaster[6]!]) : kind === "church" ? pick([plaster[6]!, plaster[0]!, plaster[2]!]) : pick(old ? oldPlaster : plaster));
     const cover = kind === "industry" || kind === "shop" ? pick([sheet, slate, tiled[4]!]) : kind === "cathedral" ? copper : !old && chance() < 0.13 ? slate : pick(tiled);
 
     const street = (p: Point, q: Point) => {
@@ -542,7 +542,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
       const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
       if (length < 0.03) return;
       const front = length > 2 && street(p, q);
-      const rows = facade(kind, old, trade, front, length, size);
+      const rows = facade(kind, old, trade, front, length, size, storeys);
       for (const [from, to, base] of openings(p, q, length)) {
         const [a, b] = [mix(p, q, from), mix(p, q, to)];
         const bays = (rows.bay ? Math.max(1, Math.round(length / rows.bay)) : 0) * (to - from);
@@ -778,7 +778,7 @@ function longSideFirst([a, b, c, d]: Point[]): [Point, Point, Point, Point] {
   return size(a!, b!) + size(c!, d!) >= size(b!, c!) + size(d!, a!) ? [a!, b!, c!, d!] : [b!, c!, d!, a!];
 }
 
-function facade(kind: BuildingKind, old: boolean, trade: boolean, front: boolean, length: number, size: number): { ground: Row; upper: Row; bay: number } {
+function facade(kind: BuildingKind, old: boolean, trade: boolean, front: boolean, length: number, size: number, storeys: number): { ground: Row; upper: Row; bay: number } {
   if (kind === "cathedral") return { ground: "church", upper: "church", bay: 6 };
   if (kind === "church") return { ground: length > 3 ? "church" : "blank", upper: "blank", bay: size < 130 ? 3 : 4.6 };
   if (kind === "tower") return { ground: "blank", upper: length > 2.5 ? "old" : "blank", bay: 4 };
@@ -786,7 +786,7 @@ function facade(kind: BuildingKind, old: boolean, trade: boolean, front: boolean
   if (length < 1.7) return { ground: "blank", upper: "blank", bay: 0 };
   if (kind === "industry") return { ground: front && length < 40 ? "gate" : "hall", upper: "hall", bay: 5.5 };
   if (trade && front) return { ground: "shopfront", upper: old ? "old" : "office", bay: old ? 2.3 : 3 };
-  if (kind === "shop") return size > 450 && !old ? { ground: "hall", upper: "office", bay: 5 } : { ground: "door", upper: "office", bay: 3 };
+  if (kind === "shop") return size > 450 && !old && storeys < 3 ? { ground: "hall", upper: "office", bay: 5 } : { ground: "door", upper: "office", bay: 3 };
   if (kind === "public") return { ground: "office", upper: old ? "old" : "office", bay: 2.9 };
   const upper = old ? "old" : "home";
   return { ground: front ? "door" : upper, upper, bay: old ? 2.2 : 3 };

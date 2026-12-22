@@ -49,8 +49,8 @@ export function buildingKind(tags: Tags) {
   if (/^(tower|bell_tower|city_gate|gatehouse|silo|chimney|water_tower)$/.test(b) || tags.man_made === "tower") return kind("tower");
   if (/^(garage|garages|carport|shed|roof|hut|kiosk|greenhouse|service|cabin|container|toilets|bunker|allotment_house|transformer_tower|ruins)$/.test(b)) return kind("shed");
   if (/^(retail|supermarket|commercial|office)$/.test(b)) return kind("shop");
-  if (/^(industrial|warehouse|hangar|manufacture|storage_tank|barn|farm_auxiliary|stable|cowshed|parking|train_station|sports_hall|stadium|depot)$/.test(b)) return kind("industry");
-  if (/^(school|university|hospital|public|government|college|kindergarten|civic|fire_station|museum|hotel|dormitory|castle|palace)$/.test(b)) return kind("public");
+  if (/^(industrial|warehouse|hangar|manufacture|storage_tank|barn|farm_auxiliary|stable|cowshed|parking|sports_hall|stadium|depot)$/.test(b)) return kind("industry");
+  if (/^(school|university|hospital|public|government|college|kindergarten|civic|fire_station|museum|hotel|dormitory|castle|palace|train_station)$/.test(b)) return kind("public");
   if (/^(apartments|residential|terrace)$/.test(b)) return kind("flats");
   return kind("house");
 }

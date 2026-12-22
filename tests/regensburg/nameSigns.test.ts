@@ -97,7 +97,7 @@ test("a pair of names is not repeated at the same junction", () => {
 
 test("almost every junction of the city is signposted", () => {
   const { length } = nameJunctions(map);
-  assert.ok(length > 1700 && length < 2200, String(length));
+  assert.ok(length > 1700 && length < 2600, String(length));
   assert.ok(poles.length > length * 0.95 && poles.length < length * 1.25, String(poles.length));
   assert.ok(new Set(poles.flatMap((p) => p.plates.map((q) => q.name))).size > 1200);
 });

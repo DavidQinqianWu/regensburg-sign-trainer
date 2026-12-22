@@ -13,14 +13,14 @@ See the [project structure guide (中文)](docs/architecture.md) for where to ad
 
 Use Node 24, run `npm ci` and `npm run dev`, then open the [map](http://localhost:5173/?city) or the [3D streets](http://localhost:5173/). Both use the bundled `public/regensburg.json` and need no database, map download or API token. Open [看模型](http://localhost:5173/?car) to look at the vehicle models.
 
-- Choose one of 13 starts in the settings or on the map, or zoom in and click any street to start there. Click the same street again to turn around. Click a sign to see its meaning and source.
+- Choose one of 15 starts in the settings or on the map, or zoom in and click any street to start there. Click the same street again to turn around. Click a sign to see its meaning and source.
 - Use arrow keys to drive, Space to brake, Q/E for indicators and V for the camera. H shows hints, P pauses, R repeats the same start and traffic, N changes the traffic. See the [driving guide in Chinese](docs/driving.md).
 - The badge beside the speed shows the limit in force. A dashed orange ring marks a limit inferred from the kind of road. Only limits tagged in OSM can cost points.
 - Right of way at real junctions is not scored, because the signs there are not verified on site.
 
 ## Rebuild the map
 
-`npm run data:regensburg` derives `public/regensburg.json` offline from `public/city.json`, `public/traffic.json` and `public/roadside.json` in a few seconds. The code is in [core/regensburg](packages/core/regensburg/). Run it after each `npm run data:export`. `npm run data:roadside` refreshes foot and cycle paths, bus lanes and refuge islands from OpenStreetMap without a database, and `npm run data:surroundings` does the same for `public/surroundings.json` (buildings, trees, landmarks). The trainer still runs without that file. The renderer builds 160 m tiles around the car and drops those far behind.
+`npm run data:regensburg` derives `public/regensburg.json` offline from `public/city.json`, `public/traffic.json`, `public/roadside.json` and `public/south.json` in half a minute. The code is in [core/regensburg](packages/core/regensburg/). Run it after each `npm run data:export`. `npm run data:roadside` refreshes foot and cycle paths, bus lanes and refuge islands from OpenStreetMap without a database, and `npm run data:surroundings` does the same for `public/surroundings.json` (buildings, trees, landmarks). The trainer still runs without that file. `npm run data:south` refreshes `public/south.json`, the area along the B 16 down to Bad Abbach, from the OpenStreetMap API and public elevation tiles. It has no photo signs. The renderer builds 160 m tiles around the car and drops those far behind.
 
 The original Three.js model follows the [first-generation BMW iX3 dimensions](https://www.press.bmwgroup.com/united-kingdom/article/attachment/T0311014EN_GB/488907#page=1), uniformly scaled to the trainer's 4.28 m bumper-to-bumper length. The driving camera and viewer share the same body panels, wheel positions and lights. The viewer tessellates curved surfaces more finely. The model, materials and reflections are generated locally without external model or image requests.
 

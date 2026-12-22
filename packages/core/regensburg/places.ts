@@ -13,6 +13,8 @@ export const places: {
   description: string;
 }[] = [
   { id: "tuev", way: 995622681, lat: 49.02905, lng: 12.1259, reverse: false, label: "TÜV 考场门口 · Donaustaufer Straße", description: "实际路考的起点和终点一带。先熟悉这条主街的车道和两侧路口。" },
+  { id: "bridge", way: 37802473, lat: 49.0208, lng: 12.0977, reverse: false, label: "石桥旁 · Thundorferstraße", description: "石桥只许步行和骑车，所以从桥头南边最近的街出发，左边是多瑙河。" },
+  { id: "station", way: 1001520838, lat: 49.0126, lng: 12.0981, reverse: true, label: "Hauptbahnhof · 去 Bad Abbach 方向", description: "从火车站前向西出发，经 Kumpfmühler Straße 和 Augsburger Straße 上 B 16，可以一直开到 Bad Abbach。" },
   { id: "nibelungen", way: 11841675, lat: 49.0239, lng: 12.1133, reverse: false, label: "Nibelungenbrücke · 过多瑙河", description: "多车道进城大桥，练保持车道和提前选道。" },
   { id: "residential", way: 5098134, lat: 49.0238, lng: 12.1173, reverse: true, label: "Gärtnerstraße · 30 区居民街", description: "窄街道和多个无标志路口，练右先行和低速观察。" },
   { id: "oldtown", way: 5432201, lat: 49.0246, lng: 12.0792, reverse: false, label: "Westendstraße · 步行优先街", description: "全程步行速度，离开时要让所有人先行。" },
