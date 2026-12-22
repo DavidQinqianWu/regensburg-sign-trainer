@@ -329,7 +329,7 @@ export function createLandscape(map: Regensburg, source: LandscapeSource, surrou
       }
       // Boards between posts. The planks change a little from field to field.
       const shade = (Math.round(a[0] * 3 + a[1] * 7) & 3) * 0.02;
-      const tone = colour.set(kind === "timber" ? 0x9c8263 : 0x8fa091).multiplyScalar(0.94 + shade * 2).getHex();
+      const tone = colour.set(kind === "timber" ? 0x9c8263 : 0xa3b3a3).multiplyScalar(0.94 + shade * 2).getHex();
       box([x, y + height / 2 - 0.2, z], yaw, [0.34, height + 0.4, length], tone, pitch);
       box([a[0] - ox, ya + height / 2 - 0.15, a[1] - oz], yaw, [0.42, height + 0.6, 0.18], kind === "timber" ? 0x7b6650 : 0x7a8286);
     }

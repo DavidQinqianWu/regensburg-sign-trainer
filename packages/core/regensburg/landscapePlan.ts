@@ -1,4 +1,4 @@
-import { bearing, clamp, delta, distance, mapPoint, move } from "../algorithms/roads/geometry.ts";
+import { bearing, clamp, delta, distance, local, mapPoint, move } from "../algorithms/roads/geometry.ts";
 import { laneWidth, roadWidth } from "../algorithms/roads/lanes.ts";
 import type { Point, Road } from "../data/roads.ts";
 import type { Regensburg } from "./city.ts";
@@ -64,6 +64,7 @@ export function createLandscapePlan(map: Regensburg, source: LandscapeSource, su
   const roads = new Map(city.roads.map((r) => [r.id, r]));
   const arms = collectArms(city.roads);
   const sites = createSites(map, surroundings);
+  const signs = traffic.signs.map(mapPoint);
   const tiles = new Map<string, { boards: Board[]; towns: TownPlate[]; pieces: { kind: LineKind; a: Point; b: Point; at: number; height: number }[]; things: Omit<Thing, "y">[]; wires: { kind: number; a: Point; b: Point; ya: number; yb: number }[]; roofs: [number, number[]][]; solar: Point[][] }>();
   const tile = ([x, z]: Point) => {
     const key = Math.floor(x / tileSize) + ":" + Math.floor(z / tileSize);
@@ -116,37 +117,47 @@ export function createLandscapePlan(map: Regensburg, source: LandscapeSource, su
     const { row, width, height } = measure(panel, main);
     // The number of a federal road is on yellow, also where a motorway ends.
     const blue = main.kind === "motorway" || panel.refs.some((r) => motorwayRef.test(r)) || (!panel.refs.length && !inferred && /^motorway/.test(roads.get(way)?.kind ?? ""));
-    for (const { p, yaw, road } of before(arm, from, to)) {
-      const level = net.height(p, road);
-      for (const out of [0, 0.5, 1, 1.6, 2.4, 3.4, 4.6]) {
-        const right = roadWidth(road) / 2 + beyond(road) + 0.9 + width / 2 + out;
-        const q = move(p, yaw, 0, right);
-        const across = [-0.5, -0.25, 0, 0.25, 0.5].map((k) => move(q, yaw, 0, k * (width + 0.1)));
-        if (!across.every((e) => sites.free(e, level, 0.6, 0.2) && open(e, 0.6))) continue;
-        if (!sites.clear([across[0]!, q, across[4]!])) continue;
-        const foot = Math.min(...across.map((e) => mesher.groundAt(...e).y));
-        // Not at the bottom of an embankment, with legs as long as a tree.
-        if (level - foot > 1.8) continue;
-        const legs = isMotorway(road) ? 1.6 : road.setting === "urban" ? 2.1 : 1.5;
-        const board: Board = {
-          p: q,
-          y: foot,
-          yaw,
-          up: 0,
-          width,
-          height,
-          row,
-          tone: blue ? "blue" : panel.local?.length === panel.to.length && panel.to.length ? "white" : "yellow",
-          panel,
-          arrow,
-          posts: true,
-          inferred,
-          way,
-        };
-        // Measured from the road, as the driver sees it.
-        board.up = Math.max(level, board.y) - board.y + legs + height / 2;
-        for (const e of [across[0]!, q, across[4]!]) sites.addPost({ p: e, keep: 1.5, yaw });
-        return board;
+    const junction = main.points[arm.index]!;
+    const others = signs.filter((q) => distance(q, junction) < to + 50);
+    // Another sign shortly before this one would hide its text.
+    const hidden = (q: Point, yaw: number) =>
+      others.some((o) => {
+        const { ahead, right } = local(o, q, yaw);
+        return ahead > -28 && ahead < 3 && Math.abs(right) < width / 2 + 0.5;
+      });
+    for (const strict of [true, false]) {
+      for (const { p, yaw, road } of before(arm, from, to)) {
+        const level = net.height(p, road);
+        for (const out of [0, 0.5, 1, 1.6, 2.4, 3.4, 4.6]) {
+          const right = roadWidth(road) / 2 + beyond(road) + 0.9 + width / 2 + out;
+          const q = move(p, yaw, 0, right);
+          const across = [-0.5, -0.25, 0, 0.25, 0.5].map((k) => move(q, yaw, 0, k * (width + 0.1)));
+          if (!across.every((e) => sites.free(e, level, 0.6, 0.2) && open(e, 0.6))) continue;
+          if (!sites.clear([across[0]!, q, across[4]!]) || (strict && hidden(q, yaw))) continue;
+          const foot = Math.min(...across.map((e) => mesher.groundAt(...e).y));
+          // Not at the bottom of an embankment, with legs as long as a tree.
+          if (level - foot > 1.8) continue;
+          const legs = isMotorway(road) ? 1.6 : road.setting === "urban" ? 2.1 : 1.5;
+          const board: Board = {
+            p: q,
+            y: foot,
+            yaw,
+            up: 0,
+            width,
+            height,
+            row,
+            tone: blue ? "blue" : panel.local?.length === panel.to.length && panel.to.length ? "white" : "yellow",
+            panel,
+            arrow,
+            posts: true,
+            inferred,
+            way,
+          };
+          // Measured from the road, as the driver sees it.
+          board.up = Math.max(level, board.y) - board.y + legs + height / 2;
+          for (const e of [across[0]!, q, across[4]!]) sites.addPost({ p: e, keep: 1.5, yaw });
+          return board;
+        }
       }
     }
     return;
