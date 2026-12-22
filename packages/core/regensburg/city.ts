@@ -4,6 +4,7 @@ import type { DirectedEdge } from "../algorithms/roads/routing.ts";
 import type { MapData } from "../data/roads.ts";
 import type { Traffic } from "../data/traffic.ts";
 import type { RegensburgFile } from "./build.ts";
+import { withModels, type Lod2Source } from "./lod2.ts";
 import { createRoadMesher } from "./roadMesh.ts";
 import { createSurface } from "./surface.ts";
 import type { SurroundingsSource } from "./surroundings.ts";
@@ -20,13 +21,17 @@ export async function loadRegensburg(request: typeof fetch = fetch) {
 }
 
 // Scenery only. Without it the roads still work, so a failure is no error.
-export async function loadSurroundings(request: typeof fetch = fetch) {
+async function optional<A>(name: string, request: typeof fetch) {
   try {
-    const response = await request("surroundings.json");
-    return response.ok ? ((await response.json()) as SurroundingsSource) : undefined;
+    const response = await request(name);
+    return response.ok ? ((await response.json()) as A) : undefined;
   } catch {
     return undefined;
   }
+}
+export async function loadSurroundings(request: typeof fetch = fetch) {
+  const [source, lod2] = await Promise.all([optional<SurroundingsSource>("surroundings.json", request), optional<Lod2Source>("lod2.json", request)]);
+  return source && withModels(source, lod2);
 }
 
 export function openRegensburg(file: RegensburgFile) {

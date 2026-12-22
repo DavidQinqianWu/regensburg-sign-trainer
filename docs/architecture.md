@@ -45,6 +45,6 @@
 
 ## 数据与验证
 
-`public/` 是数据工具和训练端共用的静态目录。Vite 将它复制到根目录的 `dist/`。运行 `npm run data:regensburg` 会从 `city.json`、`traffic.json`、`roadside.json` 和 `south.json` 重新生成地图。`npm run data:south` 从 OpenStreetMap 更新 `south.json`（南到 Bad Abbach 的区域），不需要数据库。`npm run data:roadside` 从 OpenStreetMap 更新 `roadside.json`（人行道、自行车道、公交车道、安全岛），不需要数据库。`npm run data:surroundings` 用同样方式更新 `surroundings.json`（建筑、树木、地标），缺少这个文件时训练端照常运行。运行 `npm run data:practice` 会校验配对快照并重新生成 [course.json](../packages/core/practice/course.json)。生成逻辑在 [practiceReference.ts](../packages/core/practice/practiceReference.ts)。
+`public/` 是数据工具和训练端共用的静态目录。Vite 将它复制到根目录的 `dist/`。运行 `npm run data:regensburg` 会从 `city.json`、`traffic.json`、`roadside.json` 和 `south.json` 重新生成地图。`npm run data:south` 从 OpenStreetMap 更新 `south.json`（南到 Bad Abbach 的区域），不需要数据库。`npm run data:roadside` 从 OpenStreetMap 更新 `roadside.json`（人行道、自行车道、公交车道、安全岛），不需要数据库。`npm run data:surroundings` 用同样方式更新 `surroundings.json`（建筑、树木、地标），缺少这个文件时训练端照常运行。`npm run data:lod2 -- <存放目录>` 读取巴伐利亚测绘局的 LoD2 建筑模型（CityGML，约 350 MB，目录里没有的图幅会自动下载），取出 Hauptbahnhof 到 Bad Abbach 沿路约 260 米内的建筑，写成 `lod2.json`。这个文件同样可以缺少；有它时，实测的墙体和屋顶会取代对应的 OpenStreetMap 轮廓。原始文件不要放进仓库。运行 `npm run data:practice` 会校验配对快照并重新生成 [course.json](../packages/core/practice/course.json)。生成逻辑在 [practiceReference.ts](../packages/core/practice/practiceReference.ts)。
 
 运行 `npm test` 执行所有测试，或用 `node --test "tests/traffic/*.test.ts"` 单独检查交通模拟。运行 `npm run build` 检查类型并构建前端。修改道路或快照后，可用 `npm run data:validate` 离线重放试点路线。
