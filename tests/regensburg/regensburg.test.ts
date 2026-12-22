@@ -18,6 +18,7 @@ import { corridor } from "#core/algorithms/traffic/trafficRoute.ts";
 import type { Road } from "#core/data/roads.ts";
 import type { PlacedSign } from "#core/regensburg/signPlan.ts";
 import { waterLevel } from "#core/regensburg/terrain.ts";
+import { keepMedians } from "#core/regensburg/roads.ts";
 
 const map = openRegensburg(
   JSON.parse(readFileSync("public/regensburg.json", "utf8")),
@@ -260,4 +261,25 @@ test("cyclists ride along mapped cycle paths without jumps", () => {
     }
   }
   assert.ok(riders >= 8 && ridden > 200, riders + " riders, " + ridden + " m");
+});
+
+test("a guessed width leaves the median between two carriageways", () => {
+  const carriageway = (id: number, x: number, down: boolean, lanes = 2): Road => ({
+    id,
+    kind: "secondary",
+    name: "Allee",
+    lanes,
+    forward: lanes,
+    points: down ? [[x, 0], [x, 100]] : [[x, 100], [x, 0]],
+    nodeIds: [id * 10, id * 10 + 1],
+    profile: { countSource: "lanes", directionSource: "oneway", widthSource: "default", width: 3.6 * lanes, sides: [] },
+  } as unknown as Road);
+  const close = keepMedians([carriageway(1, 0, true), carriageway(2, 7.5, false)]);
+  for (const width of close.values()) assert.ok(Math.abs(width - 6.5) < 0.05, String(width));
+  assert.equal(close.size, 2);
+  // A lane stays usable even where the two lines nearly touch.
+  assert.deepEqual([...keepMedians([carriageway(1, 0, true), carriageway(2, 4, false)]).values()], [5.8, 5.8]);
+  assert.equal(keepMedians([carriageway(1, 0, true), carriageway(2, 12, false)]).size, 0);
+  // Two lanes in the same direction are not a pair.
+  assert.equal(keepMedians([carriageway(1, 0, true), carriageway(2, 7.5, true)]).size, 0);
 });

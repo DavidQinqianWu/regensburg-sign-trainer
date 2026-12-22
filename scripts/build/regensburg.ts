@@ -28,6 +28,7 @@ await writeFile("public/regensburg.json", text);
 console.log({
   megabytes: (text.length / 1e6).toFixed(1),
   roads: file.roads.length,
+  narrowedForMedian: report.narrowed,
   paths: count(file.paths.map((p) => p.kind + (p.split ? "/split" : ""))),
   roadside: { ...report.added, blockingRefuges },
   besideCyclePath: file.roads.filter((r) => r.cyclePath).length,

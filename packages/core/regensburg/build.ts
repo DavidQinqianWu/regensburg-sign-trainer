@@ -2,7 +2,7 @@ import { distance, mapPoint } from "../algorithms/roads/geometry.ts";
 import { refugeShift, roadWidth } from "../algorithms/roads/lanes.ts";
 import type { MapData, Road } from "../data/roads.ts";
 import type { Observation, Traffic } from "../data/traffic.ts";
-import { collectArms, assignLimits, assignSettings, isPublicRoad, typicalWidth } from "./roads.ts";
+import { collectArms, assignLimits, assignSettings, isPublicRoad, keepMedians, typicalWidth } from "./roads.ts";
 import { placeControls } from "./controls.ts";
 import { observedPriority, planSigns, type PlacedSign } from "./signPlan.ts";
 import { solveElevation } from "./elevation.ts";
@@ -63,6 +63,12 @@ export function buildRegensburg(source: MapData, traffic: Traffic, roadside: Roa
   const roads: Road[] = structuredClone(source.roads).filter(isPublicRoad);
   const terrain = cropTerrain(source, roads);
   assignSettings(roads);
+  function widen(road: Road, width: number) {
+    const profile = road.profile!;
+    const grow = (width - roadWidth(road)) / 2;
+    profile.width = round(width, 2);
+    for (const side of profile.sides ?? []) side.offset = round(side.offset + Math.sign(side.offset) * grow, 2);
+  }
   for (const road of roads) {
     // Repeated points have no direction and break lane geometry.
     for (let i = road.points.length - 1; i > 0; i--)
@@ -70,14 +76,10 @@ export function buildRegensburg(source: MapData, traffic: Traffic, roadside: Roa
         road.points.splice(i, 1);
         road.nodeIds!.splice(i, 1);
       }
-    const profile = road.profile!;
-    if (profile.widthSource === "default") {
-      const width = typicalWidth(road);
-      const grow = (width - roadWidth(road)) / 2;
-      profile.width = round(width, 2);
-      for (const side of profile.sides ?? []) side.offset = round(side.offset + Math.sign(side.offset) * grow, 2);
-    }
+    if (road.profile!.widthSource === "default") widen(road, typicalWidth(road));
   }
+  const narrowed = keepMedians(roads);
+  for (const [road, width] of narrowed) widen(road, width);
   assignLimits(roads);
   const added = applyRoadside(roads, roadside);
   const byId = new Map(roads.map((r) => [r.id, r]));
@@ -145,5 +147,5 @@ export function buildRegensburg(source: MapData, traffic: Traffic, roadside: Roa
     observations,
     lamps: traffic.lamps.map((l) => mapPoint(l)).map(([x, z]) => [round(x, 1), round(z, 1)]),
   };
-  return { file, report: { dropped, crossings, approaches, added } };
+  return { file, report: { dropped, crossings, approaches, added, narrowed: narrowed.size } };
 }
