@@ -8,10 +8,17 @@ export const landmarkKinds = ["supermarket", "fuel", "food", "shop", "church", "
 export type LandmarkKind = (typeof landmarkKinds)[number];
 
 // Kind, storeys (0 unknown), height in decimetres (0 unknown), roof, colour,
-// outline.
-export type PackedBuilding = [kind: number, levels: number, height: number, roof: number, colour: string, outline: number[]];
+// outline, and the measured model where there is one (see lod2.ts).
+export type PackedBuilding = [kind: number, levels: number, height: number, roof: number, colour: string, outline: number[], model?: PackedModel];
+// Corners as steps east, south and up in decimetres, the first one from the
+// map origin and the ground of the building. Walls and roofs are lists of
+// corner numbers, each with its length in front. A shared ground keeps the
+// parts of one building level: where to take it, and how far this part is
+// above it.
+export type PackedModel = [roofColour: string, corners: number[], walls: number[], roofs: number[], ground?: [x: number, z: number, lift: number]];
 export type SurroundingsSource = {
   timestamp: string;
+  credit?: string; // Whom to name for the measured buildings.
   buildings: PackedBuilding[];
   trees: Point[];
   rows: number[][];

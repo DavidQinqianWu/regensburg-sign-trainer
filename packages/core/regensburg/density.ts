@@ -9,7 +9,7 @@ export function builtUp(buildings: PackedBuilding[]) {
   const cover = new Map<number, number>();
   const key = (i: number, j: number) => (i + 5000) * 10007 + j + 5000;
   for (const b of buildings) {
-    const line = unpackLine(b.at(-1) as number[]);
+    const line = unpackLine(b[5]);
     let area = 0,
       x = 0,
       z = 0;

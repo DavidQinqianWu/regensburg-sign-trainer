@@ -1,218 +1,46 @@
 import { clamp, mapPoint, move } from "../algorithms/roads/geometry.ts";
 import type { Point, Road } from "../data/roads.ts";
+import { createDetails, type WallPlan } from "./buildingDetails.ts";
 import type { Regensburg } from "./city.ts";
+import { facadeOf, plain, storeysFor, styleOf, type Row, type Style } from "./facade.ts";
+import { outlineIndex, unpackModel } from "./lod2.ts";
+import { eavesOf, ends, roofPlane, splitModel, wallPlan, type Eave } from "./modelMesh.ts";
+import { boxAround, centroid, cross, crossesItself, inside, keep, mix, offset, signedArea, tidy } from "./outline.ts";
 import { tileSize } from "./roadMesh.ts";
+import { createWriter, linear, shade, type Colour, type Shell, type Xyz } from "./shell.ts";
 import { heightOn, type Strip } from "./surface.ts";
-import { buildingKinds, unpackLine, type BuildingKind, type PackedBuilding } from "./surroundings.ts";
+import { buildingKinds, landmarkKinds, unpackLine, type BuildingKind, type PackedBuilding, type SurroundingsSource } from "./surroundings.ts";
 
-// Buildings from OSM outlines. Storeys, roofs and colours are used where they
-// are mapped. Everything else is an estimate that never changes between
-// visits, so a street keeps its look.
+export { inside, signedArea, triangulate } from "./outline.ts";
+export type { Shell } from "./shell.ts";
 
-// Rows of the facade texture, one storey high and four windows wide.
-export const facadeRows = ["blank", "home", "old", "door", "shopfront", "office", "hall", "gate", "church"] as const;
-type Row = (typeof facadeRows)[number];
-const plain: Point = [0, 0.5 / facadeRows.length];
-export const baysPerRow = 4;
+// Buildings from measured models along the roads that have them, and from OSM
+// outlines elsewhere. Storeys, roofs and colours are used where they are
+// mapped. Everything else is an estimate that never changes between visits,
+// so a street keeps its look.
 
-// Normals and linear colours are signed and unsigned bytes, to be normalised.
-export type Shell = { positions: Float32Array; normals: Int8Array; uvs: Float32Array; colors: Uint8Array; index: Uint32Array };
 export type BuildingTile = { walls: Shell; roofs: Shell; drawn: number; pushed: number; clipped: number; dropped: number };
-type Colour = readonly [number, number, number];
-type Xyz = readonly [number, number, number];
 type Outcome = { outline: Point[]; change?: "pushed" | "clipped" } | undefined;
 
-// Collects one mesh. The buffers are kept from tile to tile, because growing
-// new lists for every tile keeps the garbage collector busy while driving.
-function createWriter() {
-  let positions = new Float32Array(60000),
-    normals = new Int8Array(60000),
-    colors = new Uint8Array(60000),
-    uvs = new Float32Array(40000),
-    index = new Uint32Array(40000);
-  let vertices = 0,
-    corners = 0;
-  function grow<A extends Float32Array | Int8Array | Uint8Array | Uint32Array>(old: A): A {
-    const bigger = new (old.constructor as new (length: number) => A)(old.length * 2);
-    bigger.set(old);
-    return bigger;
-  }
-  return {
-    get vertices() {
-      return vertices;
-    },
-    vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, c: Colour) {
-      const at = vertices * 3;
-      if (at + 3 > positions.length) [positions, normals, colors, uvs] = [grow(positions), grow(normals), grow(colors), grow(uvs)];
-      positions[at] = x;
-      positions[at + 1] = y;
-      positions[at + 2] = z;
-      normals[at] = Math.round(nx * 127);
-      normals[at + 1] = Math.round(ny * 127);
-      normals[at + 2] = Math.round(nz * 127);
-      colors[at] = Math.min(255, c[0] * 255 + 0.5);
-      colors[at + 1] = Math.min(255, c[1] * 255 + 0.5);
-      colors[at + 2] = Math.min(255, c[2] * 255 + 0.5);
-      uvs[vertices * 2] = u;
-      uvs[vertices * 2 + 1] = v;
-      vertices++;
-    },
-    triangle(a: number, b: number, c: number) {
-      if (corners + 3 > index.length) index = grow(index);
-      index[corners++] = a;
-      index[corners++] = b;
-      index[corners++] = c;
-    },
-    finish(): Shell {
-      const out = {
-        positions: positions.slice(0, vertices * 3),
-        normals: normals.slice(0, vertices * 3),
-        colors: colors.slice(0, vertices * 3),
-        uvs: uvs.slice(0, vertices * 2),
-        index: index.slice(0, corners),
-      };
-      vertices = corners = 0;
-      return out;
-    },
-  };
-}
-type Writer = ReturnType<typeof createWriter>;
-
-// Colours are written as in CSS and stored linear, as the renderer needs them.
-const linear = (hex: number): Colour =>
-  [16, 8, 0].map((shift) => {
-    const c = ((hex >> shift) & 255) / 255;
-    return c < 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as unknown as Colour;
-const shade = (c: Colour, by: number): Colour => [c[0] * by, c[1] * by, c[2] * by];
-const plaster = [0xefe6cf, 0xe8d3a0, 0xf1e4b0, 0xdedcd4, 0xe0beae, 0xccd5bb, 0xf3efe4, 0xe3cfae, 0xf0ece2].map(linear);
-const oldPlaster = [0xe6c988, 0xefdfb2, 0xdcab94, 0xc3cdaa, 0xe9dcc4, 0xd8b478, 0xefe9da, 0xcfc9ba, 0xe2c2a6, 0xd9a978].map(linear);
+// Plaster as it is painted in Regensburg: cream, white, ochre, pale green,
+// rose and grey, stronger in the old town.
+const plaster = [0xf2ead6, 0xf5f2ea, 0xf3f1ec, 0xeeeae0, 0xead9ae, 0xe6cd9c, 0xd9dfc9, 0xe8cfc3, 0xdcdad4, 0xf0e3c0, 0xe4d8c6, 0xd5d8da].map(linear);
+const oldPlaster = [0xe9cf96, 0xf0e2ba, 0xdfb49f, 0xc9d2b2, 0xece1cc, 0xdcbd84, 0xf1ece0, 0xd2cdc0, 0xe6caaf, 0xdfb584, 0xcfa793, 0xd9d6cd].map(linear);
 const cladding = [0xc9cdcf, 0xdcdcd6, 0xb4bfc6, 0xd5cfc0, 0xe4e4e0].map(linear);
-const tiled = [0xb05f45, 0xa25139, 0xbb6e50, 0x99583f, 0x8c5644, 0xac6a4c].map(linear);
+const tiled = [0xa65d47, 0x9a5240, 0xad6a51, 0x8f5742, 0x845348, 0xa0674e, 0x7a5c52].map(linear);
 const slate = linear(0x666a70),
   gravel = linear(0x9a9a94),
   copper = linear(0x86a596),
   stone = linear(0xcfc8b4),
-  sheet = linear(0xa5abae);
+  sheet = linear(0xa5abae),
+  zinc = linear(0x8d9496);
 
-const cross = (a: Point, b: Point, c: Point) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-export function signedArea(ring: readonly Point[]) {
-  let sum = 0;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) sum += ring[j]![0] * ring[i]![1] - ring[i]![0] * ring[j]![1];
-  return sum / 2;
-}
-function centroid(ring: readonly Point[]): Point {
-  const [ox, oz] = ring[0]!;
-  let x = 0,
-    z = 0,
-    sum = 0;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [ax, az, bx, bz] = [ring[j]![0] - ox, ring[j]![1] - oz, ring[i]![0] - ox, ring[i]![1] - oz];
-    const c = ax * bz - bx * az;
-    sum += c;
-    x += (ax + bx) * c;
-    z += (az + bz) * c;
-  }
-  return sum ? [ox + x / sum / 3, oz + z / sum / 3] : [ox, oz];
-}
-export function inside(ring: readonly Point[], [x, z]: Point) {
-  let odd = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [a, b] = [ring[i]!, ring[j]!];
-    if (a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0]) odd = !odd;
-  }
-  return odd;
-}
-// Proper crossings only. Sides that merely touch are harmless here.
-function crossesItself(ring: readonly Point[]) {
-  const n = ring.length;
-  for (let i = 0; i < n; i++) {
-    const [a, b] = [ring[i]!, ring[(i + 1) % n]!];
-    for (let j = i + 2; j < n; j++) {
-      if (i === 0 && j === n - 1) continue;
-      const [c, d] = [ring[j]!, ring[(j + 1) % n]!];
-      if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) < Math.min(a[0], b[0])) continue;
-      const [p, q, r, s] = [cross(a, b, c), cross(a, b, d), cross(c, d, a), cross(c, d, b)];
-      const e = 1e-4;
-      if (((p > e && q < -e) || (p < -e && q > e)) && ((r > e && s < -e) || (r < -e && s > e))) return true;
-    }
-  }
-  return false;
-}
-// Drops repeated points and those on a straight side. The interior is always
-// on the left of a side afterwards, whichever way the outline was drawn.
-function tidy(ring: Point[], slack = 0.08) {
-  const out = signedArea(ring) < 0 ? [...ring].reverse() : [...ring];
-  for (let i = 0; i < out.length && out.length > 3; ) {
-    const [a, b, c] = [out[(i + out.length - 1) % out.length]!, out[i]!, out[(i + 1) % out.length]!];
-    const base = Math.hypot(c[0] - a[0], c[1] - a[1]);
-    const spike = base < 0.05 || Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.05;
-    if (spike || Math.abs(cross(a, b, c)) / base < slack) {
-      out.splice(i, 1);
-      i = Math.max(0, i - 1);
-    } else i++;
-  }
-  return out;
-}
-export function triangulate(ring: readonly Point[]) {
-  const left = ring.map((_, i) => i);
-  const out: number[] = [];
-  while (left.length > 3) {
-    const n = left.length;
-    let ear = -1,
-      flattest = -Infinity;
-    for (let i = 0; i < n; i++) {
-      const [a, b, c] = [ring[left[(i + n - 1) % n]!]!, ring[left[i]!]!, ring[left[(i + 1) % n]!]!];
-      const area = cross(a, b, c);
-      if (area > flattest) [flattest, ear] = [area, ear < 0 ? -1 - i : ear];
-      if (area < 1e-6) continue;
-      const free = left.every((k) => {
-        const p = ring[k]!;
-        return p === a || p === b || p === c || cross(a, b, p) < -1e-9 || cross(b, c, p) < -1e-9 || cross(c, a, p) < -1e-9;
-      });
-      if (free) {
-        ear = i;
-        break;
-      }
-    }
-    if (ear < 0) ear = -1 - ear;
-    out.push(left[(ear + n - 1) % n]!, left[ear]!, left[(ear + 1) % n]!);
-    left.splice(ear, 1);
-  }
-  return [...out, ...left];
-}
-// The tightest box around the outline that is aligned with one of its sides.
-function boxAround(ring: readonly Point[]) {
-  let best: { corners: Point[]; length: number; width: number } | undefined;
-  for (let i = 0; i < ring.length; i++) {
-    const [a, b] = [ring[i]!, ring[(i + 1) % ring.length]!];
-    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (d < 0.5) continue;
-    const [ux, uz] = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
-    let [u0, u1, v0, v1] = [Infinity, -Infinity, Infinity, -Infinity];
-    for (const p of ring) {
-      const u = (p[0] - a[0]) * ux + (p[1] - a[1]) * uz,
-        v = (p[0] - a[0]) * -uz + (p[1] - a[1]) * ux;
-      if (u < u0) u0 = u;
-      if (u > u1) u1 = u;
-      if (v < v0) v0 = v;
-      if (v > v1) v1 = v;
-    }
-    const [l, w] = [u1 - u0, v1 - v0];
-    if (best && l * w >= best.length * best.width) continue;
-    const at = (u: number, v: number): Point => [a[0] + u * ux - v * uz, a[1] + u * uz + v * ux];
-    const corners = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
-    if (w > l) corners.push(corners.shift()!);
-    best = { corners, length: Math.max(l, w), width: Math.min(l, w) };
-  }
-  return best;
-}
-const mix = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-
-export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) {
+export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], landmarks: SurroundingsSource["landmarks"] = []) {
   const { surface, mesher } = map;
   const walls = createWriter(),
     roofs = createWriter();
+  const details = createDetails(walls, roofs);
+  const { face, facadeWall, lid, ledge, slab, block } = details;
   const key = (i: number, j: number) => i + ":" + j;
 
   // Only the first point and the area are read here. Outlines are unpacked
@@ -241,6 +69,24 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
       block.known++;
     }
   }
+  // Houses with a mapped shop get shop windows.
+  const trades = new Map<string, Point[]>();
+  for (const [kind, , x, z] of landmarks) {
+    if (!/^(supermarket|food|shop|bank|health)$/.test(landmarkKinds[kind - 1] ?? "")) continue;
+    const k = key(Math.floor(x / tileSize), Math.floor(z / tileSize));
+    if (!trades.has(k)) trades.set(k, []);
+    trades.get(k)!.push([x, z]);
+  }
+  const trading = (ring: Point[]) => {
+    const cells = new Set(ring.map(([x, z]) => key(Math.floor(x / tileSize), Math.floor(z / tileSize))));
+    return [...cells].some((k) => trades.get(k)?.some((p) => inside(ring, p)));
+  };
+  // Measured houses know their neighbours, because shared walls have no
+  // windows and no eaves.
+  const measured = source.filter((b) => b[6]);
+  let neighbours: ReturnType<typeof outlineIndex> | undefined;
+  const measuredAt = (p: Point) => (neighbours ??= outlineIndex(measured.map((b) => unpackLine(b[5])))).at(p).map((k) => measured[k]!);
+
   // Old towns are packed with small houses, business parks with large halls.
   function around(i: number, j: number) {
     let tiles = 0,
@@ -300,6 +146,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
     return out;
   }
   const room = 0.35; // Between a wall and the asphalt.
+  const roadSlack = 0.4; // How far a measured wall may stand on it.
   const across = (s: Strip, x: number, z: number) => (x - s.x) * -s.uz + (z - s.z) * s.ux;
   const along = (s: Strip, x: number, z: number) => (x - s.x) * s.ux + (z - s.z) * s.uz;
   function strike(strips: Strip[], [x, z]: Point) {
@@ -399,9 +246,10 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
     const kept = shapes.filter(
       (s) =>
         s.size > 4 &&
-        (buildingKinds[s.b[0] - 1] === "tower" ||
+        (s.b[6] !== undefined ||
+          buildingKinds[s.b[0] - 1] === "tower" ||
           !shapes.some((t) => {
-            if (t === s || t.size < s.size || (t.size === s.size && shapes.indexOf(t) > shapes.indexOf(s))) return false;
+            if (t === s || t.b[6] || t.size < s.size || (t.size === s.size && shapes.indexOf(t) > shapes.indexOf(s))) return false;
             if (!inside(t.ring, centroid(s.ring))) return false;
             return s.ring.every((p, k) => inside(t.ring, mix(p, centroid(s.ring), 0.1)) && inside(t.ring, mix(mix(p, s.ring[(k + 1) % s.ring.length]!, 0.5), centroid(s.ring), 0.1)));
           })),
@@ -409,6 +257,12 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
     const towers = kept.filter((s) => buildingKinds[s.b[0] - 1] === "tower").map((s) => s.ring[0]!);
     for (const { b, ring } of kept) {
       const strips = stripsNear(ring, 9);
+      if (b[6]) {
+        const result = erectModel([ox, oz], b, ring, strips, area);
+        if (result !== "dropped") tile.drawn++;
+        if (result !== "drawn") tile[result]++;
+        continue;
+      }
       // Passages and tunnels stay open instead of cutting the building.
       const open = strips.filter((s) => !s.road.tunnel);
       const outcome = clear(ring, open);
@@ -432,14 +286,353 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
     }
     return { ...tile, walls: walls.finish(), roofs: roofs.finish() };
   }
-
-  function erect([ox, oz]: Point, packed: PackedBuilding, world: Point[], strips: Strip[], near: { dense: boolean; levels: number }, towers: Point[]) {
+  // Every choice about a building comes from its position, so it looks the
+  // same on every visit.
+  function diceFor(packed: PackedBuilding) {
     let seed = Math.imul(packed[5][0]! * 73856093 + packed[5][1]! * 19349663 + 1, 1274126177);
-    const chance = () => {
+    return () => {
       seed = Math.imul(seed ^ (seed >>> 15), 2246822519) + 374761393;
       return ((seed ^ (seed >>> 13)) >>> 0) / 2 ** 32;
     };
-    const pick = <A>(list: readonly A[]) => list[Math.floor(chance() * list.length)]!;
+  }
+  type Dice = () => number;
+  const pick = <A>(chance: Dice, list: readonly A[]) => list[Math.floor(chance() * list.length)]!;
+  // Mapped colours are names or web colours, far stronger than real paint.
+  const painted = (colour: string) => (/^[0-9a-f]{6}$/i.test(colour) ? (linear(parseInt(colour, 16)).map((v, k) => v * 0.6 + plaster[0]![k]! * 0.3) as unknown as Colour) : undefined);
+  function coatOf(kind: BuildingKind, old: boolean, large: boolean, chance: Dice) {
+    if (kind === "industry" || large) return pick(chance, cladding);
+    if (kind === "cathedral") return stone;
+    if (kind === "tower") return pick(chance, [stone, plaster[0]!, plaster[6]!]);
+    if (kind === "church") return pick(chance, [plaster[0]!, plaster[1]!, plaster[4]!]);
+    return pick(chance, old ? oldPlaster : plaster);
+  }
+  const coverOf = (kind: BuildingKind, old: boolean, chance: Dice) => (kind === "industry" || kind === "shop" ? pick(chance, [sheet, slate, tiled[4]!]) : kind === "cathedral" ? copper : !old && chance() < 0.16 ? slate : pick(chance, tiled));
+  function groundUnder(ring: Point[]) {
+    let low = Infinity,
+      high = -Infinity;
+    for (const p of ring) {
+      const { y } = mesher.groundAt(...p);
+      [low, high] = [Math.min(low, y), Math.max(high, y)];
+    }
+    return { low, high };
+  }
+  // Whether a wall looks onto a road.
+  function facing(strips: Strip[], x: number, z: number, nx: number, nz: number) {
+    return strips.some((s) => {
+      const a = clamp(along(s, x, z), 0, s.length);
+      const [ex, ez] = [s.x + s.ux * a - x, s.z + s.uz * a - z];
+      const gap = Math.hypot(ex, ez);
+      return gap < s.half + 14 && ex * nx + ez * nz > gap * 0.6;
+    });
+  }
+  const attic: Partial<Record<Style, Row>> = { old: "old", grand: "old", shutter: "shutter", louvre: "louvre", modern: "modern", flats: "modern", band: "modern" };
+  // Storeys inside a gable. Windows appear only where they fit.
+  function attics(style: Style, from: number, to: number) {
+    const out: { top: number; row: Row }[] = [];
+    for (let y = from; y < to - 0.02; ) out.push({ top: (y = Math.min(to, y + 2.75)), row: attic[style] ?? "blank" });
+    // The last piece is cut off, and so would be its window.
+    if (out.length && (to - from) % 2.75 > 0.05) out.at(-1)!.row = "blank";
+    return out;
+  }
+
+  // What a wall carries besides its windows. `eave` is the height of the roof
+  // edge above it, if there is one.
+  function dress(plan: WallPlan, placed: ReturnType<typeof facadeWall>, style: Style, front: boolean, eave: number | undefined, strips: Strip[], [ox, oz]: Point, chance: Dice) {
+    const { p, q, floor, storeys, facade, base, coat } = plan;
+    const length = placed.count * placed.wide;
+    const clear = ([x, z]: Point) => !strike(strips, [x + ox, z + oz]);
+    const lived = style !== "shed" && style !== "hall" && style !== "church" && style !== "tower" && style !== "cathedral";
+    if (!lived || length < 1.2) return;
+    // The plinth stops at doors and shop windows.
+    if (!facade.shop) {
+      const { door, wide, at } = placed;
+      for (const [s, t] of door < 0 ? [[0, length]] : [[0, (door + 0.2) * wide], [(door + 0.8) * wide, length]]) ledge(at(s!), at(t!), floor - 0.3, floor + 0.42, 0.04, base, "none");
+    }
+    if ((style === "old" || style === "grand") && front) {
+      const light = mixed(coat, plaster[1]!, 0.6);
+      if (eave !== undefined) {
+        ledge(p, q, eave - 0.34, eave - 0.16, 0.12, light, "below");
+        ledge(p, q, eave - 0.16, eave, 0.24, light);
+      }
+      if (style === "grand" && storeys.length > 1) ledge(p, q, storeys[0]!.top - 0.1, storeys[0]!.top + 0.1, 0.09, light);
+    }
+    if (front && facade.upper === "flats" && length > 8) details.balconies(plan, placed, clear);
+    if (front && facade.shop && chance() < 0.55) details.awning(plan, placed, clear);
+  }
+  const mixed = (a: Colour, b: Colour, t: number) => a.map((v, k) => v + (b[k]! - v) * t) as unknown as Colour;
+
+  // Dormers, skylights and solar panels.
+  function furnish(eaves: Eave[], style: Style, coat: Colour, cover: Colour, chance: Dice) {
+    if (!attic[style]) return;
+    const dormers = chance() < (style === "old" || style === "grand" ? 0.6 : 0.24);
+    const gabled = chance() < 0.55;
+    const solar = chance() < (style === "old" || style === "grand" ? 0.02 : 0.24);
+    for (const { a, b, y, slope, run, within } of eaves) {
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (length < 4.5 || slope < 0.25 || slope > 2.2) continue;
+      const u: Point = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+      const on = (s: number, up: number): Point => [a[0] + u[0] * s - u[1] * up, a[1] + u[1] * s + u[0] * up];
+      const holds = (s: number, half: number, up: number, reach: number) => [[-half, up], [half, up], [-half, up + reach], [half, up + reach]].every(([t, v]) => s + t! > 0.4 && s + t! < length - 0.4 && within(on(s + t!, v!)));
+      const reach = gabled ? 2.1 / slope : 1.45 / slope / 0.65;
+      if (dormers && slope > 0.55 && 0.7 + reach < run) {
+        const count = Math.floor((length - 1) / 3.1);
+        for (let k = 0; k < count; k++) {
+          const s = ((k + 0.5) / count) * length;
+          if (holds(s, 0.9, 0.7, reach)) details.dormer(on(s, 0.7), u, y + 0.7 * slope, slope, gabled, style === "old" || style === "grand", coat, cover);
+        }
+        continue;
+      }
+      const steep = Math.hypot(1, slope);
+      // South is where z grows.
+      if (solar && -u[0] > 0.35 && run * steep > 3) {
+        const high = Math.min(3.4, run * steep - 1.4);
+        const columns = Math.floor(Math.min(length - 2, 11) / 2.1);
+        const mid = (0.7 + high / 2) / steep;
+        for (let k = 0; k < columns; k++) {
+          const s = length / 2 + (k - (columns - 1) / 2) * 2.1;
+          if (holds(s, 1.05, mid - high / 2 / steep, high / steep)) details.onRoof(on(s, mid), u, y + mid * slope, slope, 2.06, high, "solar", linear(0xffffff));
+        }
+        continue;
+      }
+      if (run * steep < 2.6) continue;
+      const count = Math.floor(chance() * Math.min(4, length / 3.2));
+      for (let k = 0; k < count; k++) {
+        const s = ((k + 0.3 + chance() * 0.4) / count) * length;
+        const mid = run * 0.45;
+        if (holds(s, 0.4, mid - 0.6 / steep, 1.2 / steep)) details.onRoof(on(s, mid), u, y + mid * slope, slope, 0.8, 1.2, "skylight", linear(0xffffff));
+      }
+    }
+  }
+  // Low gutters keep clear of the road, where lorries pass.
+  function gutter(a: Point, b: Point, y: number, strips: Strip[], [ox, oz]: Point) {
+    if (strips.length) {
+      const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
+      for (let k = 0; k <= n; k++) {
+        const [x, z] = [a[0] + ((b[0] - a[0]) * k) / n + ox, a[1] + ((b[1] - a[1]) * k) / n + oz];
+        for (const s of strips) {
+          const ahead = along(s, x, z);
+          if (ahead > -0.2 && ahead < s.length + 0.2 && Math.abs(across(s, x, z)) < s.half + 0.2 && y < heightOn(s, ahead) + 4.8) return;
+        }
+      }
+    }
+    ledge(a, b, y - 0.1, y + 0.03, 0.11, zinc, "below");
+  }
+
+  // A measured building: exact walls and roof planes on the trainer's ground.
+  function erectModel([ox, oz]: Point, packed: PackedBuilding, given: Point[], strips: Strip[], near: { dense: boolean }): "drawn" | "clipped" | "dropped" {
+    const chance = diceFor(packed);
+    let model = unpackModel(packed[6]!);
+    let outline = given;
+    const whole = signedArea(given);
+    // Measured walls are right and road widths are estimates, so a wall may
+    // stand a little way into the asphalt. One that stands on a lane is cut
+    // off, on the side that costs the least of the house.
+    let clipped = false;
+    const lanes = strips.filter((s) => !s.road.tunnel);
+    const cutBy = (list: Strip[], slack: number, least: number) => {
+      for (let turn = 0; turn < 12; turn++) {
+        let worst: Strip | undefined,
+          deepest = slack;
+        for (const p of samples(outline, 1))
+          for (const s of list) {
+            const a = along(s, ...p);
+            const depth = Math.min(s.half - Math.abs(across(s, ...p)), a, s.length - a);
+            if (depth > deepest) [worst, deepest] = [s, depth];
+          }
+        if (!worst) return true;
+        const s = worst;
+        const sides = [(p: Point) => across(s, ...p) - s.half, (p: Point) => -across(s, ...p) - s.half, (p: Point) => -along(s, ...p), (p: Point) => along(s, ...p) - s.length];
+        const cuts = sides.map((distance) => {
+          const ring = keep(outline, distance, mix);
+          return { distance, ring, size: ring.length ? signedArea(ring) : 0 };
+        });
+        const best = cuts.sort((a, b) => b.size - a.size)[0]!;
+        if (best.size < whole * least || best.size < 4) return false;
+        outline = tidy(best.ring, 0.02);
+        model = splitModel(model, best.distance);
+        clipped = true;
+      }
+      return false;
+    };
+    if (!cutBy(lanes, roadSlack, 0.35)) return "dropped";
+    // Signs must be seen, but one in an odd place should not cost a house.
+    const before = { model, outline, clipped };
+    for (const v of viewsNear(outline)) if (!cutBy([v], 0.02, 0.9)) ({ model, outline, clipped } = before);
+
+    const { low, high } = groundUnder(outline);
+    const [, , , , colour, , [roofColour, , , , shared]] = packed as Required<PackedBuilding>;
+    const floor = shared ? mesher.groundAt(shared[0] / 10, shared[1] / 10).y + 0.1 + shared[2] / 10 : low + Math.min((high - low) * 0.5, 0.8) + 0.1;
+    const base = Math.min(low, floor) - 0.8;
+    const lift = ([x, y, z]: Xyz): Xyz => [x - ox, y < 0.15 ? base : floor + y, z - oz];
+    const planes = model.roofs.flatMap((r) => roofPlane(r.map(([x, y, z]): Xyz => [x - ox, floor + y, z - oz])) ?? []);
+    if (!planes.length) return "dropped";
+    const local = outline.map(([x, z]): Point => [x - ox, z - oz]);
+    const within = (p: Point) => inside(local, p);
+    const shapes = model.walls.flatMap((w) => wallPlan(w.map(lift), within) ?? []);
+
+    // How high the walls are, weighed by their length.
+    const top = Math.max(...planes.flatMap((r) => r.corners.map((p) => p[1]))) - floor;
+    const heights = shapes.filter((w) => w.length > 2 && w.low < floor + 0.3).map((w) => ({ h: ends(w) - floor, length: w.length })).sort((a, b) => a.h - b.h);
+    let half = heights.reduce((n, w) => n + w.length, 0) / 2;
+    const tall = Math.max(1.8, Math.min(top, heights.find((w) => (half -= w.length) <= 0)?.h ?? top));
+
+    const size = signedArea(outline);
+    const box = boxAround(outline);
+    let kind: BuildingKind = buildingKinds[packed[0] - 1] ?? "house";
+    if (kind === "house" && (size < 38 || tall < 2.1)) kind = "shed";
+    if (kind === "house" && size > 900 && !near.dense && (box?.width ?? 0) > 18) kind = "industry";
+    if (kind === "house" && size > 260 && tall > 7.5 && !near.dense) kind = "flats";
+    const old = near.dense && kind !== "industry" && kind !== "shed";
+    const guess = Math.max(1, Math.round((tall - 0.6) / (old ? 3.3 : 2.85)));
+    const style = styleOf(kind, old, size, guess, chance());
+    const coat = painted(colour) ?? coatOf(kind, old, style === "hall", chance);
+    const cover = painted(roofColour) ?? coverOf(kind, old, chance);
+    const trade = kind === "shop" || trading(outline) || (old && guess > 1 && chance() < 0.25);
+
+    // Heights of the next house at a point, from its own ground.
+    const next = (p: Point) => {
+      let most = 0;
+      for (const b of measuredAt([p[0] + ox, p[1] + oz])) if (b !== packed) most = Math.max(most, b[2] / 10);
+      return most;
+    };
+
+    const [first, other] = old ? [3.7, 3.2] : style === "office" ? [3.7, 3.5] : [3, 2.8];
+    const tower = kind === "church" && tall > 14 && (box?.width ?? 99) < 11;
+    const single = style === "hall" || style === "shed" || style === "church" || style === "tower" || style === "cathedral";
+    const floors = single ? { storeys: 1, first: tall, other: 0 } : storeysFor(tall, trade ? Math.max(first, 3.6) : first, other, packed[1]);
+    for (const w of shapes) {
+      const [nx, nz] = [(w.q[1] - w.p[1]) / w.length, -(w.q[0] - w.p[0]) / w.length];
+      const m = mix(w.p, w.q, 0.5);
+      const hidden = Math.max(next([m[0] + nx * 0.4, m[1] + nz * 0.4]), within([m[0] + nx * 0.3, m[1] + nz * 0.3]) ? Infinity : 0);
+      const front = !hidden && w.length > 2 && w.low < floor + 0.5 && facing(strips, m[0] + ox, m[1] + oz, nx, nz);
+      const facade = facadeOf(style, kind, trade, front, w.length, size);
+      const levels: { top: number; row: Row }[] = [];
+      if (tower) levels.push({ top: floor + tall - 6, row: "blank" }, { top: floor + tall, row: "church" });
+      else {
+        // Shop windows do not grow with a high hall.
+        const shop = facade.shop && single && tall > 5 ? 4 : 0;
+        if (shop) levels.push({ top: floor + shop, row: "shopfront" });
+        for (let n = 0; n < floors.storeys; n++) levels.push({ top: floor + floors.first + n * floors.other, row: shop ? "blank" : n ? facade.upper : facade.ground });
+      }
+      const left = floor + tall - levels.at(-1)!.top;
+      if (left > 0.3 || single) levels.push({ top: floor + tall, row: "blank" });
+      else levels.at(-1)!.top = floor + tall;
+      const list = levels.filter((l, i) => !i || l.top > levels[i - 1]!.top + 0.01).map((l) => (l.top - 1.2 < floor + hidden ? { ...l, row: "blank" as Row } : l));
+      list.push(...attics(style, floor + tall, w.top));
+      for (const [from, to, above] of openings(w.p, w.q, w.length, strips, [ox, oz], base)) {
+        const simple = w.corners.length === 4 && w.low === base && Math.abs(ends(w) - w.top) < 0.05 && Math.abs(w.top - floor - tall) < 0.06;
+        const [a, b] = [mix(w.p, w.q, from), mix(w.p, w.q, to)];
+        const cutAt = [from * w.length, to * w.length] as const;
+        let corners: (readonly [number, number])[] = w.corners;
+        const between = (c: readonly [number, number], d: readonly [number, number], t: number) => [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t] as const;
+        if (from > 0) corners = keep(corners, (c) => c[0] - cutAt[0], between);
+        if (to < 1) corners = keep(corners, (c) => cutAt[1] - c[0], between);
+        if (above !== undefined) corners = keep(corners, (c) => c[1] - above, between);
+        if (corners.length < 3 || cutAt[1] - cutAt[0] < 0.05) continue;
+        const shape = simple && above === undefined ? undefined : corners.map((c) => [c[0] - cutAt[0], c[1]] as const);
+        const plan: WallPlan = { p: a, q: b, shape, low: base, floor, storeys: shape ? list : list.filter((l) => l.top < floor + tall + 0.01), facade, coat, base: shade(coat, 0.62), dice: chance };
+        const placed = facadeWall(plan);
+        if (above === undefined && w.low < floor + 0.5 && !hidden) dress(plan, placed, style, front, simple ? floor + tall : undefined, strips, [ox, oz], chance);
+      }
+    }
+
+    // Roof planes, a little larger than the walls.
+    const eaves: Eave[] = [];
+    let ridge: { a: Point; b: Point; y: number; inner: Point } | undefined;
+    planes.forEach((roof, i) => {
+      const flat = roof.slope < 0.09;
+      const open = (p: Point, y: number) => !planes.some((r, k) => k !== i && inside(r.ring, p)) && !strikes(strips, p) && next(p) < y - floor - 0.4;
+      const small = kind === "shed" || tall < 3;
+      const { kinds, wide } = eavesOf(roof, open, flat ? { eaves: 0, verge: 0 } : small ? { eaves: 0.25, verge: 0.15 } : { eaves: 0.45, verge: 0.22 });
+      const { ring, corners, normal } = roof;
+      if (flat) {
+        details.flat(corners, normal, gravel);
+        // A strip of metal covers the top of the walls.
+        ring.forEach((p, k) => {
+          const q = ring[(k + 1) % ring.length]!;
+          if (kinds[k] !== "none" && Math.abs(corners[k]![1] - corners[(k + 1) % ring.length]![1]) < 0.1) ledge(p, q, corners[k]![1] - 0.2, corners[k]![1] + 0.04, 0.05, zinc, "above");
+        });
+        return;
+      }
+      const sound = !crossesItself(wide) && signedArea(wide) > signedArea(ring);
+      const shape = sound ? wide : ring;
+      // The lowest side carries the gutter, and the tiles run up from it.
+      let lowest = 0,
+        longest = 0;
+      ring.forEach((p, k) => {
+        const n = (k + 1) % ring.length;
+        const length = Math.hypot(ring[n]![0] - p[0], ring[n]![1] - p[1]);
+        if (kinds[k] !== "eaves") return;
+        if (sound && length > 0.6) gutter(shape[k]!, shape[n]!, Math.min(roof.at(shape[k]!), roof.at(shape[n]!)), strips, [ox, oz]);
+        if (length > longest) [lowest, longest] = [k, length];
+      });
+      const [a, b] = [ring[lowest]!, ring[(lowest + 1) % ring.length]!];
+      // Without eaves, any level line will do.
+      const line: Point = longest ? b : [a[0] - roof.rise[1], a[1] + roof.rise[0]];
+      details.plane(shape.map((p): Xyz => [p[0], roof.at(p), p[1]]), normal, longest ? a : line, longest ? b : a, cover);
+      if (longest) {
+        const u: Point = [(b[0] - a[0]) / longest, (b[1] - a[1]) / longest];
+        const run = Math.max(...ring.map((p) => (p[0] - a[0]) * -u[1] + (p[1] - a[1]) * u[0]));
+        eaves.push({ a, b, y: roof.at(a), slope: roof.slope, run, within: (p) => inside(ring, p) });
+      }
+      corners.forEach((p, k) => {
+        const q = corners[(k + 1) % corners.length]!;
+        if (Math.abs(p[1] - q[1]) > 0.2 || Math.hypot(q[0] - p[0], q[2] - p[2]) < 2.5 || p[1] < floor + top - 0.3) return;
+        ridge = { a: [p[0], p[2]], b: [q[0], q[2]], y: p[1], inner: centroid(ring) };
+      });
+    });
+    furnish(eaves, style, coat, cover, chance);
+    if (ridge && attic[style] && size > 55 && chance() < 0.85) {
+      const { a, b, y, inner } = ridge;
+      const m = mix(a, b, 0.2 + chance() * 0.6);
+      const d = Math.hypot(inner[0] - m[0], inner[1] - m[1]) || 1;
+      details.chimney([m[0] + ((inner[0] - m[0]) / d) * 0.5, m[1] + ((inner[1] - m[1]) / d) * 0.5], [b[0] - a[0], b[1] - a[1]], y, shade(tiled[4]!, 0.9), 0.35 + chance() * 0.25);
+    }
+    return clipped ? "clipped" : "drawn";
+
+    function strikes(list: Strip[], p: Point) {
+      const [x, z] = [p[0] + ox, p[1] + oz];
+      return tall < 4.5 && list.some((s) => Math.abs(across(s, x, z)) < s.half && along(s, x, z) > 0 && along(s, x, z) < s.length);
+    }
+  }
+
+  // Splits a side where a passage runs through. The part above it starts
+  // higher up.
+  function openings(p: Point, q: Point, length: number, strips: Strip[], [ox, oz]: Point, low: number) {
+    const holes: [number, number, number][] = [];
+    for (const s of strips) {
+      if (!s.road.tunnel) continue;
+      const [px, pz, qx, qz] = [p[0] + ox, p[1] + oz, q[0] + ox, q[1] + oz];
+      let [from, to] = [0, 1];
+      const limit = (a: number, b: number, least: number, most: number) => {
+        if (Math.abs(b - a) < 1e-6) {
+          if (a < least || a > most) to = -1;
+          return;
+        }
+        const [t, u] = [(least - a) / (b - a), (most - a) / (b - a)];
+        from = Math.max(from, Math.min(t, u));
+        to = Math.min(to, Math.max(t, u));
+      };
+      const wide = s.half + 0.95;
+      limit(across(s, px, pz), across(s, qx, qz), -wide, wide);
+      limit(along(s, px, pz), along(s, qx, qz), -1.5, s.length + 1.5);
+      if ((to - from) * length < 0.1) continue;
+      const lid = heightOn(s, along(s, px + (qx - px) * from, pz + (qz - pz) * from)) + 4.95;
+      if (lid > low) holes.push([from, to, lid]);
+    }
+    const out: [number, number, number?][] = [];
+    let at = 0;
+    for (const [from, to, lid] of holes.sort((a, b) => a[0] - b[0])) {
+      if (from > at) out.push([at, from]);
+      if (to > at) out.push([Math.max(at, from), to, lid]);
+      at = Math.max(at, to);
+    }
+    if (at < 1) out.push([at, 1]);
+    return out;
+  }
+
+  function erect([ox, oz]: Point, packed: PackedBuilding, world: Point[], strips: Strip[], near: { dense: boolean; levels: number }, towers: Point[]) {
+    const chance = diceFor(packed);
 
     const ring = world.map((p): Point => [p[0] - ox, p[1] - oz]);
     const size = signedArea(ring);
@@ -456,13 +649,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
     if (kind === "house" && size < 38) kind = "shed";
     if (kind === "house" && size > 900 && !near.dense && !packed[1] && wing > 18) kind = "industry";
     const old = near.dense && kind !== "industry" && kind !== "shed";
-
-    let low = Infinity,
-      high = -Infinity;
-    for (const p of world) {
-      const { y } = mesher.groundAt(...p);
-      [low, high] = [Math.min(low, y), Math.max(high, y)];
-    }
+    const { low, high } = groundUnder(world);
     const floor = low + (high - low) * 0.5 + 0.1;
 
     // Storeys and heights.
@@ -481,7 +668,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
     }[kind];
     const lived = kind === "house" || kind === "flats";
     let storeys = packed[1] || Math.max(1, Math.round(lived && usual && size > 50 ? (guess + usual) / 2 : guess));
-    let [first, other] = { house: [2.9, 2.8], flats: [3, 2.85], shop: [storeys > 1 ? 3.8 : 5.4, 3.2], public: [3.6, 3.5], industry: [clamp(4.5 + Math.sqrt(size) * 0.07, 5, 9.5), 3.6], shed: [2.55, 2.6], church: [clamp(box.width * 0.62, 4.5, 15), 0], cathedral: [20, 0], tower: [3.6, 3.6] }[kind] as [number, number];
+    let [first, other] = { house: [3, 2.8], flats: [3, 2.85], shop: [storeys > 1 ? 3.8 : 5.4, 3.2], public: [3.6, 3.5], industry: [clamp(4.5 + Math.sqrt(size) * 0.07, 5, 9.5), 3.6], shed: [2.55, 2.6], church: [clamp(box.width * 0.62, 4.5, 15), 0], cathedral: [20, 0], tower: [3.6, 3.6] }[kind] as [number, number];
     if (old) [first, other] = [3.6, 3.15];
     if (kind === "church") storeys = 1;
 
@@ -518,160 +705,74 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
       other = (tall - first) / (storeys - 1);
     } else first = tall;
 
-    // Mapped colours are names or web colours, far stronger than real paint.
-    const own = /^[0-9a-f]{6}$/i.test(packed[4]) ? (linear(parseInt(packed[4], 16)).map((v, k) => v * 0.6 + plaster[0]![k]! * 0.3) as unknown as Colour) : undefined;
-    const coat = own ?? (kind === "industry" || (kind === "shop" && !old && size > 450 && storeys < 3) ? pick(cladding) : kind === "cathedral" ? stone : kind === "tower" ? pick([stone, plaster[0]!, plaster[6]!]) : kind === "church" ? pick([plaster[6]!, plaster[0]!, plaster[2]!]) : pick(old ? oldPlaster : plaster));
-    const cover = kind === "industry" || kind === "shop" ? pick([sheet, slate, tiled[4]!]) : kind === "cathedral" ? copper : !old && chance() < 0.13 ? slate : pick(tiled);
+    const style = styleOf(kind, old, size, storeys, chance());
+    const coat = painted(packed[4]) ?? coatOf(kind, old, style === "hall", chance);
+    const cover = coverOf(kind, old, chance);
+    const trade = kind === "shop" || trading(world) || (old && storeys > 1 && chance() < 0.3);
 
-    const street = (p: Point, q: Point) => {
-      const [x, z] = [(p[0] + q[0]) / 2 + ox, (p[1] + q[1]) / 2 + oz];
-      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      const [nx, nz] = [(q[1] - p[1]) / d, -(q[0] - p[0]) / d];
-      return strips.some((s) => {
-        const a = clamp(along(s, x, z), 0, s.length);
-        const [ex, ez] = [s.x + s.ux * a - x, s.z + s.uz * a - z];
-        const gap = Math.hypot(ex, ez);
-        return gap < s.half + 9 && ex * nx + ez * nz > gap * 0.6;
-      });
-    };
-    const trade = kind === "shop" || (old && storeys > 1 && chance() < 0.4);
-
-    // Walls, storey by storey.
+    const passed = new Set<number>();
     ring.forEach((p, i) => {
       const q = ring[(i + 1) % ring.length]!;
       const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
       if (length < 0.03) return;
-      const front = length > 2 && street(p, q);
-      const rows = facade(kind, old, trade, front, length, size, storeys);
-      for (const [from, to, base] of openings(p, q, length)) {
+      const front = length > 2 && facing(strips, (p[0] + q[0]) / 2 + ox, (p[1] + q[1]) / 2 + oz, (q[1] - p[1]) / length, -(q[0] - p[0]) / length);
+      const facade = facadeOf(style, kind, trade, front, length, size);
+      const levels = Array.from({ length: storeys }, (_, n) => ({ top: floor + (n ? first + n * other : first), row: n ? facade.upper : facade.ground }));
+      if (facade.shop && first > 5) levels.unshift({ top: floor + 4, row: "shopfront" }), (levels[1]!.row = "blank");
+      for (const [from, to, above] of openings(p, q, length, strips, [ox, oz], low - 0.8)) {
         const [a, b] = [mix(p, q, from), mix(p, q, to)];
-        const bays = (rows.bay ? Math.max(1, Math.round(length / rows.bay)) : 0) * (to - from);
-        const start = Math.floor(chance() * baysPerRow);
-        if (base === undefined) wall(a, b, low - 0.8, floor, "blank", 0, 0, shade(coat, 0.62), shade(coat, 0.62));
-        const bottom = base ?? -Infinity;
-        let y = floor;
-        for (let n = 0; n < storeys; n++) {
-          const top = floor + (n ? first + n * other : first);
-          const row = n ? rows.upper : rows.ground;
-          if (y >= bottom - 0.01) wall(a, b, y, top, row, start, bays, n ? coat : shade(coat, 0.86), coat);
-          else if (top > bottom) wall(a, b, bottom, top, "blank", 0, 0, coat, coat);
-          y = top;
-        }
+        const wide = length * (to - from);
+        const shape = above === undefined ? undefined : ([[0, above], [wide, above], [wide, floor + tall], [0, floor + tall]] as const).map((c) => c);
+        if (above !== undefined) passed.add(i);
+        if (above !== undefined && above > floor + tall - 0.05) continue;
+        const plan: WallPlan = { p: a, q: b, shape, low: low - 0.8, floor, storeys: levels, facade, coat, base: shade(coat, 0.62), dice: chance };
+        const placed = facadeWall(plan);
+        if (!shape) dress(plan, placed, style, front, floor + tall, strips, [ox, oz], chance);
       }
     });
     const eave = floor + tall;
+    const eaves: Eave[] = [];
     const top = kind === "cathedral" ? cathedral() : cap(ring, box.corners, roof, eave, slope, rise);
+    furnish(eaves, style, coat, cover, chance);
     if (kind === "church") steeple();
-    else if (lived && !old ? size > 60 && roof !== "flat" : old && roof !== "flat") chimney(top);
+    else if (lived && !old ? size > 60 && roof !== "flat" : old && roof !== "flat") stack(top);
 
-    // The part of a side above a passage starts higher up.
-    function openings(p: Point, q: Point, length: number) {
-      const holes: [number, number, number][] = [];
-      for (const s of strips) {
-        if (!s.road.tunnel) continue;
-        const [px, pz, qx, qz] = [p[0] + ox, p[1] + oz, q[0] + ox, q[1] + oz];
-        let [from, to] = [0, 1];
-        const limit = (a: number, b: number, least: number, most: number) => {
-          if (Math.abs(b - a) < 1e-6) {
-            if (a < least || a > most) to = -1;
-            return;
-          }
-          const [t, u] = [(least - a) / (b - a), (most - a) / (b - a)];
-          from = Math.max(from, Math.min(t, u));
-          to = Math.min(to, Math.max(t, u));
-        };
-        const wide = s.half + 0.95;
-        limit(across(s, px, pz), across(s, qx, qz), -wide, wide);
-        limit(along(s, px, pz), along(s, qx, qz), -1.5, s.length + 1.5);
-        if ((to - from) * length < 0.1) continue;
-        const lid = heightOn(s, along(s, px + (qx - px) * from, pz + (qz - pz) * from)) + 4.85;
-        if (lid > low - 0.8) holes.push([from, to, lid]);
-      }
-      const out: [number, number, number?][] = [];
-      let at = 0;
-      for (const [from, to, lid] of holes.sort((a, b) => a[0] - b[0])) {
-        if (from > at) out.push([at, from]);
-        if (to > at) out.push([Math.max(at, from), to, lid]);
-        at = Math.max(at, to);
-      }
-      if (at < 1) out.push([at, 1]);
-      return out;
-    }
-    // Faces are convex. Three.js draws the counter-clockwise side.
-    function face(to: Writer, points: readonly Xyz[], [nx, ny, nz]: Xyz, uv: (p: Xyz) => Point, colour: Colour) {
-      const n = to.vertices;
-      const [a, b, c] = points as [Xyz, Xyz, Xyz];
-      const [ux, uy, uz, vx, vy, vz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-      const ahead = (uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz > 0;
-      for (const p of points) to.vertex(p[0], p[1], p[2], nx, ny, nz, ...uv(p), colour);
-      for (let k = 2; k < points.length; k++) to.triangle(n, n + (ahead ? k - 1 : k), n + (ahead ? k : k - 1));
-    }
-    // From p to q along the outline, so the inside is on the left.
-    function wall(p: Point, q: Point, y0: number, y1: number, row: Row, start: number, bays: number, below: Colour, above: Colour) {
-      const d = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      if (d < 0.01 || y1 - y0 < 0.01) return;
-      const k = facadeRows.indexOf(row);
-      const v0 = (k + 0.02) / facadeRows.length,
-        v1 = (k + 0.98) / facadeRows.length,
-        u0 = start / baysPerRow,
-        u1 = (start + bays) / baysPerRow,
-        nx = (q[1] - p[1]) / d,
-        nz = -(q[0] - p[0]) / d,
-        n = walls.vertices;
-      walls.vertex(p[0], y0, p[1], nx, 0, nz, u0, v0, below);
-      walls.vertex(q[0], y0, q[1], nx, 0, nz, u1, v0, below);
-      walls.vertex(q[0], y1, q[1], nx, 0, nz, u1, v1, above);
-      walls.vertex(p[0], y1, p[1], nx, 0, nz, u0, v1, above);
-      walls.triangle(n, n + 2, n + 1);
-      walls.triangle(n, n + 3, n + 2);
-    }
-    // A sloping face. Its texture runs up from the edge a-b, in metres.
-    function slab(points: Xyz[], a: Point, b: Point, colour: Colour) {
-      let normal: Xyz | undefined;
-      for (let k = 2; k < points.length && !normal; k++) {
-        const [p, q, r] = [points[0]!, points[k - 1]!, points[k]!];
-        const [ux, uy, uz, vx, vy, vz] = [q[0] - p[0], q[1] - p[1], q[2] - p[2], r[0] - p[0], r[1] - p[1], r[2] - p[2]];
-        const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-        const size = Math.hypot(nx, ny, nz) * Math.sign(ny || 1);
-        if (Math.abs(size) > 1e-3) normal = [nx / size, ny / size, nz / size];
-      }
-      if (!normal) return;
-      const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-      const [ux, uz] = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
-      const steep = 1 / Math.max(0.2, normal[1]);
-      face(roofs, points, normal, ([x, , z]) => [((x - a[0]) * ux + (z - a[1]) * uz) / 2, (((x - a[0]) * -uz + (z - a[1]) * ux) * steep) / 2], colour);
-    }
-    function lid(shape: Point[], y: number, to: Writer, colour: Colour) {
-      const n = to.vertices;
-      for (const [x, z] of shape) to.vertex(x, y, z, 0, 1, 0, ...(to === roofs ? ([x / 2, z / 2] as const) : plain), colour);
-      const t = triangulate(shape);
-      for (let k = 0; k < t.length; k += 3) to.triangle(n + t[k]!, n + t[k + 2]!, n + t[k + 1]!);
-    }
     // Returns the height of the ridge.
     function cap(shape: Point[], corners: Point[], form: string, y: number, slope: number, rise: number, colour = cover): number {
+      const main = shape === ring;
       if (form === "gabled") {
         const [a, b, c, d] = shape.length === 4 && !twisted(shape) ? longSideFirst(shape) : (corners as [Point, Point, Point, Point]);
         const [r, s] = [mix(d, a, 0.5), mix(b, c, 0.5)];
         const at = ([x, z]: Point, h: number): Xyz => [x, h, z];
-        const eaves = (p: Point, ridge: Point) => {
+        const verge = main && kind !== "shed" ? 0.2 : 0.08;
+        const edge = (p: Point, ridge: Point) => {
           const half = Math.hypot(p[0] - ridge[0], p[1] - ridge[1]) || 1;
           const over = Math.min(0.45, half * 0.2);
           return at(mix(ridge, p, 1 + over / half), y - (rise * over) / half);
         };
         const peak = y + rise;
-        slab([eaves(a, r), eaves(b, s), at(s, peak), at(r, peak)], a, b, colour);
-        slab([eaves(c, s), eaves(d, r), at(r, peak), at(s, peak)], c, d, colour);
+        for (const [e, f, g, h] of [[a, b, s, r], [c, d, r, s]] as const) {
+          const [m, n] = [edge(e, h), edge(f, g)];
+          // The verge reaches over the gable walls as well.
+          const w = Math.hypot(f[0] - e[0], f[1] - e[1]) || 1;
+          const [vx, vz] = [((f[0] - e[0]) / w) * verge, ((f[1] - e[1]) / w) * verge];
+          const [m1, n1]: [Xyz, Xyz] = [[m[0] - vx, m[1], m[2] - vz], [n[0] + vx, n[1], n[2] + vz]];
+          slab([m1, n1, [g[0] + vx, peak, g[1] + vz], [h[0] - vx, peak, h[1] - vz]], e, f, colour);
+          if (!main) continue;
+          gutter([m1[0], m1[2]], [n1[0], n1[2]], m[1], strips, [ox, oz]);
+          const run = Math.hypot(h[0] - e[0], h[1] - e[1]);
+          eaves.push({ a: e, b: f, y, slope: rise / (run || 1), run, within: () => true });
+        }
         for (const [p, q, m] of [[b, c, s], [d, a, r]] as const) {
           const w = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
           const normal: Xyz = [(q[1] - p[1]) / w, 0, -(q[0] - p[0]) / w];
-          face(walls, [at(p, y), at(q, y), at(m, peak)], normal, () => plain, coat);
-          // Attic windows.
-          if (rise < 2.6 || kind === "church" || kind === "industry" || kind === "shed") continue;
-          const count = Math.max(1, Math.floor(w / 6));
-          const wide = (count * 1.15) / w,
-            out = 0.04;
-          const [e, f] = [mix(p, q, 0.5 - wide), mix(p, q, 0.5 + wide)].map((v): Point => [v[0] + normal[0] * out, v[1] + normal[2] * out]) as [Point, Point];
-          wall(e, f, y + 0.1, y + Math.min(2.5, rise * 0.62), old ? "old" : "home", 0, count, coat, coat);
+          if (!main) {
+            face(walls, [at(p, y), at(q, y), at(m, peak)], normal, () => plain, coat);
+            continue;
+          }
+          const facade = { ...facadeOf(style, kind, false, false, w, size), door: false };
+          const shape = [[0, y], [w, y], [w / 2, peak]] as const;
+          facadeWall({ p, q, shape: [...shape], low: y, floor: y, storeys: attics(style, y, peak), facade, coat, base: coat, dice: chance });
         }
         return peak;
       }
@@ -685,6 +786,27 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
       }
       if (form === "hipped") {
         const h = hip(shape, rise / slope);
+        // The same slope goes on past the walls.
+        const over = kind === "shed" ? 0.2 : 0.4;
+        const wide = main && h.faces.length ? offset(shape, () => over) : [];
+        if (wide.length && !crossesItself(wide))
+          shape.forEach((p, i) => {
+            const n = (i + 1) % shape.length;
+            const [q, e, f] = [shape[n]!, wide[i]!, wide[n]!];
+            const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+            // Short sides may turn over between two sharp corners.
+            if ((f[0] - e[0]) * (q[0] - p[0]) + (f[1] - e[1]) * (q[1] - p[1]) <= 0) return;
+            slab([[e[0], y - over * slope, e[1]], [f[0], y - over * slope, f[1]], [q[0], y, q[1]], [p[0], y, p[1]]], p, q, colour);
+            if (length > 0.6) gutter(e, f, y - over * slope, strips, [ox, oz]);
+            const u: Point = [(q[0] - p[0]) / length, (q[1] - p[1]) / length];
+            // Both ends lean in on a hipped roof.
+            const within = ([x, z]: Point) => {
+              const s = (x - p[0]) * u[0] + (z - p[1]) * u[1],
+                t = (x - p[0]) * -u[1] + (z - p[1]) * u[0];
+              return s > t + 0.2 && s < length - t - 0.2 && inside(shape, [x, z]);
+            };
+            eaves.push({ a: p, b: q, y, slope, run: h.depth, within });
+          });
         for (const { a, b, c, d, from, to } of h.faces)
           slab([[a[0], y + from * slope, a[1]], [b[0], y + from * slope, b[1]], [c[0], y + to * slope, c[1]], [d[0], y + to * slope, d[1]]], a, b, colour);
         if (h.faces.length) {
@@ -693,28 +815,15 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
         }
       }
       lid(shape, y, walls, gravel);
+      if (main && kind !== "shed") shape.forEach((p, i) => (passed.has(i) && tall < 5.5) || ledge(p, shape[(i + 1) % shape.length]!, y - 0.2, y + 0.04, 0.05, zinc, "above"));
       return y;
     }
-    function chimney(top: number) {
+    function stack(top: number) {
       if (chance() < 0.3) return;
       const [a, b, c, d] = box!.corners as [Point, Point, Point, Point];
       const t = 0.2 + chance() * 0.6;
       const m = mix(mix(a, b, t), mix(d, c, t), 0.42);
-      if (inside(ring, m)) block(m, [b[0] - a[0], b[1] - a[1]], 0.35, 0.35, top - 1.6, top + 0.8, "blank", 0, shade(cover, 0.85));
-    }
-    // An upright box around m, aligned with the direction.
-    function block(m: Point, [dx, dz]: Point, long: number, wide: number, y0: number, y1: number, row: Row, floors: number, colour: Colour) {
-      const d = Math.hypot(dx, dz) || 1;
-      const at = (u: number, v: number): Point => [m[0] + (dx * u * long - dz * v * wide) / d, m[1] + (dz * u * long + dx * v * wide) / d];
-      const shape = [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)];
-      shape.forEach((p, i) => {
-        const q = shape[(i + 1) % 4]!;
-        const bays = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 8));
-        if (!floors) wall(p, q, y0, y1, row, 0, 0, colour, colour);
-        for (let n = 0; n < floors; n++) wall(p, q, y0 + ((y1 - y0) * n) / floors, y0 + ((y1 - y0) * (n + 1)) / floors, n === floors - 1 ? row : "blank", 0, bays, colour, colour);
-      });
-      if (!floors) lid(shape, y1, walls, colour);
-      return shape;
+      if (inside(ring, m)) details.chimney(m, [b[0] - a[0], b[1] - a[1]], top, shade(tiled[4]!, 0.9), 0.35 + chance() * 0.25);
     }
     // A tower with a spire at the western end, where the entrance is.
     function steeple() {
@@ -776,20 +885,6 @@ const twisted = (q: Point[]) => q.some((p, i) => cross(p, q[(i + 1) % 4]!, q[(i 
 function longSideFirst([a, b, c, d]: Point[]): [Point, Point, Point, Point] {
   const size = (p: Point, q: Point) => Math.hypot(p[0] - q[0], p[1] - q[1]);
   return size(a!, b!) + size(c!, d!) >= size(b!, c!) + size(d!, a!) ? [a!, b!, c!, d!] : [b!, c!, d!, a!];
-}
-
-function facade(kind: BuildingKind, old: boolean, trade: boolean, front: boolean, length: number, size: number, storeys: number): { ground: Row; upper: Row; bay: number } {
-  if (kind === "cathedral") return { ground: "church", upper: "church", bay: 6 };
-  if (kind === "church") return { ground: length > 3 ? "church" : "blank", upper: "blank", bay: size < 130 ? 3 : 4.6 };
-  if (kind === "tower") return { ground: "blank", upper: length > 2.5 ? "old" : "blank", bay: 4 };
-  if (kind === "shed") return { ground: front && size > 12 ? "gate" : "blank", upper: "blank", bay: 2.9 };
-  if (length < 1.7) return { ground: "blank", upper: "blank", bay: 0 };
-  if (kind === "industry") return { ground: front && length < 40 ? "gate" : "hall", upper: "hall", bay: 5.5 };
-  if (trade && front) return { ground: "shopfront", upper: old ? "old" : "office", bay: old ? 2.3 : 3 };
-  if (kind === "shop") return size > 450 && !old && storeys < 3 ? { ground: "hall", upper: "office", bay: 5 } : { ground: "door", upper: "office", bay: 3 };
-  if (kind === "public") return { ground: "office", upper: old ? "old" : "office", bay: 2.9 };
-  const upper = old ? "old" : "home";
-  return { ground: front ? "door" : upper, upper, bay: old ? 2.2 : 3 };
 }
 
 // Moves all sides inwards at the same pace, as rain sees a hipped roof. It
