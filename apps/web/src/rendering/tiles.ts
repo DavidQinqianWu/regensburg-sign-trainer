@@ -8,10 +8,12 @@ import { groundHeight, waterLevel } from "#core/regensburg/terrain.ts";
 import type { Point, Road } from "#core/data/roads.ts";
 import type { PlacedSign } from "#core/regensburg/signPlan.ts";
 import { builtUp } from "#core/regensburg/density.ts";
+import { withoutLandscape, type LandscapeSource } from "#core/regensburg/landscape.ts";
 import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
 import { createBuildings } from "./buildings.ts";
 import { createGreenery } from "./greenery.ts";
 import { signalPoles, type NamePlan } from "#core/regensburg/nameSigns.ts";
+import { createLandscape, groundTones } from "./landscape.ts";
 import { createNameBoards } from "./nameBoards.ts";
 import type { TileLayer } from "./tileLayer.ts";
 import type { SignAtlas } from "./signAtlas.ts";
@@ -111,7 +113,7 @@ function plot(x: number, z: number) {
 type Lamp = { mesh: T.InstancedMesh; first: number; clock?: (t: number) => number; shown: number };
 type Tile = { group: T.Group; lamps: Lamp[]; signs: PlacedSign[] };
 
-export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, cycle: SignalCycle, surroundings?: SurroundingsSource, names?: NamePlan) {
+export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, cycle: SignalCycle, surroundings?: SurroundingsSource, names?: NamePlan, landscape?: LandscapeSource) {
   const { city, net, terrain, traffic, surface, mesher } = map;
   const key = (i: number, j: number) => i + ":" + j;
   const keyOf = ([x, z]: Point) => key(Math.floor(x / tileSize), Math.floor(z / tileSize));
@@ -140,9 +142,13 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
   const hardware = new T.MeshLambertMaterial();
   const bulb = new T.MeshBasicMaterial({ toneMapped: false });
 
-  const scenery: TileLayer[] = surroundings
-    ? [createBuildings, createGreenery].map((create) => create(map, surroundings))
+  // Some mapped things have a better shape in the landscape layer.
+  const beside = surroundings && landscape ? withoutLandscape(surroundings, landscape) : surroundings;
+  const scenery: TileLayer[] = beside
+    ? [createBuildings, createGreenery].map((create) => create(map, beside))
     : [];
+  if (surroundings && landscape) scenery.push(createLandscape(map, landscape, surroundings));
+  const mapped = landscape && groundTones(landscape);
   if (names) scenery.push(createNameBoards(names));
   const paved = surroundings && builtUp(surroundings.buildings);
   const tiles = new Map<string, Tile>();
@@ -219,7 +225,8 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
     {
       const colors: number[] = [];
       for (let k = 0; k < ground.wild.length; k++) {
-        colour.copy(meadow).lerp(plot(ground.positions[k * 3]!, ground.positions[k * 3 + 2]!), ground.wild[k]!);
+        const [x, z] = [ground.positions[k * 3]!, ground.positions[k * 3 + 2]!];
+        colour.copy(meadow).lerp(mapped?.([x, z]) ?? plot(x, z), ground.wild[k]!);
         if (paved) colour.lerp(cobbles, paved([ground.positions[k * 3]!, ground.positions[k * 3 + 2]!]));
         colors.push(colour.r, colour.g, colour.b);
       }
@@ -381,7 +388,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
         const p: Point = [u * step - terrain.origin[0] * terrain.spacing, v * step - terrain.origin[1] * terrain.spacing];
         const river = waterLevel(terrain, p) !== undefined;
         positions.push(p[0], groundHeight(terrain, p) - 7, p[1]);
-        const c = river ? wet : plot(...p);
+        const c = river ? wet : (mapped?.(p) ?? plot(...p));
         colors.push(c.r, c.g, c.b);
         if (u < columns && v < rows) {
           const a = v * (columns + 1) + u;

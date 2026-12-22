@@ -15,7 +15,7 @@ import {
 } from "#core/algorithms/driving/drivingSession.ts";
 import { CAR_LENGTH } from "#core/config.ts";
 import { signLabel } from "#core/data/signs.ts";
-import { loadRegensburg, loadSurroundings } from "#core/regensburg/city.ts";
+import { loadRegensburg, loadLandscape, loadSurroundings } from "#core/regensburg/city.ts";
 import { placeLabel, places, placeStart } from "#core/regensburg/places.ts";
 import { nextControl, roadGuide } from "#core/regensburg/guide.ts";
 import {
@@ -56,9 +56,10 @@ import { showReport } from "./report.ts";
 const el = (id: string) => document.getElementById(id)!;
 const params = new URLSearchParams(location.search);
 const options = driveOptions(params);
-const [map, surroundings] = await Promise.all([
+const [map, surroundings, landscape] = await Promise.all([
   loadRegensburg(),
   loadSurroundings(),
+  loadLandscape(),
 ]);
 const { city, traffic, version, net, model } = map;
 const { junctions, preview } = model;
@@ -78,6 +79,7 @@ const scene = await createScene(
   activeCycle,
   surroundings,
   names,
+  landscape,
 );
 const guide = roadGuide(model);
 const keys = new Set<string>();
