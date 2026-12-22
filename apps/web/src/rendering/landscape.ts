@@ -41,6 +41,13 @@ export function groundTones(source: LandscapeSource) {
   };
 }
 
+// The radio tower at Ziegetsdorf, 140 m high and visible from most of the
+// way: bottom, top and radius of each part as OpenStreetMap maps them.
+const radioTower = [
+  [0, 70, 3.7, 0xb5b2aa], [70, 71, 17.4, 0xa9a69e], [71, 79, 12.4, 0x426b80], [79, 80, 16.9, 0xa9a69e], [80, 100, 3.2, 0xb5b2aa],
+  [100, 101, 4.7, 0xa9a69e], [101, 132, 1.7, 0xc4c2ba], [132, 133, 2.7, 0xa9a69e], [133, 140, 0.6, 0xc4392c],
+] as const;
+
 const unit = new T.BoxGeometry();
 const round = new T.CylinderGeometry(0.5, 0.5, 1, 14);
 
@@ -358,12 +365,7 @@ export function createLandscape(map: Regensburg, source: LandscapeSource, surrou
           box([px, y + height - 1.4, pz], yaw + (k * 2 * Math.PI) / 3 + Math.PI / 2, [0.3, 2, 0.16], 0xe4e6e3);
         }
       } else if (kind === "landmark") {
-        // The usual shape of a German concrete radio tower.
-        pipe(x, y, z, height * 0.42, 9, 0xb9b5ab);
-        pipe(x, y + height * 0.42, z, height * 0.3, 6.4, 0xbdb9b0);
-        pipe(x, y + height * 0.5, z, 3.4, 17, 0xa9a69e);
-        pipe(x, y + height * 0.56, z, 2.4, 14, 0xa9a69e);
-        for (const k of [0, 1, 2, 3, 4]) pipe(x, y + height * (0.72 + 0.056 * k), z, height * 0.056, 1.5 - k * 0.15, k % 2 ? 0xf1efe9 : 0xc4392c);
+        for (const [from, to, radius, tone] of radioTower) pipe(x, y + from, z, to - from, 2 * radius, tone);
       } else if (kind === "advert") {
         pipe(x, y, z, height, 0.7, 0x9aa2a5);
         box([x, y + height, z], yaw, [4.4, 3.2, 0.7], 0xe8e6dd);

@@ -228,10 +228,13 @@ export function readLandscape(elements: Raw[], gap: (p: Point) => number): Lands
     const { tags = {} } = e;
     const kind = tags.location === "roof" ? undefined : uses.find(([test]) => ["landuse", "natural", "leisure", "amenity", "generator:source"].some((k) => test.test(k + "=" + tags[k])))?.[1];
     const underground = tags.parking === "underground" || tags.parking === "multi-storey" || Number(tags.layer) < 0;
-    if ((kind && !underground && !tags.building) || tags.building === "roof")
+    // A platform high up on a tower, not a house of that height.
+    const floating = !!tags.building && metres(tags.min_height) > 200;
+    if ((kind && !underground && !tags.building) || tags.building === "roof" || floating)
       for (const ring of outlines(e)) {
         if (!near(ring, 400)) continue;
-        if (tags.building === "roof") {
+        if (floating) source.roofs.push([metres(tags.min_height), packLine(ring.slice(0, -1))]);
+        else if (tags.building === "roof") {
           const open = ring.slice(0, -1);
           const pumps = fuel.some((p) => p && open.some((q) => distance(p, q) < 45));
           source.roofs.push([metres(tags.height) || (pumps ? 52 : 38), packLine(open)]);

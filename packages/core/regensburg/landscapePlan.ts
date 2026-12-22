@@ -317,7 +317,8 @@ export function createLandscapePlan(map: Regensburg, source: LandscapeSource, su
     const look = nearestRoad([x, z]);
     const yaw = facing.get(key([x, z])) ?? (look.gap < Infinity ? look.yaw + Math.PI : 0);
     const margin = kind === "column" ? 0.9 : kind === "billboard" ? 2 : kind === "tower" ? 3.2 : kind === "landmark" ? 6 : 0.4;
-    let p: Point | undefined = open([x, z], margin) ? [x, z] : undefined;
+    // The great tower rises out of its own building, far from any road.
+    let p: Point | undefined = open([x, z], margin) || (kind === "landmark" && look.gap > 25) ? [x, z] : undefined;
     for (let ring = 1; ring <= 6 && !p; ring++)
       for (let k = 0; k < 12 && !p; k++) {
         const q = move([x, z], (k * Math.PI) / 6, ring);
@@ -414,7 +415,7 @@ export function createLandscapePlan(map: Regensburg, source: LandscapeSource, su
       const x = ring.reduce((n, p) => n + p[0], 0) / ring.length,
         z = ring.reduce((n, p) => n + p[1], 0) / ring.length;
       // Pillars stand a little inside the corners.
-      const posts = ring
+      const posts = height > 150 ? [] : ring
         .filter((p, k) => ring.findIndex((q) => distance(p, q) < 5) === k)
         .map((p): Point => [p[0] + (x - p[0]) * 0.22, p[1] + (z - p[1]) * 0.22])
         .filter((p) => open(p, 0.4))
