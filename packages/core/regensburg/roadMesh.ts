@@ -378,6 +378,33 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
     const tri = (out: number[], a: Xyz, b: Xyz, c: Xyz) => out.push(...a, ...b, ...c);
     const quad = (out: number[], a: Xyz, b: Xyz, c: Xyz, d: Xyz) => out.push(...a, ...b, ...c, ...c, ...d, ...a);
     const lift = (p: Point, about: number, by: number): Xyz => [p[0], surface.level(p[0], p[1], about) + by, p[1]];
+    const grid = new Map<string, number>();
+    const corner = (u: number, v: number) => {
+      const key = tileKey(u, v);
+      let y = grid.get(key);
+      if (y === undefined) grid.set(key, (y = groundAt(u * step, v * step).y));
+      return y;
+    };
+    // Height of the terrain triangles themselves, not of the finer source.
+    const onMesh = (x: number, z: number) => {
+      const [u, v] = [Math.floor(x / step), Math.floor(z / step)];
+      const [s, t] = [x / step - u, z / step - v];
+      const [b, c] = [corner(u + 1, v), corner(u, v + 1)];
+      if (s + t <= 1) return corner(u, v) * (1 - s - t) + b * s + c * t;
+      return corner(u + 1, v + 1) * (s + t - 1) + b * (1 - t) + c * (1 - s);
+    };
+    // The foot of a bank rests on the ground. Towards another carriageway the
+    // strip between both stays level instead of forming a gully.
+    const foot = (p: Point, about: number, bank: Section, own: Road[]): Xyz => {
+      const beside = surface.near(...p).some((s) => {
+        if (own.includes(s.road) || s.road.bridge || s.road.tunnel) return false;
+        const along = clamp(ahead(s, ...p), 0, s.length);
+        return Math.hypot(p[0] - s.x - along * s.ux, p[1] - s.z - along * s.uz) < s.half + 3.5 && Math.abs(heightOn(s, along) - about) < 1;
+      });
+      if (beside) return lift(p, about, bank.from);
+      const y = onMesh(...p);
+      return Math.abs(y - about) < 3.5 ? [p[0], y - 0.04, p[1]] : lift(p, about, bank.to);
+    };
     const tile = tiles.get(tileKey(i, j));
 
     function strip(out: number[], line: Line, from: number, to: number, left: number, right: number, by: number, step = 5) {
@@ -477,13 +504,14 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
         let width = s.width;
         while (width > 0.1 && !isFree(at + width)) width -= Math.max(0.1, s.width / 5);
         if (width <= 0.1) break;
+        const outer = (p: Point, y: number) => (s.bank ? foot(p, y, s, [road]) : lift(p, y, s.to));
         const p = [
           lift(pointAt(line, from, side * (ha + at)), ya, up),
           lift(pointAt(line, from, side * (ha + at)), ya, s.from),
-          lift(pointAt(line, from, side * (ha + at + width)), ya, s.to),
+          outer(pointAt(line, from, side * (ha + at + width)), ya),
           lift(pointAt(line, to, side * (hb + at)), yb, up),
           lift(pointAt(line, to, side * (hb + at)), yb, s.from),
-          lift(pointAt(line, to, side * (hb + at + width)), yb, s.to),
+          outer(pointAt(line, to, side * (hb + at + width)), yb),
         ] as const;
         if (Math.abs(up - s.from) > 1e-3) quad(layers.kerb, p[0], p[1], p[4], p[3]);
         quad(layers[s.layer], p[1], p[2], p[5], p[4]);
@@ -762,23 +790,9 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
       }
     }
 
-    const grid = new Map<string, number>();
-    const corner = (u: number, v: number) => {
-      const key = tileKey(u, v);
-      let y = grid.get(key);
-      if (y === undefined) grid.set(key, (y = groundAt(u * step, v * step).y));
-      return y;
-    };
     drawPaths(pathIndex.tile(i, j), layers, {
       inside,
-      // Height of the terrain triangles themselves, not of the finer source.
-      ground(x, z) {
-        const [u, v] = [Math.floor(x / step), Math.floor(z / step)];
-        const [s, t] = [x / step - u, z / step - v];
-        const [b, c] = [corner(u + 1, v), corner(u, v + 1)];
-        if (s + t <= 1) return corner(u, v) * (1 - s - t) + b * s + c * t;
-        return corner(u + 1, v + 1) * (s + t - 1) + b * (1 - t) + c * (1 - s);
-      },
+      ground: onMesh,
       road(x, z, about) {
         let best: { gap: number; y: number } | undefined;
         for (const s of surface.near(x, z)) {
@@ -819,7 +833,8 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
           if (at >= f.radius - 0.05 || covered(...toward(m, at + s.width), y, undefined, -1, -0.1)) break;
           const [p0, p1, q0, q1] = [toward(p, at), toward(p, at + s.width), toward(q, at), toward(q, at + s.width)];
           if (Math.abs(up - s.from) > 1e-3) quad(layers.kerb, lift(p0, y, up), lift(p0, y, s.from), lift(q0, y, s.from), lift(q0, y, up));
-          quad(layers[s.layer], lift(p0, y, s.from), lift(p1, y, s.to), lift(q1, y, s.to), lift(q0, y, s.from));
+          const outer = (p: Point) => (s.bank ? foot(p, y, s, [a.road, b.road]) : lift(p, y, s.to));
+          quad(layers[s.layer], lift(p0, y, s.from), outer(p1), outer(q1), lift(q0, y, s.from));
           at += s.width;
           up = s.to;
         }
@@ -872,12 +887,12 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
   const inMedian = (road: Road, side: number) => links.has(road) || (medians.has(road) && side < 0);
 
   // What lies beside a carriageway, from its edge outwards.
-  type Section = { layer: Layer; width: number; from: number; to: number };
+  type Section = { layer: Layer; width: number; from: number; to: number; bank?: true };
   function profileOf(road: Road, side: number, shoulder: number, plain: boolean): Section[] {
     if (road.tunnel) return [...(shoulder ? [{ layer: "asphalt" as const, width: shoulder, from: 0, to: 0 }] : []), { layer: "kerb", width: 0.95, from: 0.14, to: 0.14 }];
     if (isRaised(road))
       return [...(shoulder ? [{ layer: "asphalt" as const, width: shoulder, from: 0, to: 0 }] : []), { layer: "kerb", width: 0.15, from: 0.12, to: 0.12 }, { layer: "paving", width: 1.45, from: 0.12, to: 0.12 }];
-    const bank: Section = { layer: "verge", width: 3.6, from: 0, to: -0.75 };
+    const bank: Section = { layer: "verge", width: 3.6, from: 0, to: -0.75, bank: true };
     if (shoulder) return [{ layer: "asphalt", width: side > 0 ? shoulder : 0.8, from: 0, to: -0.02 }, { layer: "gravel", width: 0.9, from: -0.02, to: -0.06 }, { ...bank, from: -0.06 }];
     if (road.setting !== "urban") return [{ layer: "gravel", width: 0.8, from: -0.01, to: -0.04 }, { ...bank, from: -0.04 }];
     if (plain) return [{ layer: "kerb", width: 0.2, from: 0.02, to: 0.02 }, { ...bank, from: 0.02 }];
@@ -939,6 +954,10 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
   const step = 5;
   function groundAt(x: number, z: number) {
     const natural = surface.ground([x, z]);
+    // The coarse grid blurs the road into the slope beside it, so the ground
+    // near the road is a guess. The detailed ground is right up to the verge.
+    const detail = surface.detail([x, z]);
+    const range = 17 - 11 * detail;
     let sum = 0,
       total = 0,
       strongest = 0,
@@ -947,7 +966,7 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
       nearest = Infinity;
     for (const s of surface.near(x, z)) {
       const along = clamp(ahead(s, x, z), 0, s.length);
-      const gap = Math.hypot(x - s.x - along * s.ux, z - s.z - along * s.uz) - s.half - 3;
+      const gap = Math.hypot(x - s.x - along * s.ux, z - s.z - along * s.uz) - s.half - 3 - (hasShoulder(s.road) ? 2.5 * detail : 0);
       const y = heightOn(s, along);
       if (s.road.tunnel) {
         if (gap < 2 && ahead(s, x, z) >= 0 && ahead(s, x, z) <= s.length) floor = Math.max(floor, y + 5.9);
@@ -958,13 +977,15 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
         continue;
       }
       nearest = Math.min(nearest, gap);
-      const range = 17;
       if (gap >= range) continue;
       const w = gap <= 0 ? 1 : (1 - gap / range) ** 2 * (1 + (2 * gap) / range);
+      // Deep enough below the carriageway that no triangle cuts through it.
+      // Beside it that would leave a ditch, so the ground comes up again.
+      const dip = 0.6 - 0.48 * detail * clamp(gap + 1, 0, 1);
       strongest = Math.max(strongest, w);
-      sum += w * w * w * (y - 0.6);
+      sum += w * w * w * (y - dip);
       total += w * w * w;
-      if (gap < 0.5) cap = Math.min(cap, y - 0.55);
+      if (gap < 0.5) cap = Math.min(cap, y - dip + 0.05);
     }
     let y = total ? natural * (1 - strongest) + (strongest * sum) / total : natural;
     if (floor > y) y = floor;
