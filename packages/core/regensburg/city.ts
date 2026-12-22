@@ -9,16 +9,16 @@ import { withModels, type Lod2Source } from "./lod2.ts";
 import { createRoadMesher } from "./roadMesh.ts";
 import { createSurface } from "./surface.ts";
 import type { SurroundingsSource } from "./surroundings.ts";
-import { unpackTerrain } from "./terrain.ts";
+import { unpackRelief, unpackTerrain, type PackedRelief } from "./terrain.ts";
 
 // Motor traffic starts on ordinary public streets, not in yards or tunnels
 // under buildings, where a car appearing out of nowhere would look odd.
 const quiet = new Set(["service", "living_street", "track"]);
 
 export async function loadRegensburg(request: typeof fetch = fetch) {
-  const response = await request("regensburg.json");
+  const [response, relief] = await Promise.all([request("regensburg.json"), optional<PackedRelief>("relief.json", request)]);
   if (!response.ok) throw Error("Map data unavailable");
-  return openRegensburg(await response.json());
+  return openRegensburg(await response.json(), relief);
 }
 
 // Scenery only. Without it the roads still work, so a failure is no error.
@@ -36,9 +36,9 @@ export async function loadSurroundings(request: typeof fetch = fetch) {
   return source && withModels(source, lod2);
 }
 
-export function openRegensburg(file: RegensburgFile) {
+export function openRegensburg(file: RegensburgFile, relief?: PackedRelief) {
   const { roads, signs, observations, lamps, version } = file;
-  const terrain = unpackTerrain(file.terrain);
+  const terrain = { ...unpackTerrain(file.terrain), ...(relief && { relief: unpackRelief(relief) }) };
   for (const road of roads)
     if (!quiet.has(road.kind ?? "")) road.trafficSource = true;
   const city: MapData = {

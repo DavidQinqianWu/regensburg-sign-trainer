@@ -10,14 +10,16 @@ export const samplesIn = (length: number) =>
 
 type Bend = { a: number; v: number; b: number; la: number; lb: number };
 
-// Give every road a longitudinal profile. Ground roads follow a smoothed
-// terrain, bridges and tunnels span between their ends, and wherever two
+// Give every road a longitudinal profile. Ground roads follow their measured
+// heights, bridges and tunnels span between their ends, and wherever two
 // roads cross on different levels the upper one keeps its headroom. The
-// deck heights are estimates: neither OSM nor the terrain contains them.
+// deck heights are estimates: neither OSM nor the survey contains them.
 export function solveElevation(
   roads: Road[],
   ground: (p: Point) => number,
-  water: (p: Point) => number | undefined = () => undefined,
+  water: (p: Point) => number | undefined,
+  // Measured on the carriageway, at a distance from the start of the way.
+  surveyed: (road: Road, at: number) => number | undefined,
 ) {
   const target: number[] = [],
     weight: number[] = [],
@@ -27,7 +29,10 @@ export function solveElevation(
   const abutments = new Set(
     roads.flatMap((r) => (r.bridge || r.tunnel ? [] : r.nodeIds!)),
   );
-  const vertex = (p: Point) => points.push(p) - 1;
+  const vertex = (p: Point, y: number | undefined) => {
+    target.push(y ?? ground(p));
+    return points.push(p) - 1;
+  };
   const lines = roads.map((road) => {
     const free = road.bridge || road.tunnel;
     const line: { v: number; at: number }[] = [];
@@ -39,18 +44,21 @@ export function solveElevation(
         const n = samplesIn(length);
         for (let k = 1; k < n; k++) {
           const q: Point = [a[0] + ((p[0] - a[0]) * k) / n, a[1] + ((p[1] - a[1]) * k) / n];
-          const v = vertex(q);
+          const v = vertex(q, surveyed(road, at + (length * k) / n));
           weight[v] = free ? 0 : 1;
           line.push({ v, at: at + (length * k) / n });
         }
         at += length;
       }
       const id = road.nodeIds![i]!;
+      const measured = surveyed(road, at);
       if (!nodes.has(id)) {
-        nodes.set(id, vertex(p));
+        nodes.set(id, vertex(p, measured));
         weight[nodes.get(id)!] = 1;
       }
       const v = nodes.get(id)!;
+      // A way over a bridge has none, but the street it starts from does.
+      if (measured !== undefined) target[v] = measured;
       if (free) {
         weight[v] = Math.min(weight[v]!, abutments.has(id) ? 0.12 : 0);
       }
@@ -58,17 +66,43 @@ export function solveElevation(
     });
     return line;
   });
-  points.forEach((p, i) => (target[i] = ground(p)));
 
-  // Terrain samples are 12 m apart, so an embankment beside a bridge is
-  // blurred into its surroundings. Trust them less close to a structure.
+  // A deck rarely begins exactly where the map says, and the ground beside
+  // it falls away. Trust the survey less in the last metres.
   roads.forEach((road, r) => {
     if (road.bridge || road.tunnel) return;
     const line = lines[r]!;
     for (const end of [line[0]!, line.at(-1)!]) {
       if (weight[end.v]! > 0.5) continue;
       for (const s of line)
-        weight[s.v] = Math.min(weight[s.v]!, 0.12 + Math.abs(s.at - end.at) / 90);
+        weight[s.v] = Math.min(weight[s.v]!, 0.12 + Math.abs(s.at - end.at) / 18);
+    }
+  });
+  // No street is as steep as an abutment. Where the ground drops off before
+  // a deck, or rises over a portal, the structure begins there already. A
+  // short gap with steep sides is a deck that the map does not mention.
+  const cliff = (a: { v: number; at: number }, b: { v: number; at: number }) => {
+    const [rise, run] = [target[b.v]! - target[a.v]!, Math.abs(b.at - a.at)];
+    return Math.abs(rise) > 0.2 + 0.2 * run ? Math.sign(rise) : 0;
+  };
+  roads.forEach((road, r) => {
+    if (road.bridge || road.tunnel) return;
+    const line = lines[r]!;
+    for (const way of [line, [...line].reverse()]) {
+      const end = way.at(-1)!;
+      if (weight[end.v]! > 0.5) continue;
+      const near = way.filter((s) => Math.abs(s.at - end.at) < 60);
+      const edge = near.findIndex((s, i) => i && cliff(near[i - 1]!, s));
+      if (edge > 0) for (const s of near.slice(edge)) weight[s.v] = 0;
+    }
+    for (let i = 1; i < line.length; i++) {
+      if (cliff(line[i - 1]!, line[i]!) >= 0) continue;
+      for (let j = i + 1; j < line.length && line[j]!.at - line[i]!.at < 60; j++) {
+        if (cliff(line[j - 1]!, line[j]!) <= 0) continue;
+        for (let k = i; k < j; k++) weight[line[k]!.v] = 0;
+        i = j;
+        break;
+      }
     }
   });
 
@@ -106,7 +140,7 @@ export function solveElevation(
   const y = Float64Array.from(target);
   const crossings = findCrossings(roads, lines, points);
   // Collect the energy of all terms as one sparse row per vertex.
-  const stiffness = 14;
+  const stiffness = 1.5;
   const rows = points.map(() => new Map<number, number>());
   const couple = (i: number, j: number, k: number) =>
     rows[i]!.set(j, (rows[i]!.get(j) ?? 0) + k);

@@ -1,7 +1,7 @@
 import { clamp } from "../algorithms/roads/geometry.ts";
 import { roadWidth } from "../algorithms/roads/lanes.ts";
 import type { Point, Road } from "../data/roads.ts";
-import { groundHeight, type Terrain } from "./terrain.ts";
+import { groundHeight, reliefShareAt, type Terrain } from "./terrain.ts";
 
 const cellSize = 32;
 // Roads further apart than this vertically belong to different levels.
@@ -108,10 +108,12 @@ export function createSurface(roads: Road[], terrain: Terrain) {
     return total ? sum / total : about;
   }
   const ground = ([x, z]: Point) => groundHeight(terrain, [x, z]);
+  // How far the ground is known in detail here, from 0 to 1.
+  const detail = (p: Point) => reliefShareAt(terrain, p);
   function height(p: Point, road?: Road) {
     const about = road ? onRoad(p[0], p[1], road) : NaN;
     return Number.isNaN(about) ? ground(p) : level(p[0], p[1], about);
   }
-  return { near, level, onRoad, height, ground, strips: (road: Road) => byRoad.get(road) ?? none };
+  return { near, level, onRoad, height, ground, detail, strips: (road: Road) => byRoad.get(road) ?? none };
 }
 export type Surface = ReturnType<typeof createSurface>;
