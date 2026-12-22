@@ -58,7 +58,7 @@ test("a merge across a dashed divider accepts advance checks and detects late on
       roll(11, "ArrowRight", "LookRight");
       roll(11, "ArrowRight", "KeyC");
     } else roll(22, "ArrowRight");
-    roll(37);
+    roll(75);
     roll(34, "ArrowLeft");
     roll(550);
     assert.ok(session.p[1] < -75 && Math.abs(session.p[0] - 3.3) < 0.3);

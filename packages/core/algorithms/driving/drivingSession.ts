@@ -44,6 +44,17 @@ export const topSpeed = 180 / 3.6;
 export const driveAcceleration = (speed: number) =>
   1.8 / (1 + (speed / 26) ** 2);
 
+// Full lock gives the tightest circle only at walking pace. Above that the
+// sideways force limits the curve, as it does for a real driver.
+const tightestRadius = 5.2;
+const sidewaysLimit = 4.5;
+export const sharpestCurvature = (speed: number) =>
+  Math.min(1 / tightestRadius, sidewaysLimit / Math.max(1, speed ** 2));
+// How fast the wheel follows a held key, and how fast it straightens or
+// changes sides, per second.
+const turnInRate = 5;
+const unwindRate = 9;
+
 // One session per restart. The caller supplies simulation time and controls.
 export class DrivingSession {
   readonly net: Network;
@@ -161,9 +172,10 @@ export class DrivingSession {
   }
 
   private get curvature() {
-    return this.steer / Math.max(5.2, Math.abs(this.speed) * 0.95);
+    return this.steer * sharpestCurvature(this.speed);
   }
 
+  // The curvature that leads back to the middle of the lane.
   private laneAssist() {
     const edge = this.currentEdge;
     if (
@@ -204,7 +216,8 @@ export class DrivingSession {
       -0.05,
       0.05,
     );
-    return clamp(3 * (heading + aim), -0.12, 0.12);
+    const correction = clamp(3 * (heading + aim), -0.12, 0.12);
+    return correction / Math.max(tightestRadius, this.speed * 0.95);
   }
 
   // Capture absolute wheel travel so replay can jump to any frame without
@@ -232,10 +245,11 @@ export class DrivingSession {
     } else this.speed = Math.max(-4, this.speed - dt * 2.7);
     // Let the wheel unwind before helping, including between quick taps.
     if (input.steering) this.assistAfter = this.time + dt + 0.15;
-    const turn = input.steering || this.laneAssist();
+    const turn =
+      input.steering || this.laneAssist() / sharpestCurvature(this.speed);
     this.time += dt;
-    // Ease into a turn for small corrections, then unwind faster on release.
-    const response = turn === 0 ? 30 : 20;
+    const turningIn = input.steering * this.steer >= 0 && input.steering !== 0;
+    const response = turningIn ? turnInRate : unwindRate;
     this.steer += (turn - this.steer) * Math.min(1, dt * response);
     const metres = this.speed * dt;
     this.travel += metres;

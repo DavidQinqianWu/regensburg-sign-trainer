@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { DrivingSession } from "#core/algorithms/driving/drivingSession.ts";
-import { delta, distance, mapPoint } from "#core/algorithms/roads/geometry.ts";
+import { DrivingSession, sharpestCurvature } from "#core/algorithms/driving/drivingSession.ts";
+import { clamp, delta, distance, mapPoint } from "#core/algorithms/roads/geometry.ts";
 import { carLanes } from "#core/algorithms/roads/lanes.ts";
 import type { DirectedEdge } from "#core/algorithms/roads/routing.ts";
 import type { Point } from "#core/data/roads.ts";
@@ -68,10 +68,14 @@ for (const id of ["bridge", "station"])
       }
       let bend = 0;
       for (let j = 2; j < 26; j += 3) bend = Math.max(bend, Math.abs(delta(course(k + j), course(k))));
-      const speed = Math.min(line[k]!.speed, bend > 0.9 ? 4.5 : bend > 0.45 ? 7 : bend > 0.2 ? 13 : 40);
       const aim = line[Math.min(line.length - 1, k + Math.max(3, Math.round(session.speed * 0.45)))]!.p;
       const turn = delta(heading(session.p, aim), session.yaw);
-      session.advance(1 / 30, { up: session.speed < speed, down: false, brake: session.speed > speed + 1.5, steering: Math.max(-1, Math.min(1, turn * 3)) || 0.0001 });
+      // Finish a turn before speeding up again.
+      const pace = Math.abs(turn) > 0.3 || bend > 0.9 ? 4.5 : bend > 0.45 ? 7 : bend > 0.2 ? 13 : 40;
+      const speed = Math.min(line[k]!.speed, pace);
+      const curvature = (2 * Math.sin(turn)) / distance(session.p, aim);
+      const steering = clamp(curvature / sharpestCurvature(session.speed), -1, 1);
+      session.advance(1 / 30, { up: session.speed < speed, down: false, brake: session.speed > speed + 1.5, steering: steering || 0.0001 });
       assert.ok(!session.finished, `at ${k} on ${session.currentRoad.name}`);
       const now = net.height!(session.p, session.currentRoad);
       assert.ok(Math.abs(now - height) < 0.4, `a jump of ${now - height} on ${session.currentRoad.name}`);
