@@ -49,6 +49,7 @@ import { mouseLook } from "./mouseLook.ts";
 import { observationCue } from "#core/algorithms/assessment/observation.ts";
 import type { PlacedSign } from "#core/regensburg/signPlan.ts";
 import { driveKeyboard } from "./keyboard.ts";
+import { lookGuide } from "./lookGuide.ts";
 import { showReport } from "./report.ts";
 
 const el = (id: string) => document.getElementById(id)!;
@@ -74,6 +75,7 @@ const scene = await createScene(
 const guide = roadGuide(model);
 const keys = new Set<string>();
 const keyboard = driveKeyboard();
+const showLookGuide = lookGuide(el("look-guide"));
 const radar = (el("radar") as HTMLCanvasElement).getContext("2d")!;
 const byRoad = new Map(city.roads.map((r) => [r.id, r]));
 let session: DrivingSession,
@@ -529,6 +531,9 @@ function display(frame?: Frame) {
     options.feedback || !!frame,
   );
   if (look.textContent !== observation) look.textContent = observation;
+  showLookGuide(
+    frame || !options.feedback || finished ? undefined : examiner.lookGuide,
+  );
   if (hint && !frame) {
     const q = scene.signs
       .filter((q) => {

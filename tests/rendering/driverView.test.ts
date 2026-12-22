@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as T from "three";
 import { driverCabin, headTurn } from "#web/rendering/driverView.ts";
 import { pan, mouseView, type Look } from "#core/algorithms/driving/look.ts";
+import { guideText } from "#web/pages/drive/lookGuide.ts";
 import { cityDrive } from "../fixtures/cityDrive.ts";
 import { viewFor } from "#core/algorithms/assessment/examiner.ts";
 import { observationCue } from "#core/algorithms/assessment/observation.ts";
@@ -221,4 +222,47 @@ test("one continuous mouse pan records mirror and shoulder separately before tur
       );
     }
   }
+});
+
+test("no level angle between a mirror and the side window is ignored", () => {
+  for (const side of [-1, 1])
+    for (let angle = 65; angle <= 125; angle++)
+      for (const pitch of [-0.2, 0]) {
+        const yaw = (side * angle * Math.PI) / 180;
+        assert.notEqual(mouseView({ yaw, pitch }), "chase", yaw + " " + pitch);
+      }
+  assert.equal(mouseView({ yaw: -1.45, pitch: -0.5 }), "leftShoulder");
+});
+
+test("the guide names the missing look, counts down and asks again when it is too old", () => {
+  let look: Look | undefined;
+  const { session, examiner, pose } = cityDrive(() => look);
+  const wait = (seconds: number) => {
+    for (let t = 0; t < seconds - 1e-6; t += 0.1) pose([3.3, 60], 0, 0);
+  };
+  const guide = () => examiner.lookGuide;
+  wait(0.2);
+  assert.equal(guide(), undefined);
+  session.signal(-1);
+  wait(0.2);
+  assert.deepEqual(guide(), {
+    side: -1,
+    mirror: "missing",
+    shoulder: "missing",
+  });
+  look = { yaw: -1.14, pitch: -0.1 };
+  wait(0.3);
+  assert.equal(guideText(guide()!).left, undefined);
+  look = { yaw: -1.5, pitch: 0 };
+  wait(0.4);
+  look = { yaw: 0, pitch: 0 };
+  wait(0.1);
+  const ready = guideText(guide()!);
+  assert.ok(ready.left! > 4 && ready.left! < 5);
+  wait(2);
+  assert.ok(guideText(guide()!).left! < ready.left! - 1.8);
+  wait(4);
+  assert.equal(guide()!.shoulder, "expired");
+  session.signal(-1);
+  assert.equal(guide(), undefined);
 });

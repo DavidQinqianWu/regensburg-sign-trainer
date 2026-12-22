@@ -139,6 +139,46 @@ header {
 #look:empty {
   display: none;
 }
+#look-guide {
+  top: calc(16% + 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 12px 18px;
+  pointer-events: none;
+  font-size: 15px;
+  width: max-content;
+  max-width: 80vw;
+}
+#look-guide[hidden] {
+  display: none;
+}
+#look-guide ol {
+  margin: 0;
+  padding-left: 20px;
+  line-height: 1.7;
+}
+#look-guide .done {
+  color: #59ffc5;
+}
+#look-guide p {
+  margin: 6px 0;
+  font-weight: 600;
+  color: #ffcc72;
+}
+#look-guide.ready p {
+  color: #59ffc5;
+}
+#look-guide div {
+  height: 5px;
+  border-radius: 3px;
+  background: #ffffff26;
+  overflow: hidden;
+}
+#look-guide i {
+  display: block;
+  height: 100%;
+  background: #59ffc5;
+}
 #tools button:hover,
 .help button:hover,
 #overlay button:hover {

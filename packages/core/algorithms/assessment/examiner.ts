@@ -27,7 +27,7 @@ import { priorityRule, signedLimit } from "../roads/roadRules.ts";
 import { createOneWayCheck } from "./oneWayCheck.ts";
 import { createLaneDiscipline } from "./laneDiscipline.ts";
 import { mouseView, type Look } from "../driving/look.ts";
-import { checkObservation } from "./observation.ts";
+import { checkObservation, observed } from "./observation.ts";
 
 export type View = TimingFrame["view"];
 export const views: Record<string, View> = {
@@ -144,6 +144,9 @@ export function createExaminer(
   const findings: Finding[] = [],
     frames: Frame[] = [];
   let firstUnusedFrame = 0;
+  // The turn this signal announced has been judged.
+  let signalUsed = false;
+  let lastTurnPlace: { label: string; travel: number; yaw: number } | undefined;
   const checkOneWay = createOneWayCheck(session.net);
   const discipline =
     session.free &&
@@ -210,10 +213,20 @@ export function createExaminer(
       log,
     );
     firstUnusedFrame = frames.length;
+    signalUsed = true;
   }
   session.onTurn = (side, label, signalValid) => {
     if (session.time - lastTurn < 1) return;
+    // Turning across a divided road meets two mapped junctions in one go.
+    // The driver looks once for the whole turn.
+    const same =
+      lastTurnPlace?.label === label &&
+      label !== "驶出环岛" &&
+      session.travel - lastTurnPlace.travel < 25 &&
+      Math.abs(delta(session.yaw, lastTurnPlace.yaw)) < Math.PI / 4;
+    lastTurnPlace = { label, travel: session.travel, yaw: session.yaw };
     lastTurn = session.time;
+    if (same) return;
     observation(side, label, signalValid);
   };
   session.onError = (text) => {
@@ -563,6 +576,7 @@ export function createExaminer(
     }
     previous = edge;
     previousFront = front;
+    if (indicator !== lastSignal) signalUsed = false;
     lastSignal = indicator;
     while (priorityIndex < sim.priorityEvents.length) {
       const { result, basis, time, p, road } =
@@ -629,6 +643,21 @@ export function createExaminer(
     frames,
     findings,
     clearCrossings,
+    // The looks still needed before the turn or lane change being signalled.
+    get lookGuide() {
+      const side = session.indicator;
+      if (!side || signalUsed || session.speed < 0) return;
+      return {
+        side,
+        ...observed(
+          frames,
+          firstUnusedFrame,
+          session.time,
+          session.yaw,
+          side,
+        ),
+      };
+    },
     get overLimit() {
       return overLimit;
     },

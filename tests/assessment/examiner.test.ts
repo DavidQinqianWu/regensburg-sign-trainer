@@ -272,8 +272,8 @@ test("a left turn rejects expired observations and distinguishes a wrong or canc
     if (cancelled) session.signal(-1);
     sample(7, 0, { x: -7, yaw: -Math.PI / 2 });
     assert.deepEqual(errors(), [
-      "左转前缺少后视镜观察",
-      "左转前缺少过肩观察",
+      "左转前后视镜观察已过期",
+      "左转前过肩观察已过期",
       cancelled ? "左转时未保持正确转向灯" : "左转前打错了方向灯",
     ]);
   }
