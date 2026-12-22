@@ -68,5 +68,5 @@ await writeFile("public/surroundings.json", text);
 console.log({
   timestamp: source.timestamp,
   megabytes: (text.length / 1e6).toFixed(1),
-  ...Object.fromEntries(Object.entries(source).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, v.length])),
+  ...Object.fromEntries(Object.entries(source).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k, (v as unknown[]).length])),
 });

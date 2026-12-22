@@ -10,6 +10,7 @@ import { createRoadMesher } from "./roadMesh.ts";
 import { createSurface } from "./surface.ts";
 import type { SurroundingsSource } from "./surroundings.ts";
 import { unpackTerrain } from "./terrain.ts";
+import type { TreesSource } from "./trees.ts";
 
 // Motor traffic starts on ordinary public streets, not in yards or tunnels
 // under buildings, where a car appearing out of nowhere would look odd.
@@ -32,8 +33,12 @@ async function optional<A>(name: string, request: typeof fetch) {
 }
 export const loadLandscape = (request: typeof fetch = fetch) => optional<LandscapeSource>("landscape.json", request);
 export async function loadSurroundings(request: typeof fetch = fetch) {
-  const [source, lod2] = await Promise.all([optional<SurroundingsSource>("surroundings.json", request), optional<Lod2Source>("lod2.json", request)]);
-  return source && withModels(source, lod2);
+  const [source, lod2, trees] = await Promise.all([
+    optional<SurroundingsSource>("surroundings.json", request),
+    optional<Lod2Source>("lod2.json", request),
+    optional<TreesSource>("trees.json", request),
+  ]);
+  return source && { ...withModels(source, lod2), ...(trees?.tiles?.length && { measured: trees }) };
 }
 
 export function openRegensburg(file: RegensburgFile) {

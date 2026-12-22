@@ -1,4 +1,5 @@
 import type { Point, Tags } from "../data/roads.ts";
+import type { TreesSource } from "./trees.ts";
 
 // What stands beside the road: OpenStreetMap outlines and positions.
 // Heights and colours are only partly mapped, so the rest is estimated.
@@ -25,6 +26,7 @@ export type SurroundingsSource = {
   woods: number[][];
   walls: [kind: number, line: number[]][];
   landmarks: [kind: number, name: string, x: number, z: number][];
+  measured?: TreesSource; // Replaces trees, rows and woods on its tiles.
 };
 
 // Decimetres, every point relative to the one before.
