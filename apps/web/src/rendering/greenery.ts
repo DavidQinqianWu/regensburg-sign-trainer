@@ -254,6 +254,53 @@ function leafyGeometry(shape: "round" | "tall" | "bush", seed: number) {
   return g;
 }
 
+// The same for spruces: drooping boughs in rings around a dark cone.
+function coniferGeometry(seed: number) {
+  const { clear, radius } = treeShapes.conifer;
+  const next = random(seed);
+  const plain = treeGeometry("conifer", seed);
+  const [position, normal, color, uv] = ["position", "normal", "color", "uv"].map((name) => [...plain.getAttribute(name).array]) as [number[], number[], number[], number[]];
+  // The skirts shrink into the shade behind the boughs, the trunk stays.
+  for (let k = 0; k < position.length; k += 3) {
+    uv[(k / 3) * 2] = uv[(k / 3) * 2 + 1] = 0.02;
+    if (Math.hypot(position[k]!, position[k + 2]!) < 0.02 && position[k + 1]! < clear + 0.12) continue;
+    for (const c of [0, 2]) position[k + c]! *= 0.72;
+    for (const c of [0, 1, 2]) color[k + c]! *= 0.4;
+  }
+  const leaf = new T.Color(leaves.conifer);
+  const [v, out, side, up] = Array.from({ length: 4 }, () => new T.Vector3()) as [T.Vector3, T.Vector3, T.Vector3, T.Vector3];
+  const rings = 8;
+  for (let t = 0; t < rings; t++) {
+    const share = (t + 0.25) / rings;
+    const count = Math.round(4 + 9 * (1 - share));
+    for (let k = 0; k < count; k++) {
+      const a = ((k + 0.6 * next() + (t % 2) * 0.5) / count) * 2 * Math.PI;
+      const size = radius * (0.2 + 0.24 * (1 - share)) * (0.85 + 0.3 * next());
+      const away = Math.max(0, radius * (1 - share) * (0.8 + 0.2 * next()) - size * 0.6);
+      const y = clear + (1 - clear) * share + 0.03 * next();
+      out.set(Math.cos(a), 0, Math.sin(a));
+      side.set(-out.z, 0.3 * (next() - 0.5), out.x);
+      // Boughs hang down towards their ends.
+      up.copy(out).multiplyScalar(0.75).setY(-0.65 - 0.3 * next()).normalize();
+      const shade = (0.62 + 0.5 * share) * (0.8 + 0.35 * next());
+      for (const [s, q] of [[-1, -1], [1, -1], [1, 1], [1, 1], [-1, 1], [-1, -1]] as const) {
+        v.copy(out).multiplyScalar(away).setY(Math.min(y, 1 - size)).addScaledVector(side, s * size).addScaledVector(up, q * size);
+        position.push(v.x, v.y, v.z);
+        normal.push(out.x * 0.8, 0.6, out.z * 0.8);
+        const light = shade * (q > 0 ? 1.12 : 0.7);
+        color.push(leaf.r * light, leaf.g * light, leaf.b * light);
+        uv.push(0.52 + s * 0.46, 0.52 + q * 0.46);
+      }
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+  g.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(color, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
 // Twigs that stand out of a hedge, for one piece of length, height and width 1.
 function hedgeGeometry(seed: number) {
   const next = random(seed);
@@ -417,7 +464,7 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
   twigs.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
   };
-  const close: Partial<Record<TreeShape, T.BufferGeometry>> = { round: leafyGeometry("round", 3), tall: leafyGeometry("tall", 4), bush: leafyGeometry("bush", 6) };
+  const close: Partial<Record<TreeShape, T.BufferGeometry>> = { round: leafyGeometry("round", 3), tall: leafyGeometry("tall", 4), bush: leafyGeometry("bush", 6), conifer: coniferGeometry(33) };
   const fringe = hedgeGeometry(8);
   const names = Object.keys(treeShapes) as TreeShape[];
   // Shared by all tiles, so a tile frees only its own instance data.
@@ -470,7 +517,8 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
     lod.position.set(tileSize / 2, box.min.y, tileSize / 2);
     for (const part of [near, m]) part.position.copy(lod.position).negate();
     lod.addLevel(near, 0);
-    lod.addLevel(m, 230, 0.05);
+    // There are many bushes, and they are small.
+    lod.addLevel(m, shape === "bush" ? 140 : 230, 0.05);
     return lod;
   }
 

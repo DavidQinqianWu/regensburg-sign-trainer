@@ -52,6 +52,8 @@ const woodSpacing = 6.5;
 // Trees this close to the edge of a wood or to a road form its visible face.
 const face = 13;
 const roadView = 22;
+// Measured trees are fewer and stand in gardens, where more of them are seen.
+const gardenView = 32;
 
 // Always the same number for the same place.
 export function hash(x: number, z: number, salt = 0) {
@@ -269,7 +271,7 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
   function shapeMeasured(t: MeasuredTree, p: Point, found: Exclude<ReturnType<typeof inspect>, string>): Tree | undefined {
     let { height, radius } = t;
     const r = (salt: number) => hash(t.x, t.z, salt);
-    const seen = found.gap < roadView;
+    const seen = Math.min(found.gap, found.deck) < gardenView;
     const place = { p, y: found.y, yaw: r(4) * 2 * Math.PI, tone: r(5), colour: colours[t.colour], origin: "measured" as const };
     if (found.house < 6) radius = Math.min(radius, Math.max(1, found.house + 0.7));
     radius = Math.min(radius, 7.5, found.deck);
@@ -328,7 +330,7 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
         if (bush && hedges.at(...p).some((w) => gapTo(...p, w.a, w.b) < 0.9)) continue;
         const near = roadside(...p).gap;
         // Out of sight half of them are enough.
-        if ((t.deep || bush) && near > roadView * 1.5 && hash(...p, 9) < 0.5) continue;
+        if ((t.deep || bush) && near > gardenView && hash(...p, 9) < 0.5) continue;
         const margin = bush ? 0.35 : 0.45;
         let place = p;
         let found = inspect(at, ...p, margin);
@@ -336,7 +338,7 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
         // Crowns hang over the street. The trunk stands beside it, somewhere
         // below the crown.
         const step = bush ? 0.4 : 0.7;
-        for (let ring = 1; ring * step <= Math.max(1.6, t.radius) && typeof found === "string"; ring++)
+        for (let ring = 1; ring * step <= Math.max(bush ? 2.4 : 1.6, t.radius) && typeof found === "string"; ring++)
           for (let k = 0; k < 12 && typeof found === "string"; k++) {
             place = [p[0] + Math.cos((k * Math.PI) / 6) * ring * step, p[1] + Math.sin((k * Math.PI) / 6) * ring * step];
             found = inspect(at, ...place, margin);
