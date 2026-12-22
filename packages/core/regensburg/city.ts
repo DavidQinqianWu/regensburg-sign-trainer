@@ -4,6 +4,7 @@ import type { DirectedEdge } from "../algorithms/roads/routing.ts";
 import type { MapData } from "../data/roads.ts";
 import type { Traffic } from "../data/traffic.ts";
 import type { RegensburgFile } from "./build.ts";
+import type { LandscapeSource } from "./landscape.ts";
 import { createRoadMesher } from "./roadMesh.ts";
 import { createSurface } from "./surface.ts";
 import type { SurroundingsSource } from "./surroundings.ts";
@@ -20,14 +21,16 @@ export async function loadRegensburg(request: typeof fetch = fetch) {
 }
 
 // Scenery only. Without it the roads still work, so a failure is no error.
-export async function loadSurroundings(request: typeof fetch = fetch) {
+async function optional<A>(name: string, request: typeof fetch) {
   try {
-    const response = await request("surroundings.json");
-    return response.ok ? ((await response.json()) as SurroundingsSource) : undefined;
+    const response = await request(name);
+    return response.ok ? ((await response.json()) as A) : undefined;
   } catch {
     return undefined;
   }
 }
+export const loadSurroundings = (request: typeof fetch = fetch) => optional<SurroundingsSource>("surroundings.json", request);
+export const loadLandscape = (request: typeof fetch = fetch) => optional<LandscapeSource>("landscape.json", request);
 
 export function openRegensburg(file: RegensburgFile) {
   const { roads, signs, observations, lamps, version } = file;
