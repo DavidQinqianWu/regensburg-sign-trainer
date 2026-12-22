@@ -23,6 +23,7 @@
     "data:validate": "node scripts/check/validate-city.ts",
     "data:inference": "node scripts/check/inference.ts",
     "data:roadside": "node scripts/import/roadside.ts",
+    "data:surroundings": "node scripts/import/surroundings.ts",
     "data:regensburg": "node scripts/build/regensburg.ts",
     "data:practice": "node scripts/build/practice.ts",
     "preview": "vite preview",
