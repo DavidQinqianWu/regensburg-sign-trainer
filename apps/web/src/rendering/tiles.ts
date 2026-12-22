@@ -13,6 +13,8 @@ import { createBuildings } from "./buildings.ts";
 import { createGreenery } from "./greenery.ts";
 import { signalPoles, type NamePlan } from "#core/regensburg/nameSigns.ts";
 import { createNameBoards } from "./nameBoards.ts";
+import { createGroundPhotos } from "./groundPhotos.ts";
+import type { GroundIndex } from "#core/regensburg/groundPhoto.ts";
 import type { TileLayer } from "./tileLayer.ts";
 import type { SignAtlas } from "./signAtlas.ts";
 
@@ -111,7 +113,7 @@ function plot(x: number, z: number) {
 type Lamp = { mesh: T.InstancedMesh; first: number; clock?: (t: number) => number; shown: number };
 type Tile = { group: T.Group; lamps: Lamp[]; signs: PlacedSign[] };
 
-export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, cycle: SignalCycle, surroundings?: SurroundingsSource, names?: NamePlan) {
+export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, cycle: SignalCycle, surroundings?: SurroundingsSource, names?: NamePlan, aerial?: GroundIndex) {
   const { city, net, terrain, traffic, surface, mesher } = map;
   const key = (i: number, j: number) => i + ":" + j;
   const keyOf = ([x, z]: Point) => key(Math.floor(x / tileSize), Math.floor(z / tileSize));
@@ -140,6 +142,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
   const hardware = new T.MeshLambertMaterial();
   const bulb = new T.MeshBasicMaterial({ toneMapped: false });
 
+  const photos = aerial && createGroundPhotos(aerial, { land, solid }, surroundings?.buildings);
   const scenery: TileLayer[] = surroundings
     ? [createBuildings, createGreenery].map((create) => create(map, surroundings))
     : [];
@@ -187,20 +190,30 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
     group.position.set(ox, 0, oz);
     const data = mesher.build(i, j);
     const { layers, ground } = data;
+    photos?.mark(i, j, data);
 
-    const positions: number[] = [],
-      tint: number[] = [];
+    // Banks beside the road take the photo of the tile that they lie on.
+    const sheets = new Map<T.Material, { positions: number[]; tint: number[] }>([[solid, { positions: [], tint: [] }]]);
+    function sheet(values: number[], k: number) {
+      const middle = (n: number) => Math.floor((values[k + n]! + values[k + n + 3]! + values[k + n + 6]!) / 3 / tileSize);
+      const material = photos?.materialAt("solid", key(i, j), middle(0), middle(2)) ?? solid;
+      if (!sheets.has(material)) sheets.set(material, { positions: [], tint: [] });
+      return sheets.get(material)!;
+    }
     for (const [name, hex] of Object.entries(colours) as [keyof typeof colours, number][]) {
       const values = layers[name];
       colour.set(hex);
+      let { positions, tint } = sheets.get(solid)!;
       for (let k = 0; k < values.length; k += 3) {
+        if (photos && name === "verge" && k % 9 === 0) ({ positions, tint } = sheet(values, k));
         positions.push(values[k]! - ox, values[k + 1]!, values[k + 2]! - oz);
         if (name === "verge" && paved) colour.set(hex).lerp(cobbles, paved([values[k]!, values[k + 2]!]));
         tint.push(colour.r, colour.g, colour.b);
       }
     }
-    if (positions.length) {
-      const m = mesh(positions, solid, tint);
+    for (const [material, { positions, tint }] of sheets) {
+      if (!positions.length) continue;
+      const m = mesh(positions, material, tint);
       m.geometry.computeVertexNormals();
       group.add(m);
     }
@@ -224,7 +237,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
         colors.push(colour.r, colour.g, colour.b);
       }
       shift(ground.positions, ox, oz);
-      const m = mesh(ground.positions, land, colors, 9);
+      const m = mesh(ground.positions, photos?.materialAt("land", key(i, j), i, j) ?? land, colors, 9);
       m.geometry.setIndex(ground.index);
       m.geometry.computeVertexNormals();
       group.add(m);
@@ -415,6 +428,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
           const [a, b] = k.split(":").map(Number) as [number, number];
           if (Math.hypot(a - i, b - j) * tileSize < viewRadius + tileSize * 1.5) continue;
           drop(tile);
+          photos?.release(k);
           tiles.delete(k);
         }
       queue = [...wanted]
@@ -430,8 +444,9 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
       built = true;
       if (!everything) break;
     }
+    if (everything || !built) photos?.settle(everything);
     if (built || !visible.length) visible = [...tiles.values()].flatMap((t) => t.signs);
-    return built;
+    return photos?.news() || built;
   }
   // An approach without a clock stays dark. A lasting red would suggest a
   // working signal and leave drivers waiting for ever.
