@@ -23,7 +23,7 @@ function rings(parts: Point[][]) {
   }
   return closed;
 }
-const outlines = (e: Element) =>
+export const outlines = (e: Element) =>
   e.geometry
     ? rings([e.geometry.map(point)])
     : rings((e.members ?? []).filter((m) => m.role !== "inner" && m.geometry).map((m) => m.geometry!.map(point)));
