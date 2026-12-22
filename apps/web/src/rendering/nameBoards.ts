@@ -1,8 +1,7 @@
 import * as T from "three";
-import type { Regensburg } from "#core/regensburg/city.ts";
-import { createNamePlan, plateHeight, type NameBoard, type NamePole } from "#core/regensburg/nameSigns.ts";
+import { type NamePlan, plateHeight, type NameBoard, type NamePole } from "#core/regensburg/nameSigns.ts";
 import { tileSize } from "#core/regensburg/roadMesh.ts";
-import type { LandmarkKind, SurroundingsSource } from "#core/regensburg/surroundings.ts";
+import type { LandmarkKind } from "#core/regensburg/surroundings.ts";
 import type { TileLayer } from "./tileLayer.ts";
 
 // Street name signs and boards with the names of well-known places. A tile
@@ -183,8 +182,7 @@ const unit = new T.BoxGeometry();
 const steel = 0x8e979b,
   frame = 0x59616a;
 
-export function createNameBoards(map: Regensburg, source: SurroundingsSource): TileLayer {
-  const plan = createNamePlan(map, source);
+export function createNameBoards(plan: NamePlan): TileLayer {
   const hardware = new T.MeshLambertMaterial();
   const matrix = new T.Matrix4(),
     turn = new T.Quaternion(),

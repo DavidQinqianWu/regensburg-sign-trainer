@@ -68,6 +68,7 @@ import {
   turnSpeed,
 } from "./trafficPriority.ts";
 import type { TimingFrame } from "../assessment/timing.ts";
+import { busStops, dwellOf, pullOutSignal, signalLead, type BusState, type BusStop } from "./busStops.ts";
 
 type Model = ReturnType<typeof approachMap>;
 type Options = {
@@ -80,6 +81,7 @@ type Options = {
   open?: {
     height: (p: Point, road: Road) => number;
     paved?: (p: Point, road?: Road) => boolean;
+    stops?: BusStop[];
   };
 };
 type Ego = {
@@ -103,6 +105,7 @@ export type Actor = {
   indicator: number;
   signalSince?: number;
   way?: number; // Road below the vehicle, for its height.
+  atStop?: boolean; // A bus with open doors at its stop.
 };
 export type TrafficEvent = {
   time: number;
@@ -132,6 +135,7 @@ type Mobile = Actor & {
   track?: boolean;
   background?: boolean;
   y?: number;
+  bus?: BusState;
   yielding?: number; // Since when it waits for traffic from the right.
 };
 // Far away from everything. Stands in for a player on another level.
@@ -202,6 +206,7 @@ export function createTrafficSimulation(
     practice && density ? trafficSources(model.graph.edges, options.seed) : [];
   const ring = model.roads.find((r) => r.roundabout);
   const { open } = options;
+  const stops = busStops(open?.stops);
   const playerOnRing = ring && ringDistances(ring);
   const circuits = new Map<Road, ReturnType<typeof ringDistances>>();
   if (open)
@@ -374,6 +379,7 @@ export function createTrafficSimulation(
           ? 0
           : indicatorAt(path, at, half),
       braking: false,
+      ...(kind === "bus" && open?.stops && { bus: { served: new WeakSet(), pull: 0 } }),
     };
     actors.push(actor);
     return actor;
@@ -530,7 +536,10 @@ export function createTrafficSimulation(
         )
       )
         continue;
-      const car = add(ego, "car", path, 0);
+      // Buses run where the map has stops, one or two at a time.
+      const buses = actors.filter((a) => a.kind === "bus").length;
+      const kind = buses < (density > 1 ? 2 : 1) && stops.serves(path) ? "bus" : "car";
+      const car = add(ego, kind, path, 0);
       if (!car) continue;
       car.background = true;
       if (!initial) car.speed = roadSpeed(car, path[0]!);
@@ -877,6 +886,39 @@ export function createTrafficSimulation(
       Math.abs(q.right) < roadWidth(leg.edge.road) + 6
     );
   };
+  // Signal right, stand at the sign, signal left, then pull out.
+  function callAtStop(a: Mobile, bus: BusState, ego: Ego) {
+    const front = a.at + footprint[a.kind].length / 2;
+    const halt = stops.next(a.path, front, bus);
+    const result: { gap: number; signal?: number } = { gap: Infinity };
+    if (bus.leaving !== undefined) {
+      if (a.at - bus.leaving < 9) result.signal = -1;
+      else bus.leaving = undefined;
+    }
+    a.atStop = false;
+    bus.halt = undefined;
+    if (!halt) return result;
+    const wait = halt.at - front;
+    if (wait < 16) bus.halt = halt.stop;
+    if (wait < signalLead) result.signal = 1;
+    result.gap = Math.max(0, wait);
+    if (wait > 0.4 || a.speed > 0.05) return result;
+    a.atStop = true;
+    bus.since ??= ego.time;
+    const left = bus.since + dwellOf(a.id) - ego.time;
+    if (left < pullOutSignal) result.signal = -1;
+    if (left > 0) return result;
+    // Others have to let a bus out, but it never cuts in front of a car
+    // that is already beside it.
+    const beside = local(ego.p, a.p, a.yaw);
+    if (Math.abs(beside.ahead) < 13 && Math.abs(beside.right) < 5 && Math.abs(ego.speed) > 0.5) return result;
+    bus.served.add(halt.stop);
+    bus.since = undefined;
+    bus.leaving = a.at;
+    bus.last = { name: halt.stop.name, at: halt.at };
+    a.atStop = false;
+    return { gap: Infinity, signal: -1 };
+  }
   function driveActor(
     a: Mobile,
     ego: Ego,
@@ -900,6 +942,7 @@ export function createTrafficSimulation(
     const heavy = motor && a.kind !== "car";
     let target = ego.time < a.depart ? 0 : a.cruise;
     let gap = Infinity;
+    let signalling: number | undefined;
     if (a.track) {
       // Do not ride through vehicles that are already blocking the crossing.
       function stopBefore(
@@ -946,6 +989,11 @@ export function createTrafficSimulation(
       if (motor && tail.terminal)
         gap = Math.min(gap, tail.end - a.at - half - 0.55);
       if (motor) target = Math.min(target, roadSpeed(a, leg));
+      if (a.bus) {
+        const halted = callAtStop(a, a.bus, ego);
+        gap = Math.min(gap, halted.gap);
+        signalling = halted.signal;
+      }
       if (
         motor &&
         garden &&
@@ -1216,13 +1264,20 @@ export function createTrafficSimulation(
       if (distance(ego.p, a.p) > 70) return false;
     }
     if (at >= last) return false;
-    const p = position(a.path, at);
+    let p = position(a.path, at);
     // A long chassis spans several path segments during a turn.
     const reach = heavy ? size.length * 0.32 : 0.6;
     const yaw = bearing(
       heavy ? position(a.path, Math.max(at - reach, a.path[0]!.start)) : p,
       position(a.path, Math.min(at + reach, a.path.at(-1)!.end)),
     );
+    if (a.bus) {
+      const { bus } = a;
+      const halt = bus.halt && stops.next(a.path, at + half, bus);
+      const aim = halt?.pull ?? 0;
+      bus.pull += clamp(aim - bus.pull, -0.08 * a.speed * dt, 0.08 * a.speed * dt);
+      p = move(p, yaw, 0, bus.pull);
+    }
     // At tight bends a vehicle can sweep into a different lane even when
     // its centre line is clear. Never advance through another vehicle.
     if (
@@ -1243,7 +1298,7 @@ export function createTrafficSimulation(
       return true;
     }
     if (motor) {
-      const signal = indicatorAt(a.path, at, half);
+      const signal = signalling ?? indicatorAt(a.path, at, half);
       if (signal !== a.indicator) a.signalSince = ego.time;
       a.indicator = signal;
     }
@@ -1443,6 +1498,7 @@ export function createTrafficSimulation(
       indicator,
       signalSince,
       way,
+      atStop,
     } of actors)
       visible.push({
         id,
@@ -1456,6 +1512,7 @@ export function createTrafficSimulation(
         indicator,
         signalSince,
         ...(open && { way }),
+        ...(atStop && { atStop }),
       });
     context.clearSeconds =
       context.known && !context.conflict && !context.blocked

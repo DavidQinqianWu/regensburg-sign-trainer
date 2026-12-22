@@ -148,6 +148,144 @@ function treeGeometry(shape: TreeShape, seed: number) {
   return g;
 }
 
+// Close up a crown is made of leafy twigs around a dark core. Each twig is a
+// flat card with holes, lit like the part of the crown that it belongs to.
+function leafyGeometry(shape: "round" | "tall", seed: number) {
+  const { clear, radius } = treeShapes[shape];
+  const next = random(seed);
+  const position: number[] = [],
+    normal: number[] = [],
+    color: number[] = [],
+    uv: number[] = [];
+  const crown = 1 - clear;
+  const leaf = new T.Color(leaves[shape]);
+  const middle = new T.Vector3(0, clear + crown * 0.45, 0);
+  const [v, n, side, up, out] = Array.from({ length: 5 }, () => new T.Vector3()) as [T.Vector3, T.Vector3, T.Vector3, T.Vector3, T.Vector3];
+  const vertex = (p: T.Vector3, m: T.Vector3, shade: number, tone: T.Color, s: number, t: number) => {
+    position.push(p.x, p.y, p.z);
+    normal.push(m.x, m.y, m.z);
+    color.push(tone.r * shade, tone.g * shade, tone.b * shade);
+    uv.push(s, t);
+  };
+  // Lower left of the picture is solid, for wood and the core.
+  const solid = 0.02;
+  function limb(a: T.Vector3, b: T.Vector3, ra: number, rb: number, sides: number, dark: number) {
+    const axis = new T.Vector3().subVectors(b, a).normalize();
+    const p = new T.Vector3(1, 0, 0.3).cross(axis).normalize(),
+      q = new T.Vector3().crossVectors(axis, p);
+    const at = (k: number, end: boolean) => {
+      const t = (k / sides) * 2 * Math.PI;
+      n.copy(p).multiplyScalar(Math.cos(t)).addScaledVector(q, Math.sin(t));
+      v.copy(end ? b : a).addScaledVector(n, end ? rb : ra);
+      vertex(v, n, (end ? 0.6 : 0.95) * dark, bark, solid, solid);
+    };
+    for (let k = 0; k < sides; k++) at(k, false), at(k + 1, false), at(k, true), at(k, true), at(k + 1, false), at(k + 1, true);
+  }
+  const thick = shape === "round" ? 0.0135 : 0.0115;
+  const fork = new T.Vector3(0.004, clear + crown * 0.16, 0);
+  limb(new T.Vector3(0, -0.06, 0), fork, thick * 1.15, thick * 0.75, 7, 1);
+  const lobes: { at: T.Vector3; r: number }[] = [];
+  const count = shape === "round" ? 6 : 5;
+  for (let k = 0; k < count; k++) {
+    const a = ((k + 0.5 * next()) / count) * 2 * Math.PI;
+    const away = radius * (0.42 + 0.16 * next());
+    lobes.push({ at: new T.Vector3(Math.cos(a) * away, clear + crown * (0.26 + 0.3 * next()), Math.sin(a) * away), r: radius * (0.44 + 0.1 * next()) });
+  }
+  lobes.push({ at: new T.Vector3(0.02, clear + crown * 0.68, -0.02), r: radius * 0.56 }, { at: new T.Vector3(-0.02, clear + crown * 0.42, 0.02), r: radius * 0.62 });
+  for (const { at } of lobes) limb(fork, at, thick * 0.55, thick * 0.12, 4, 0.8);
+  const stretch = Math.min(1.35, crown / (2 * radius));
+  const cards = shape === "round" ? 17 : 15;
+  for (const lobe of lobes) {
+    for (let k = 0; k < cards; k++) {
+      // Evenly spread directions on a sphere, slightly shaken.
+      const y = 1 - (2 * (k + 0.5)) / cards,
+        a = k * 2.399963 + next() * 0.7;
+      const flat = Math.sqrt(1 - y * y);
+      out.set(Math.cos(a) * flat, y, Math.sin(a) * flat);
+      const reach = lobe.r * (0.66 + 0.3 * next());
+      v.copy(out).multiplyScalar(reach);
+      v.y *= stretch;
+      v.add(lobe.at);
+      const size = radius * (0.27 + 0.12 * next());
+      const wide = Math.hypot(v.x, v.z);
+      if (wide > radius - size * 0.5) v.multiply(new T.Vector3((radius - size * 0.5) / wide, 1, (radius - size * 0.5) / wide));
+      v.y = T.MathUtils.clamp(v.y, clear + size * 0.45, 1 - size * 0.6);
+      const centre = v.clone();
+      n.copy(centre).sub(middle);
+      n.y *= (2 * radius) / crown;
+      const depth = T.MathUtils.clamp(n.length() / radius, 0, 1);
+      n.normalize().lerp(out, 0.35).normalize();
+      // Turn the card roughly outwards, so that few are seen edge-on.
+      const face = out.clone().add(new T.Vector3(next() - 0.5, next() - 0.5, next() - 0.5).multiplyScalar(1.5)).normalize();
+      side.set(next() - 0.5, next() - 0.5, next() - 0.5).cross(face).normalize();
+      up.crossVectors(face, side);
+      const high = (centre.y - clear) / crown;
+      const shade = (0.38 + 0.72 * T.MathUtils.smoothstep(high, -0.1, 0.8)) * (0.5 + 0.5 * depth) * (0.85 + 0.3 * next());
+      const tone = leaf.clone().offsetHSL((next() - 0.5) * 0.03, 0, 0);
+      const corner = (s: number, t: number) => {
+        v.copy(centre).addScaledVector(side, s * size).addScaledVector(up, t * size);
+        vertex(v, n, shade * (t > 0 ? 1.08 : 0.9), tone, 0.52 + s * 0.46, 0.52 + t * 0.46);
+      };
+      corner(-1, -1), corner(1, -1), corner(1, 1), corner(1, 1), corner(-1, 1), corner(-1, -1);
+    }
+    // The core closes the gaps with deep shade.
+    const core = new T.IcosahedronGeometry(lobe.r * 0.62, 0).getAttribute("position");
+    for (let k = 0; k < core.count; k++) {
+      v.fromBufferAttribute(core, k);
+      n.copy(v).normalize();
+      v.y *= stretch;
+      v.add(lobe.at);
+      vertex(v, n, 0.3, leaf, solid, solid);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+  g.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(color, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  return g;
+}
+
+// A bunch of leaves on a clear background.
+function twig() {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext("2d")!;
+  // Mipmaps blend with what is hidden, so it needs the colour of leaves.
+  c.fillStyle = "rgba(150,150,140,0.004)";
+  c.fillRect(0, 0, size, size);
+  const next = random(9);
+  for (let k = 0; k < 210; k++) {
+    const a = next() * 6.283,
+      away = size * 0.44 * Math.sqrt(next());
+    const light = Math.floor(135 + 85 * (k / 210) + 35 * next());
+    c.save();
+    c.translate(size / 2 + Math.cos(a) * away, size / 2 + Math.sin(a) * away);
+    c.rotate(a + (next() - 0.5) * 2.4);
+    c.fillStyle = `rgb(${light},${light},${Math.floor(light * 0.88)})`;
+    c.beginPath();
+    const l = 11 + 7 * next();
+    c.moveTo(-l, 0);
+    c.quadraticCurveTo(-l * 0.1, -l * 0.62, l, 0);
+    c.quadraticCurveTo(-l * 0.1, l * 0.62, -l, 0);
+    c.fill();
+    c.strokeStyle = `rgba(70,80,50,.35)`;
+    c.lineWidth = 1;
+    c.beginPath();
+    c.moveTo(-l, 0);
+    c.lineTo(l * 0.8, 0);
+    c.stroke();
+    c.restore();
+  }
+  c.fillStyle = "#d8d8d8";
+  c.fillRect(0, size - 14, 14, 14);
+  const texture = new T.CanvasTexture(canvas);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 // Light and dark flecks that read as foliage from a few metres away.
 function foliage() {
   const size = 128;
@@ -236,6 +374,12 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
   const texture = foliage();
   const leafy = new T.MeshLambertMaterial({ vertexColors: true, map: texture });
   const walls = new T.MeshLambertMaterial({ vertexColors: true, map: texture, side: T.DoubleSide });
+  const twigs = new T.MeshLambertMaterial({ vertexColors: true, map: twig(), alphaTest: 0.42, side: T.DoubleSide });
+  // Both sides of a card belong to the same part of the crown.
+  twigs.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
+  };
+  const close: Partial<Record<TreeShape, T.BufferGeometry>> = { round: leafyGeometry("round", 3), tall: leafyGeometry("tall", 4) };
   const names = Object.keys(treeShapes) as TreeShape[];
   // Shared by all tiles, so a tile frees only its own instance data.
   const shapes = Object.fromEntries(names.map((name, k) => [name, treeGeometry(name, 31 + k)])) as Record<TreeShape, T.BufferGeometry>;
@@ -263,7 +407,22 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
     m.boundingSphere = box.getBoundingSphere(new T.Sphere());
     m.castShadow = shape !== "simple";
     m.receiveShadow = false;
-    return m;
+    const leafyShape = close[shape];
+    if (!leafyShape) return m;
+    const near = new T.InstancedMesh(leafyShape, twigs, 0);
+    near.count = trees.length;
+    near.instanceMatrix = m.instanceMatrix;
+    near.instanceColor = m.instanceColor;
+    near.boundingBox = m.boundingBox;
+    near.boundingSphere = m.boundingSphere;
+    near.castShadow = true;
+    // Judged from the middle of the tile.
+    const lod = new T.LOD();
+    lod.position.set(tileSize / 2, box.min.y, tileSize / 2);
+    for (const part of [near, m]) part.position.copy(lod.position).negate();
+    lod.addLevel(near, 0);
+    lod.addLevel(m, 230, 0.05);
+    return lod;
   }
 
   return (group, i, j) => {

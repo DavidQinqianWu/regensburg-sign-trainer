@@ -4,7 +4,7 @@ A 3D driving trainer on the real road network of Regensburg and its surroundings
 
 - **Roads** follow OpenStreetMap node by node, with lanes, turn arrows, one-way rules and turn restrictions. Heights come from terrain tiles. Bridges and tunnels are solved from the crossings, since no surveyed deck heights are available.
 - **Signals** stand where OpenStreetMap maps them. Their timing is simulated.
-- **Signs** come from three sources, and every sign records which one: photo detections (Mapillary), OSM nodes, or inference from German traffic law. Inferred signs carry an orange band on the post. They can differ from the street.
+- **Signs** come from three sources, and every sign records which one: photo detections (Mapillary), OSM nodes, or inference from German traffic law. Inferred signs carry an orange band on the post. They can differ from the street. Posts that would stand on the estimated road surface move to its edge, or are left out if there is no room.
 - **Surroundings** give the streets a face: 37,000 building outlines, mapped trees and woods, street name signs, shops, churches and bus stops from OpenStreetMap. Wall colours, windows, shopfronts, bushes at wood edges and many building heights are invented. Buildings that touch the estimated road width are pushed back or trimmed.
 
 See the [project structure guide (中文)](docs/architecture.md) for where to add a model, change an algorithm or extend the API.

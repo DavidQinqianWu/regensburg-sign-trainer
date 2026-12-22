@@ -48,6 +48,8 @@ const ahead = (s: { x: number; z: number; ux: number; uz: number }, x: number, z
   (x - s.x) * s.ux + (z - s.z) * s.uz;
 const isRaised = (road: Road) => !!road.bridge;
 
+const hasShoulder = (road: Road) => road.kind === "motorway" || (road.kind === "trunk" && road.profile?.directionSource === "oneway");
+
 export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terrain, signalCrossings = new Set<number>(), separate: SeparatePath[] = []) {
   const arms = collectArms(roads);
   const lines = new Map<Road, Line>(roads.map((road) => [road, layout(road)]));
@@ -130,14 +132,26 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
     return h[k]! + (h[k + 1]! - h[k]!) * (u - k);
   }
 
-  function inFillet(x: number, z: number, y: number) {
+  // A cycle lane that follows the kerb around the corner is part of the road.
+  const lanesAround = new Map<Fillet, number>();
+  function laneAround(f: Fillet) {
+    let width = lanesAround.get(f);
+    if (width === undefined) {
+      width = cornerProfile(f.a, f.b).reduce((n, s) => n + (s.layer === "asphalt" ? s.width : 0), 0);
+      lanesAround.set(f, width);
+    }
+    return width;
+  }
+  // With a margin the corner reaches beyond its kerb, like any other edge.
+  function inFillet(x: number, z: number, y: number, margin = 0) {
     for (const f of cover.get(Math.floor(x / 20) + ":" + Math.floor(z / 20)) ?? []) {
       if (Math.abs(f.height - y) > levelGap) continue;
+      const beyond = margin && margin + laneAround(f);
       const d = Math.hypot(x - f.centre[0], z - f.centre[1]);
-      if (d <= f.radius) continue;
+      if (d <= f.radius - beyond) continue;
       const [p, q, r] = [f.corner, f.points[0]!, f.points.at(-1)!];
       const side = (a: Point, b: Point) => (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]);
-      const s = [side(p, q), side(q, r), side(r, p)];
+      const s = [side(p, q), side(r, p), d < f.radius && beyond ? 0 : side(q, r)];
       if (s.every((v) => v >= -0.02) || s.every((v) => v <= 0.02)) return true;
     }
     return false;
@@ -156,9 +170,9 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
 
   // Room to drive beyond the nominal width: rounded corners, tapers where a
   // lane begins, hard shoulders, and the disc in the middle of a junction.
-  function paved([x, z]: Point, road?: Road) {
+  function paved([x, z]: Point, road?: Road, margin = 0.3) {
     const y = surface.height([x, z], road);
-    if (inFillet(x, z, y)) return true;
+    if (inFillet(x, z, y, margin)) return true;
     const i = Math.floor(x / tileSize),
       j = Math.floor(z / tileSize);
     for (let u = i - 1; u <= i + 1; u++)
@@ -166,12 +180,13 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
         if (tiles.get(tileKey(u, v))?.discs.some((d) => Math.abs(d.y - y) < levelGap && Math.hypot(d.p[0] - x, d.p[1] - z) < d.r)) return true;
     return surface.near(x, z).some((s) => {
       const along = ahead(s, x, z);
-      if (along < 0 || along > s.length || Math.abs(heightOn(s, along) - y) > levelGap) return false;
+      // The outside of a bend lies between two segments.
+      if (along < -1.2 || along > s.length + 1.2 || Math.abs(heightOn(s, along) - y) > levelGap) return false;
       const line = lines.get(s.road)!;
       const across = (x - s.x) * -s.uz + (z - s.z) * s.ux;
       const lane = s.road.profile?.sides?.find((p) => p.lane && Math.sign(p.offset) === Math.sign(across));
-      const shoulder = s.road.kind === "motorway" && across > 0 ? 2.5 : (lane?.width ?? 0);
-      return Math.abs(across) < halfAt(line, line.stations[s.i]!.at + along) + shoulder + 0.3;
+      const shoulder = hasShoulder(s.road) ? (across > 0 ? 2.5 : 0.8) : (lane?.width ?? 0);
+      return Math.abs(across) < halfAt(line, line.stations[s.i]!.at + along) + shoulder + margin;
     });
   }
 
@@ -390,7 +405,7 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
     for (const line of tile?.roads ?? []) {
       const { road } = line;
       const motorway = road.kind === "motorway";
-      const shoulder = motorway || (road.kind === "trunk" && road.profile?.directionSource === "oneway") ? 2.5 : 0;
+      const shoulder = hasShoulder(road) ? 2.5 : 0;
       const plain = road.kind === "living_street";
       // Slices of at most 4 m, cut at every shape point.
       const cuts: number[] = [];

@@ -319,7 +319,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[]) 
     }
     if (deepest) return deepest;
     // The exact outline of the asphalt only matters near corners and tapers.
-    return (close > 1 || road?.refuges) && mesher.paved([x, z]) ? "corner" : undefined;
+    return (close > 1 || road?.refuges) && mesher.paved([x, z], undefined, 0) ? "corner" : undefined;
   }
   function samples(ring: readonly Point[], spacing: number) {
     const out: Point[] = [];

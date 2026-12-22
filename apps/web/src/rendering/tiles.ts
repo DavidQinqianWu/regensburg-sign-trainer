@@ -11,6 +11,7 @@ import { builtUp } from "#core/regensburg/density.ts";
 import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
 import { createBuildings } from "./buildings.ts";
 import { createGreenery } from "./greenery.ts";
+import { signalPoles, type NamePlan } from "#core/regensburg/nameSigns.ts";
 import { createNameBoards } from "./nameBoards.ts";
 import type { TileLayer } from "./tileLayer.ts";
 import type { SignAtlas } from "./signAtlas.ts";
@@ -19,16 +20,16 @@ import type { SignAtlas } from "./signAtlas.ts";
 export const viewRadius = 520;
 
 const colours: Record<Exclude<Layer, "water" | "paint">, number> = {
-  asphalt: 0x62676d,
+  asphalt: 0x5f6163,
   shared: 0xa3968a,
   paving: 0xb7b1a5,
-  cycle: 0xa65b4d,
+  cycle: 0x9a5a4d,
   kerb: 0xd6d2c6,
   gravel: 0x9b9583,
-  verge: 0x86a75f,
+  verge: 0x75854f,
   concrete: 0xb0b2ae,
   ceiling: 0x7d807f,
-  island: 0x76a055,
+  island: 0x6c8049,
 };
 const unit = new T.BoxGeometry();
 const disc = new T.CircleGeometry(0.15, 20);
@@ -63,10 +64,35 @@ function grain(size: number, contrast: number, blotch: number) {
   return texture;
 }
 
+// Ground is never one even colour. Soft patches in world space, a few metres
+// and a few dozen metres across, also hide the repetition of the grain.
+function uneven(material: T.MeshLambertMaterial, strength: number) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec2 vPatch;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPatch = (modelMatrix * vec4(position, 1.0)).xz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+varying vec2 vPatch;
+float hashAt(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 17.17); }
+float soft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hashAt(i), hashAt(i + vec2(1, 0)), f.x), mix(hashAt(i + vec2(0, 1)), hashAt(i + vec2(1, 1)), f.x), f.y); }`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+float patches = 0.5 * soft(vPatch * 0.045) + 0.3 * soft(vPatch * 0.31) + 0.2 * soft(vPatch * 1.7);
+diffuseColor.rgb *= 1.0 + ${strength.toFixed(2)} * (patches - 0.5);`,
+      );
+  };
+}
+
 // Fields change colour across irregular plots, meadows stay near the roads.
-const crops = [0xa9bd6a, 0x8fb05e, 0xc2b878, 0x9cb873, 0xb3a878, 0x84a85a].map((c) => new T.Color(c));
+const crops = [0x98a05f, 0x7b8f4c, 0xb8aa72, 0x889a5e, 0xa39470, 0x72874a].map((c) => new T.Color(c));
 const cobbles = new T.Color(0xaaa496);
-const meadow = new T.Color(0x86a860);
+const meadow = new T.Color(0x768750);
 function plot(x: number, z: number) {
   const size = 150;
   const [i, j] = [Math.floor(x / size), Math.floor(z / size)];
@@ -85,7 +111,7 @@ function plot(x: number, z: number) {
 type Lamp = { mesh: T.InstancedMesh; first: number; clock?: (t: number) => number; shown: number };
 type Tile = { group: T.Group; lamps: Lamp[]; signs: PlacedSign[] };
 
-export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, cycle: SignalCycle, surroundings?: SurroundingsSource) {
+export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, cycle: SignalCycle, surroundings?: SurroundingsSource, names?: NamePlan) {
   const { city, net, terrain, traffic, surface, mesher } = map;
   const key = (i: number, j: number) => i + ":" + j;
   const keyOf = ([x, z]: Point) => key(Math.floor(x / tileSize), Math.floor(z / tileSize));
@@ -108,13 +134,16 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
   const solid = new T.MeshLambertMaterial({ vertexColors: true, map: fine, side: T.DoubleSide });
   const land = new T.MeshLambertMaterial({ vertexColors: true, map: grass });
   const paint = new T.MeshLambertMaterial({ color: 0xf4f3ea, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+  uneven(solid, 0.45);
+  uneven(land, 0.75);
   const water = new T.MeshStandardMaterial({ color: 0x5f8ea6, roughness: 0.25, metalness: 0.1 });
   const hardware = new T.MeshLambertMaterial();
   const bulb = new T.MeshBasicMaterial({ toneMapped: false });
 
   const scenery: TileLayer[] = surroundings
-    ? [createBuildings, createGreenery, createNameBoards].map((create) => create(map, surroundings))
+    ? [createBuildings, createGreenery].map((create) => create(map, surroundings))
     : [];
+  if (names) scenery.push(createNameBoards(names));
   const paved = surroundings && builtUp(surroundings.buildings);
   const tiles = new Map<string, Tile>();
   const matrix = new T.Matrix4(),
@@ -218,7 +247,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
     for (const p of lamps.get(key(i, j)) ?? []) {
       const near = surface.near(...p).map((s) => ({ s, d: Math.abs((p[0] - s.x) * -s.uz + (p[1] - s.z) * s.ux) - s.half, a: (p[0] - s.x) * s.ux + (p[1] - s.z) * s.uz })).filter(({ s, a }) => a > -1 && a < s.length + 1).sort((a, b) => a.d - b.d)[0];
       // Lamps detected above the carriageway belong to overhead wires.
-      if (!near || near.d < 0.3 || near.d > 14) continue;
+      if (!near || near.d < 0.3 || near.d > 14 || net.paved!(p, near.s.road)) continue;
       const y = Math.max(mesher.groundAt(...p).y, net.height(p, near.s.road) - 0.6);
       const yaw = bearing([0, 0], [near.s.ux, near.s.uz]) + ((p[0] - near.s.x) * -near.s.uz + (p[1] - near.s.z) * near.s.ux > 0 ? 0 : Math.PI);
       box(p, y + 3.4, yaw, [0.11, 7.2, 0.11], 0x8b9396);
@@ -232,8 +261,9 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
       const { road, point, yaw, edge, lanes } = c;
       const width = laneWidth(road);
       const y = net.height(point, road);
-      const right = edge + 0.75;
-      const pole = move(point, yaw, 0.3, right);
+      const [first, second] = signalPoles(net, c);
+      if (!first) continue;
+      const { p: pole, out: right } = first;
       const id = clocks.push(cycle.clockFor(c.node, road.id, yaw)) - 1;
       const head = (p: Point, up: number, size: number) => {
         box(p, y + up, yaw, [0.34 * size, 1 * size, 0.22], 0x20272c);
@@ -247,8 +277,8 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
         box(move(pole, yaw, 0, -span / 2), y + 5.75, yaw, [span, 0.12, 0.12], 0x6d7579);
         head(move(pole, yaw, -0.17, -span), 5.35, 1.15);
       }
-      if (lanes > 1 && road.profile?.directionSource === "oneway") {
-        const left = move(point, yaw, 0.3, -edge - 0.75);
+      if (second) {
+        const left = second.p;
         box(left, y + 1.65, yaw, [0.13, 3.5, 0.13], 0x6d7579);
         head(move(left, yaw, -0.17), 2.75, 1);
       }

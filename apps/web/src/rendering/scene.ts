@@ -8,6 +8,7 @@ import type { Actor } from "#core/algorithms/traffic/trafficSimulation.ts";
 import type { Road } from "#core/data/roads.ts";
 import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
 import type { Regensburg } from "#core/regensburg/city.ts";
+import type { NamePlan } from "#core/regensburg/nameSigns.ts";
 import { createTrainingCar } from "../models/ix3/trainingCar.ts";
 import { driverCabin, driverFieldOfView, headTurn } from "./driverView.ts";
 import { createSignAtlas } from "./signAtlas.ts";
@@ -20,6 +21,7 @@ export async function createScene(
   map: Regensburg,
   cycle: SignalCycle,
   surroundings?: SurroundingsSource,
+  names?: NamePlan,
 ) {
   const { net, traffic } = map;
   const renderer = new T.WebGLRenderer({
@@ -39,7 +41,7 @@ export async function createScene(
   const sky = createSky(1900);
   scene.add(sky);
   const camera = new T.PerspectiveCamera(54, 1, 0.2, 2400);
-  const sun = new T.DirectionalLight(0xfff0d8, 2.35);
+  const sun = new T.DirectionalLight(0xffecd0, 2.75);
   const towards = new T.Vector3(-52, 88, 40);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1536, 1536);
@@ -53,13 +55,13 @@ export async function createScene(
   });
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
-  scene.add(sun, sun.target, new T.HemisphereLight(0xf3f8ff, 0xc3cbb4, 1.7));
+  scene.add(sun, sun.target, new T.HemisphereLight(0xe6f0ff, 0xb3b39a, 1.32));
 
   const updateTraffic = createTrafficModels(scene, net);
   const atlas = await createSignAtlas(
     traffic.signs.flatMap((s) => s.stack ?? [s.code ?? ""]),
   );
-  const tiles = createTiles(scene, map, atlas, cycle, surroundings);
+  const tiles = createTiles(scene, map, atlas, cycle, surroundings, names);
   const { car, updateLights, updateWheels } = createTrainingCar();
   car.traverse((o) => (o.castShadow = o instanceof T.Mesh));
   scene.add(car);

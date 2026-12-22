@@ -1,12 +1,14 @@
 import { bearing, clamp, delta, distance, local, mapPoint, move } from "../algorithms/roads/geometry.ts";
 import { roadWidth } from "../algorithms/roads/lanes.ts";
 import type { Point, Road } from "../data/roads.ts";
+import type { Network } from "../algorithms/roads/network.ts";
 import type { Regensburg } from "./city.ts";
 import { tileSize } from "./roadMesh.ts";
 import { arrives, collectArms, roadRank, type Arm } from "./roads.ts";
 import { heightOn, levelGap, type Strip } from "./surface.ts";
 import { landmarkKinds, unpackLine, type LandmarkKind, type SurroundingsSource } from "./surroundings.ts";
 import { waterLevel } from "./terrain.ts";
+import type { BusStop } from "../algorithms/traffic/busStops.ts";
 
 // Sizes in metres. A real street plate is 0.25 high. These are half as big
 // again, because a screen shows far less detail than the eye.
@@ -34,6 +36,8 @@ export type NameBoard = {
   width: number;
   height: number;
   up: number;
+  /** Where the buses of this stop halt, on a segment in its stored direction. */
+  stop?: BusStop;
 };
 type Post = { p: Point; keep: number; yaw?: number };
 
@@ -72,16 +76,28 @@ function grid<A>(size: number) {
   };
 }
 
+// The posts of a signal: right of the approach, and also left of it on wide
+// one-way streets. Beside a second street they move out, or back a little.
+export function signalPoles(net: Network, c: Network["controls"][number]) {
+  if (c.stop || c.giveWay || !c.lanes) return [];
+  const sides = c.lanes > 1 && c.road.profile?.directionSource === "oneway" ? [1, -1] : [1];
+  return sides.flatMap((side) => {
+    for (const back of [0, 1.5, 3, 5, 8, 11, 15, 20])
+      for (const out of [0, 0.5, 1, 1.7, 2.5, 3.5, 4.5]) {
+        const p = move(c.point, c.yaw, 0.3 - back, side * (c.edge + 0.75 + out));
+        if (!net.paved?.(p, c.road)) return [{ p, side, out: c.edge + 0.75 + out }];
+      }
+    return [];
+  });
+}
+
 // Everything that a new post has to keep clear of.
 export function createSites({ surface, mesher, terrain, traffic, net, lamps, city }: Regensburg, source: SurroundingsSource) {
   const posts = grid<Post>(20);
   const addPost = (post: Post) => posts.add(post, ...post.p);
   for (const s of traffic.signs) addPost({ p: mapPoint(s), keep: 1.6, yaw: ((s.heading ?? 0) * Math.PI) / 180 });
-  for (const c of net.controls) {
-    if (c.stop || c.giveWay || !c.lanes) continue;
-    for (const side of c.lanes > 1 && c.road.profile?.directionSource === "oneway" ? [1, -1] : [1])
-      addPost({ p: move(c.point, c.yaw, 0.3, side * (c.edge + 0.75)), keep: 1.6, yaw: c.yaw });
-  }
+  for (const c of net.controls)
+    for (const { p } of signalPoles(net, c)) addPost({ p, keep: 1.6, yaw: c.yaw });
   for (const p of lamps) addPost({ p, keep: 0.6 });
   for (const p of source.trees) addPost({ p, keep: 0.9 });
 
@@ -255,7 +271,7 @@ function streetNames({ net }: Regensburg, sites: Sites) {
       const widths = [plateWidth(a.road.name), plateWidth(b.road.name)] as const;
       const ends = [move(q, a.yaw, widths[0]), move(q, b.yaw, widths[1])];
       const middles = [move(q, a.yaw, widths[0] / 2), move(q, b.yaw, widths[1] / 2)];
-      if ([...middles, ...ends].some((e) => sites.inHouse(e, 0.04)) || !sites.clear([q, ...ends])) continue;
+      if ([...middles, ...ends].some((e) => sites.inHouse(e, 0.04) || net.paved!(e, a.road)) || !sites.clear([q, ...ends])) continue;
       const y = net.height(q, a.road);
       const near = sites.strips(q, y).filter((n) => n.gap < 9);
       // Between two carriageways of one street there is only a median.
@@ -372,11 +388,15 @@ function landmarkBoards({ surface, traffic }: Regensburg, sites: Sites) {
     const across = (p: Point, width: number) => [move(p, facing, 0, -width / 2), p, move(p, facing, 0, width / 2)];
 
     if (kind === "bus") {
+      const halt = (p: Point): BusStop | undefined => {
+        const ahead = (p[0] - s.x) * s.ux + (p[1] - s.z) * s.uz;
+        return ahead < -3 || ahead > s.length + 3 ? undefined : { name, way: s.road.id, segment: s.i, reverse: side < 0, along: clamp(ahead, 0, s.length) };
+      };
       const width = clamp(0.085 * name.length + 0.16, 0.7, 1.7);
       const sign = stopSigns.find((q) => distance(q.p, at) < 22 && Math.cos(q.yaw - facing) > 0.7);
       if (sign) {
         if (nearby(sign.p, 1).length) return;
-        return put({ ...base, lines: [name], p: sign.p, y: height(sign.p), yaw: sign.yaw, mount: "plate", width, height: 0.26, up: 1.6 });
+        return put({ ...base, lines: [name], p: sign.p, y: height(sign.p), yaw: sign.yaw, mount: "plate", width, height: 0.26, up: 1.6, stop: halt(sign.p) });
       }
       for (const step of steps)
         for (const out of [0.8, 1.2, 1.7, 2.4, 3.2]) {
@@ -385,7 +405,7 @@ function landmarkBoards({ surface, traffic }: Regensburg, sites: Sites) {
           // The name plate hangs away from the road.
           if (!sites.free(p, y, 0.6, 0.15) || !sites.clear([p, move(p, facing, 0, width)])) continue;
           if (nearby(p, 3).length) continue;
-          return put({ ...base, lines: [name], p, y: sites.foot(p, y, out), yaw: facing, mount: "stop", width, height: 0.26, up: 2.18 });
+          return put({ ...base, lines: [name], p, y: sites.foot(p, y, out), yaw: facing, mount: "stop", width, height: 0.26, up: 2.18, stop: halt(p) });
         }
       return;
     }
@@ -461,24 +481,28 @@ function landmarkBoards({ surface, traffic }: Regensburg, sites: Sites) {
 
 // Finding a free spot takes a while, so a tile is planned when it is first
 // needed. Signs of neighbouring tiles then keep clear of each other.
+export type NamePlan = ReturnType<typeof createNamePlan>;
 export function createNamePlan(map: Regensburg, source: SurroundingsSource) {
   const sites = createSites(map, source);
   const atJunction = streetNames(map, sites),
     atLandmarks = landmarkBoards(map, sites);
-  type Tile = { junctions: Junction[]; first: Landmark[]; rest: Landmark[]; main?: NameBoard[]; plan?: { poles: NamePole[]; boards: NameBoard[] } };
+  type Tile = { junctions: Junction[]; halts: Landmark[]; stops?: NameBoard[]; first: Landmark[]; rest: Landmark[]; main?: NameBoard[]; plan?: { poles: NamePole[]; boards: NameBoard[] } };
   const tiles = new Map<string, Tile>();
   const tile = ([x, z]: Point) => {
     const key = Math.floor(x / tileSize) + ":" + Math.floor(z / tileSize);
-    if (!tiles.has(key)) tiles.set(key, { junctions: [], first: [], rest: [] });
+    if (!tiles.has(key)) tiles.set(key, { junctions: [], halts: [], first: [], rest: [] });
     return tiles.get(key)!;
   };
   for (const junction of nameJunctions(map)) tile(junction.p).junctions.push(junction);
   for (const [k, name, x, z] of source.landmarks) {
     const kind = landmarkKinds[k - 1];
-    if (kind) tile([x, z])[important(kind, name) ? "first" : "rest"].push({ kind, name, p: [x, z] });
+    if (kind) tile([x, z])[kind === "bus" ? "halts" : important(kind, name) ? "first" : "rest"].push({ kind, name, p: [x, z] });
   }
   const main = (t: Tile) => (t.main ??= atLandmarks(t.first));
+  // Bus stops come first and all at once, because the buses need them too.
+  for (const t of tiles.values()) t.stops = atLandmarks(t.halts);
   return {
+    busStops: [...tiles.values()].flatMap((t) => t.stops!.flatMap((b) => b.stop ?? [])),
     tiles: () => [...tiles.keys()].map((key) => key.split(":").map(Number) as Point),
     /** The junctions and landmarks of a tile. A sign may stand just outside. */
     tile(i: number, j: number) {
@@ -493,7 +517,7 @@ export function createNamePlan(map: Regensburg, source: SurroundingsSource) {
           const beside = tiles.get(a + ":" + b);
           if (beside) main(beside);
         }
-      return (found.plan = { poles, boards: [...main(found), ...atLandmarks(found.rest)] });
+      return (found.plan = { poles, boards: [...found.stops!, ...main(found), ...atLandmarks(found.rest)] });
     },
   };
 }

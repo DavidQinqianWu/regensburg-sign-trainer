@@ -47,6 +47,7 @@ import {
 } from "./driveOptions.ts";
 import { mouseLook } from "./mouseLook.ts";
 import { observationCue } from "#core/algorithms/assessment/observation.ts";
+import { createNamePlan } from "#core/regensburg/nameSigns.ts";
 import type { PlacedSign } from "#core/regensburg/signPlan.ts";
 import { driveKeyboard } from "./keyboard.ts";
 import { lookGuide } from "./lookGuide.ts";
@@ -70,11 +71,13 @@ const run = restored ?? { street, density: options.density, seed: nextSeed() };
 const start = placeStart(net, street)!;
 const label = (id: string) => (known(id) ? placeLabel(net, id) : "");
 const activeCycle = createSignalCycle(controls, signalSeed, undefined, true);
+const names = surroundings && createNamePlan(map, surroundings);
 const scene = await createScene(
   el("world") as HTMLCanvasElement,
   map,
   activeCycle,
   surroundings,
+  names,
 );
 const guide = roadGuide(model);
 const keys = new Set<string>();
@@ -111,6 +114,16 @@ function showPhoto(q: typeof photo) {
     const face = scene.faces.get(code);
     if (face) panel.append(face);
   }
+}
+// StVO § 20: pass a standing bus with care, and let it leave its stop.
+function busNotice() {
+  for (const a of sim.actors) {
+    if (!a.atStop || Math.cos(a.yaw - session.yaw) < 0.7) continue;
+    const { ahead, right } = local(a.p, session.p, session.yaw);
+    if (ahead < 4 || ahead > 45 || Math.abs(right) > 6) continue;
+    return a.indicator < 0 ? "公交车打左灯，准备离站：减速，让它先走。" : "公交车正在停站：慢慢靠近，超过时留足横向距离，留意下车的人。";
+  }
+  return "";
 }
 function instruction() {
   if (session.currentEdge !== previewEdge) {
@@ -156,7 +169,7 @@ function reset(shuffle = false) {
   });
   sim = createTrafficSimulation(model, controls, activeCycle, {
     ...run,
-    open: { height: net.height, paved: net.paved },
+    open: { height: net.height, paved: net.paved, stops: names?.busStops },
   });
   scene.relocate();
   paused = hint = finished = false;
@@ -612,7 +625,7 @@ function display(frame?: Frame) {
       : "小地图绿线沿主路延伸，可自由转向。";
   const warnings = errors.map((e) => e.message);
   if (overLimit !== undefined) warnings.push(speedWarning(speed, overLimit));
-  const notice = warnings.join("\n") || (hint && !frame ? sign + cue : "");
+  const notice = warnings.join("\n") || (!frame && busNotice()) || (hint && !frame ? sign + cue : "");
   if (el("notice").textContent !== notice) el("notice").textContent = notice;
   el("notice").classList.toggle("error", !!warnings.length);
   el("focus-sign").hidden = !hint || !!frame || view !== "chase";

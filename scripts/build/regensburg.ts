@@ -1,5 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { buildRegensburg } from "#core/regensburg/build.ts";
+import { openRegensburg } from "#core/regensburg/city.ts";
+import { settleSigns } from "#core/regensburg/posts.ts";
 import { dropBlockingRefuges } from "#core/regensburg/refugeCheck.ts";
 
 const read = async (name: string) => JSON.parse(await readFile("public/" + name, "utf8"));
@@ -11,6 +13,8 @@ const [city, traffic, roadside, manifest] = await Promise.all([
 ]);
 const { file, report } = buildRegensburg(city, traffic, roadside, manifest.version.slice(0, 12) + ".2");
 const blockingRefuges = dropBlockingRefuges(file);
+const settled = settleSigns(openRegensburg(structuredClone(file)), await read("surroundings.json"));
+file.signs = settled.signs;
 const count = (values: string[]) => {
   const n: Record<string, number> = {};
   for (const v of values) n[v] = (n[v] ?? 0) + 1;
@@ -27,6 +31,7 @@ console.log({
   signs: count(file.signs.map((s) => s.origin)),
   inferred: count(file.signs.filter((s) => s.origin === "inferred").map((s) => (s.stack ?? [s.code]).join("+"))),
   dropped: report.dropped,
+  settled: settled.report,
   approaches: count(report.approaches.map((a) => a.rule + "/" + a.source + (a.implicit ? "/implicit" : ""))),
   crossings: report.crossings.length,
   lowestGap: Math.min(...report.crossings.map((c) => c.gap)).toFixed(2),
