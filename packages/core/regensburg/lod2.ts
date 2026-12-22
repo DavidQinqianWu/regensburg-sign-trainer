@@ -85,5 +85,5 @@ export function withModels(source: SurroundingsSource, lod2?: Lod2Source): Surro
     const points = spread(unpackLine(b[5]), 5);
     return points.filter((p) => at(p).length).length < points.length * 0.3;
   });
-  return { ...source, credit: lod2.source, buildings: [...rest, ...lod2.buildings] };
+  return { ...source, buildings: [...rest, ...lod2.buildings] };
 }

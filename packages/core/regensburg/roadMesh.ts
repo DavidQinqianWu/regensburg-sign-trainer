@@ -464,9 +464,11 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
       const mid = (from + to) / 2,
         ym = roadHeight(line, mid),
         hm = halfAt(line, mid);
-      const isFree = (o: number) => {
-        const [x, z] = pointAt(line, mid, side * (hm + o));
-        return !covered(x, z, ym, road, -1, -0.15) && !inFillet(x, z, ym);
+      const isFree = (o: number, ahead = 0) => {
+        const at = clamp(mid + ahead, 0, line.length);
+        const [x, z] = pointAt(line, at, side * (halfAt(line, at) + o));
+        const y = ahead ? roadHeight(line, at) : ym;
+        return !covered(x, z, y, road, -1, -0.15) && !inFillet(x, z, y);
       };
       const sections = withPath(profileOf(road, side, shoulder, plain), pathBeside(line, mid, side, hm));
       let at = 0,
@@ -493,7 +495,9 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
       }
       const rail = isRaised(road) || (road.kind === "motorway" && side > 0) || (/^(motorway|trunk)/.test(road.kind ?? "") && side < 0 && road.profile?.directionSource === "oneway");
       const [x, z] = pointAt(line, mid, side * hm);
-      if (rail && !road.tunnel && isFree(shoulder + 0.8) && to - from > 0.6) {
+      // Where a ramp leaves, the rail begins well behind the tip of the gore.
+      const gore = !isRaised(road) && [-9, -5, 5, 9].some((ahead) => !isFree(shoulder + 0.8, ahead));
+      if (rail && !road.tunnel && !gore && isFree(shoulder + 0.8) && to - from > 0.6) {
         const o = shoulder + (isRaised(road) ? 1.35 : 0.75);
         const p = pointAt(line, from, side * (ha + o)),
           q = pointAt(line, to, side * (hb + o));

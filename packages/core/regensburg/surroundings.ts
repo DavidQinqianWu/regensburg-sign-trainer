@@ -18,7 +18,6 @@ export type PackedBuilding = [kind: number, levels: number, height: number, roof
 export type PackedModel = [roofColour: string, corners: number[], walls: number[], roofs: number[], ground?: [x: number, z: number, lift: number]];
 export type SurroundingsSource = {
   timestamp: string;
-  credit?: string; // Whom to name for the measured buildings.
   buildings: PackedBuilding[];
   trees: Point[];
   rows: number[][];

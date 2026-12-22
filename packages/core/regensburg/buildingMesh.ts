@@ -299,6 +299,14 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
   const pick = <A>(chance: Dice, list: readonly A[]) => list[Math.floor(chance() * list.length)]!;
   // Mapped colours are names or web colours, far stronger than real paint.
   const painted = (colour: string) => (/^[0-9a-f]{6}$/i.test(colour) ? (linear(parseInt(colour, 16)).map((v, k) => v * 0.6 + plaster[0]![k]! * 0.3) as unknown as Colour) : undefined);
+  // The air between the camera plane and the roof pales its colour, and the
+  // sun brightens it.
+  function fromAbove(colour: string) {
+    const c = [0, 2, 4].map((k) => parseInt(colour.slice(k, k + 2), 16));
+    const grey = c[0]! * 0.3 + c[1]! * 0.59 + c[2]! * 0.11;
+    const [r, g, b] = c.map((v) => clamp(Math.round((grey + (v - grey) * 1.8) * 0.8), 0, 255)) as [number, number, number];
+    return linear((r << 16) | (g << 8) | b);
+  }
   function coatOf(kind: BuildingKind, old: boolean, large: boolean, chance: Dice) {
     if (kind === "industry" || large) return pick(chance, cladding);
     if (kind === "cathedral") return stone;
@@ -486,7 +494,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
     const guess = Math.max(1, Math.round((tall - 0.6) / (old ? 3.3 : 2.85)));
     const style = styleOf(kind, old, size, guess, chance());
     const coat = painted(colour) ?? coatOf(kind, old, style === "hall", chance);
-    const cover = painted(roofColour) ?? coverOf(kind, old, chance);
+    const cover = roofColour ? fromAbove(roofColour) : coverOf(kind, old, chance);
     const trade = kind === "shop" || trading(outline) || (old && guess > 1 && chance() < 0.25);
 
     // Heights of the next house at a point, from its own ground.

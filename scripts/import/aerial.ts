@@ -7,6 +7,7 @@ import { roadWidth } from "#core/algorithms/roads/lanes.ts";
 import { move } from "#core/algorithms/roads/geometry.ts";
 import { contains, coverIn, findTrees, pixelsIn, roofColour, tilePicture, type AerialPicture, type Rgb } from "#core/regensburg/aerialPhoto.ts";
 import { photoBounds, photoMargin, type GroundIndex } from "#core/regensburg/groundPhoto.ts";
+import { withModels, type Lod2Source } from "#core/regensburg/lod2.ts";
 import { tileSize } from "#core/regensburg/roadMesh.ts";
 import { unpackLine, type SurroundingsSource } from "#core/regensburg/surroundings.ts";
 import { openWms, picture } from "./wms.ts";
@@ -15,7 +16,8 @@ import { openWms, picture } from "./wms.ts";
 // reports/aerial, which is not part of the repository.
 //   npm run data:aerial -- area "x,z x,z x,z"   roof colour, ground and trees inside
 //   npm run data:aerial -- check -28,20         photo with the mapped road edges on top
-//   npm run data:aerial -- roofs | trees        everything on the tiles of public/ground
+//   npm run data:aerial -- roofs                writes the roof colours into public/lod2.json
+//   npm run data:aerial -- trees                every tree on the tiles of public/ground
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   // Map coordinates start with a minus sign.
@@ -87,8 +89,9 @@ if (task === "area") {
   }
 } else if (task === "roofs" || task === "trees") {
   const index = (await read(join(values.ground, "index.json"))) as GroundIndex;
-  const { buildings } = (await read("public/surroundings.json")) as SurroundingsSource;
-  const outlines = buildings.map((b) => unpackLine(b.at(-1) as number[]));
+  const measured = (await read("public/lod2.json")) as Lod2Source;
+  const { buildings } = task === "roofs" ? measured : withModels((await read("public/surroundings.json")) as SurroundingsSource, measured);
+  const outlines = buildings.map((b) => unpackLine(b[5]));
   const middles = outlines.map(middle);
   const results: unknown[] = [];
   for (const [i, j] of index.tiles) {
@@ -104,10 +107,12 @@ if (task === "area") {
       const at = middles[building]!;
       if (tileOf(at).join() !== [i, j].join()) continue;
       const found = roof(photo, outline);
-      // `building` counts in surroundings.json, which changes with an import.
-      if (found) results.push({ building, at: at.map(round), ...found, share: round(found.share) });
+      if (!found) continue;
+      results.push({ building, at: at.map(round), ...found, share: round(found.share) });
+      buildings[building]![6]![0] = found.colour;
     }
   }
+  if (task === "roofs") await writeFile("public/lod2.json", JSON.stringify(measured));
   const path = join(out, task + ".json");
   await writeFile(path, "[\n" + results.map((r) => JSON.stringify(r)).join(",\n") + "\n]\n");
   console.log({ [task]: results.length, path });

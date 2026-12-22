@@ -128,7 +128,7 @@ test("the page works with and without the file", async () => {
   const answer = (lod2: unknown) => (async (name: string) => (String(name).startsWith("lod2") ? (lod2 ? new Response(JSON.stringify(lod2)) : new Response("<!doctype html>")) : new Response(JSON.stringify(empty)))) as unknown as typeof fetch;
   assert.equal((await loadSurroundings(answer(undefined)))!.buildings.length, 0);
   const loaded = await loadSurroundings(answer({ source: "Survey", timestamp: "", buildings } satisfies Lod2Source));
-  assert.deepEqual([loaded!.buildings.length, loaded!.credit], [buildings.length, "Survey"]);
+  assert.equal(loaded!.buildings.length, buildings.length);
 });
 
 // The mesh.
