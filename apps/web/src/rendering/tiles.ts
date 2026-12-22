@@ -7,6 +7,12 @@ import { laneWidth, roadWidth } from "#core/algorithms/roads/lanes.ts";
 import { groundHeight, waterLevel } from "#core/regensburg/terrain.ts";
 import type { Point, Road } from "#core/data/roads.ts";
 import type { PlacedSign } from "#core/regensburg/signPlan.ts";
+import { builtUp } from "#core/regensburg/density.ts";
+import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
+import { createBuildings } from "./buildings.ts";
+import { createGreenery } from "./greenery.ts";
+import { createNameBoards } from "./nameBoards.ts";
+import type { TileLayer } from "./tileLayer.ts";
 import type { SignAtlas } from "./signAtlas.ts";
 
 // Tiles are loaded within this distance of the car, in metres.
@@ -59,6 +65,7 @@ function grain(size: number, contrast: number, blotch: number) {
 
 // Fields change colour across irregular plots, meadows stay near the roads.
 const crops = [0xa9bd6a, 0x8fb05e, 0xc2b878, 0x9cb873, 0xb3a878, 0x84a85a].map((c) => new T.Color(c));
+const cobbles = new T.Color(0xaaa496);
 const meadow = new T.Color(0x86a860);
 function plot(x: number, z: number) {
   const size = 150;
@@ -78,7 +85,7 @@ function plot(x: number, z: number) {
 type Lamp = { mesh: T.InstancedMesh; first: number; clock?: (t: number) => number; shown: number };
 type Tile = { group: T.Group; lamps: Lamp[]; signs: PlacedSign[] };
 
-export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, cycle: SignalCycle) {
+export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, cycle: SignalCycle, surroundings?: SurroundingsSource) {
   const { city, net, terrain, traffic, surface, mesher } = map;
   const key = (i: number, j: number) => i + ":" + j;
   const keyOf = ([x, z]: Point) => key(Math.floor(x / tileSize), Math.floor(z / tileSize));
@@ -105,6 +112,10 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
   const hardware = new T.MeshLambertMaterial();
   const bulb = new T.MeshBasicMaterial({ toneMapped: false });
 
+  const scenery: TileLayer[] = surroundings
+    ? [createBuildings, createGreenery, createNameBoards].map((create) => create(map, surroundings))
+    : [];
+  const paved = surroundings && builtUp(surroundings.buildings);
   const tiles = new Map<string, Tile>();
   const matrix = new T.Matrix4(),
     turn = new T.Quaternion(),
@@ -179,6 +190,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
       const colors: number[] = [];
       for (let k = 0; k < ground.wild.length; k++) {
         colour.copy(meadow).lerp(plot(ground.positions[k * 3]!, ground.positions[k * 3 + 2]!), ground.wild[k]!);
+        if (paved) colour.lerp(cobbles, paved([ground.positions[k * 3]!, ground.positions[k * 3 + 2]!]));
         colors.push(colour.r, colour.g, colour.b);
       }
       shift(ground.positions, ox, oz);
@@ -288,6 +300,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
       });
       group.add(m);
     }
+    for (const add of scenery) add(group, i, j);
     group.updateMatrixWorld(true);
     group.matrixAutoUpdate = false;
     scene.add(group);

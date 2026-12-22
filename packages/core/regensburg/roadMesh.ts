@@ -978,6 +978,8 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
         const along = ahead(s, x, z);
         if (along < -2 || along > s.length + 2 || Math.abs((x - s.x) * -s.uz + (z - s.z) * s.ux) > s.half + 1.8) return false;
         const road = heightOn(s, along);
+        // The slope over a tunnel mouth is far steeper than one grid step.
+        if (s.road.tunnel && high - low > 3 && low < road + 4.8) return true;
         return high > road + 0.05 && low < road + 4.8 && y > road - 0.3;
       });
     };

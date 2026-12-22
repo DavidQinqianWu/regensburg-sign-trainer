@@ -6,6 +6,7 @@ import { move } from "#core/algorithms/roads/geometry.ts";
 import type { SignalCycle } from "#core/algorithms/traffic/signalCycle.ts";
 import type { Actor } from "#core/algorithms/traffic/trafficSimulation.ts";
 import type { Road } from "#core/data/roads.ts";
+import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
 import type { Regensburg } from "#core/regensburg/city.ts";
 import { createTrainingCar } from "../models/ix3/trainingCar.ts";
 import { driverCabin, driverFieldOfView, headTurn } from "./driverView.ts";
@@ -18,6 +19,7 @@ export async function createScene(
   canvas: HTMLCanvasElement,
   map: Regensburg,
   cycle: SignalCycle,
+  surroundings?: SurroundingsSource,
 ) {
   const { net, traffic } = map;
   const renderer = new T.WebGLRenderer({
@@ -57,7 +59,7 @@ export async function createScene(
   const atlas = await createSignAtlas(
     traffic.signs.flatMap((s) => s.stack ?? [s.code ?? ""]),
   );
-  const tiles = createTiles(scene, map, atlas, cycle);
+  const tiles = createTiles(scene, map, atlas, cycle, surroundings);
   const { car, updateLights, updateWheels } = createTrainingCar();
   car.traverse((o) => (o.castShadow = o instanceof T.Mesh));
   scene.add(car);

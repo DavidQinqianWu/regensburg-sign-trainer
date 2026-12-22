@@ -155,10 +155,12 @@ export function planSigns(roads: Road[], traffic: Traffic, approaches: Approach[
         continue;
       }
       const edge = verge(road);
+      // Beyond the pavement of a street stands a house, not a sign.
+      const reach = edge + (road.setting === "urban" ? 1 : 3);
       const side = reverse ? -spot.right : spot.right;
       const island = codes[0] === "222";
       const oneWay = road.profile?.directionSource === "oneway";
-      const offset = island ? (oneWay ? -roadWidth(road) / 2 - 0.9 : 0) : side < -roadWidth(road) / 2 && oneWay ? -clamp(-side, edge, edge + 3) : clamp(side, edge, edge + 3);
+      const offset = island ? (oneWay ? -roadWidth(road) / 2 - 0.9 : 0) : side < -roadWidth(road) / 2 && oneWay ? -clamp(-side, edge, reach) : clamp(side, edge, reach);
       if (island && !oneWay && (!road.marked || roadWidth(road) < 6)) {
         dropped.road++;
         continue;

@@ -1,0 +1,282 @@
+import * as T from "three";
+import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
+import type { Point } from "#core/data/roads.ts";
+import type { Regensburg } from "#core/regensburg/city.ts";
+import { createGreeneryPlan, treeShapes, type Tree, type TreeShape, type WallPiece } from "#core/regensburg/greenery.ts";
+import { tileSize } from "#core/regensburg/roadMesh.ts";
+import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
+import type { TileLayer } from "./tileLayer.ts";
+
+// A clump of leaves: centre, radius and how much it is squashed.
+type Clump = { at: [number, number, number]; r: number; tall: number; detail: number };
+const bark = new T.Color(0xa39685);
+const leaves: Record<TreeShape, number> = { round: 0x9cc25e, tall: 0x8fb95c, conifer: 0x5f8f64, simple: 0x7fa856 };
+
+function random(seed: number) {
+  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+}
+
+// One tree of height 1 whose crown fits the proportions in treeShapes.
+function treeGeometry(shape: TreeShape, seed: number) {
+  const { clear, radius } = treeShapes[shape];
+  const next = random(seed);
+  const position: number[] = [],
+    normal: number[] = [],
+    color: number[] = [],
+    index: number[] = [];
+  const leaf = new T.Color(leaves[shape]);
+  const crown = 1 - clear;
+  const middle = new T.Vector3(0, clear + crown * 0.42, 0);
+  const v = new T.Vector3(),
+    n = new T.Vector3(),
+    out = new T.Vector3();
+  function add(clumps: Clump[]) {
+    for (const c of clumps) {
+      const ball = new T.IcosahedronGeometry(1, c.detail);
+      ball.deleteAttribute("uv");
+      ball.deleteAttribute("normal");
+      const g = mergeVertices(ball, 1e-3);
+      const p = g.getAttribute("position") as T.BufferAttribute;
+      const from = position.length / 3;
+      const spin = next() * 6;
+      for (let k = 0; k < p.count; k++) {
+        v.fromBufferAttribute(p, k).applyAxisAngle(T.Object3D.DEFAULT_UP, spin);
+        n.copy(v);
+        // Uneven enough that no crown looks like a ball.
+        const bump = 0.8 + 0.26 * next();
+        v.multiplyScalar(c.r * bump);
+        v.y *= c.tall * (n.y < 0 ? 0.8 : 1);
+        v.x += c.at[0];
+        v.y += c.at[1];
+        v.z += c.at[2];
+        // Keep to the agreed outline, without cutting it off sharply.
+        const wide = Math.hypot(v.x, v.z),
+          most = radius * (0.86 + 0.14 * next());
+        if (wide > most) {
+          v.x *= most / wide;
+          v.z *= most / wide;
+        }
+        v.y = T.MathUtils.clamp(v.y, clear + 0.07 * next(), 1);
+        out.copy(v).sub(middle);
+        out.y *= (2 * radius) / crown;
+        const reach = T.MathUtils.clamp(out.length() / radius, 0, 1);
+        // Lit like one soft mass, with the clumps still showing.
+        n.lerp(out.normalize(), 0.45).normalize();
+        const up = (v.y - clear) / crown;
+        // Dark below and in the gaps between the clumps.
+        const shade = (0.42 + 0.62 * T.MathUtils.smoothstep(up, 0, 0.75)) * (0.62 + 0.38 * reach) * (0.92 + bump * 0.12);
+        position.push(v.x, v.y, v.z);
+        normal.push(n.x, n.y, n.z);
+        color.push(leaf.r * shade, leaf.g * shade, leaf.b * shade * 0.95);
+      }
+      const order = g.getIndex()!;
+      for (let k = 0; k < order.count; k++) index.push(from + order.getX(k));
+    }
+  }
+  function trunk(sides: number, thick: number, top: number) {
+    const from = position.length / 3;
+    for (let k = 0; k <= sides; k++) {
+      const a = (k / sides) * 2 * Math.PI;
+      for (const [y, r, shade] of [[-0.06, thick * 1.25, 0.95], [top, thick * 0.6, 0.55]] as const) {
+        position.push(Math.cos(a) * r, y, Math.sin(a) * r);
+        normal.push(Math.cos(a), 0, Math.sin(a));
+        color.push(bark.r * shade, bark.g * shade, bark.b * shade);
+      }
+      if (k < sides) index.push(from + k * 2, from + k * 2 + 1, from + k * 2 + 2, from + k * 2 + 2, from + k * 2 + 1, from + k * 2 + 3);
+    }
+  }
+  const ring = (count: number, y: number, away: number, r: number, tall: number, turn = 0): Clump[] =>
+    Array.from({ length: count }, (_, k) => {
+      const a = turn + ((k + 0.3 * next()) / count) * 2 * Math.PI;
+      return { at: [Math.cos(a) * away, y + (next() - 0.5) * 0.07, Math.sin(a) * away], r: r * (0.92 + 0.16 * next()), tall, detail: 0 };
+    });
+  if (shape === "round") {
+    trunk(5, 0.0135, clear + 0.25);
+    add([...ring(3, clear + 0.27, 0.15, 0.215, 1), { at: [0.02, 0.76, -0.02], r: 0.25, tall: 0.95, detail: 0 }, { at: [-0.05, 0.56, 0.05], r: 0.27, tall: 1, detail: 0 }]);
+  } else if (shape === "tall") {
+    trunk(5, 0.0115, clear + 0.25);
+    add([...ring(3, clear + 0.19, 0.1, 0.16, 1.1), { at: [0.03, 0.72, 0.02], r: 0.2, tall: 1.1, detail: 0 }, { at: [-0.02, 0.87, -0.02], r: 0.145, tall: 1, detail: 0 }]);
+  } else if (shape === "conifer") {
+    trunk(5, 0.014, clear + 0.1);
+    // Ragged skirts, each darker where the one above covers it.
+    const tiers = 4,
+      sides = 9;
+    for (let t = 0; t < tiers; t++) {
+      const y = clear + (crown * t) / (tiers + 0.35),
+        r = radius * (1 - t / (tiers + 0.55)),
+        tip = t === tiers - 1 ? 1 : y + crown * 0.46;
+      const from = position.length / 3;
+      for (let k = 0; k < sides; k++) {
+        const a = ((k + t * 0.5) / sides) * 2 * Math.PI;
+        const wide = r * (k % 2 ? 0.78 : 1) * (0.9 + 0.1 * next());
+        position.push(Math.cos(a) * wide, y + (k % 2 ? 0.02 : 0), Math.sin(a) * wide, 0, tip, 0);
+        normal.push(Math.cos(a) * 0.85, 0.5, Math.sin(a) * 0.85, Math.cos(a) * 0.6, 0.8, Math.sin(a) * 0.6);
+        const low = 0.85 + t * 0.1;
+        color.push(leaf.r * low, leaf.g * low, leaf.b * low, leaf.r * 0.5, leaf.g * 0.5, leaf.b * 0.5);
+        if (t === tiers - 1) color.splice(-3, 3, leaf.r * 1.2, leaf.g * 1.2, leaf.b * 1.2);
+        const o = (k + 1) % sides;
+        index.push(from + k * 2, from + k * 2 + 1, from + o * 2);
+      }
+      const hub = position.length / 3;
+      position.push(0, y + 0.06, 0);
+      normal.push(0, -1, 0);
+      color.push(leaf.r * 0.3, leaf.g * 0.3, leaf.b * 0.3);
+      if (t === 0) for (let k = 0; k < sides; k++) index.push(hub, from + k * 2, from + ((k + 1) % sides) * 2);
+    }
+  } else {
+    trunk(3, 0.014, clear + 0.15);
+    add([{ at: [0.03, 0.5, 0.02], r: 0.29, tall: 1.15, detail: 0 }, { at: [-0.04, 0.77, -0.03], r: 0.23, tall: 1.1, detail: 0 }]);
+  }
+  const shared = new T.BufferGeometry();
+  shared.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+  shared.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
+  shared.setAttribute("color", new T.Float32BufferAttribute(color, 3));
+  shared.setIndex(index);
+  // Lay the flecks flat on every face. Shared corners would stretch them.
+  const g = shared.toNonIndexed();
+  const p = g.getAttribute("position") as T.BufferAttribute;
+  const uv = new Float32Array(p.count * 2);
+  const [a, b, c, side, up] = Array.from({ length: 5 }, () => new T.Vector3()) as [T.Vector3, T.Vector3, T.Vector3, T.Vector3, T.Vector3];
+  for (let k = 0; k < p.count; k += 3) {
+    [a, b, c].forEach((q, m) => q.fromBufferAttribute(p, k + m));
+    side.subVectors(b, a).normalize();
+    up.subVectors(c, a);
+    up.addScaledVector(side, -up.dot(side)).normalize();
+    [a, b, c].forEach((q, m) => uv.set([q.dot(side) * 2.4 + k * 0.137, q.dot(up) * 2.4 + k * 0.071], (k + m) * 2));
+  }
+  g.setAttribute("uv", new T.BufferAttribute(uv, 2));
+  return g;
+}
+
+// Light and dark flecks that read as foliage from a few metres away.
+function foliage() {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext("2d")!;
+  c.fillStyle = "#c4c4c4";
+  c.fillRect(0, 0, size, size);
+  const next = random(5);
+  for (let k = 0; k < 900; k++) {
+    const light = Math.floor(120 + 135 * next());
+    c.fillStyle = `rgba(${light},${light},${Math.floor(light * 0.92)},.6)`;
+    const [x, y, r, turn] = [next() * size, next() * size, 2 + 3.4 * next(), next() * 3];
+    for (const a of [-size, 0, size])
+      for (const b of [-size, 0, size]) {
+        c.beginPath();
+        c.ellipse(x + a, y + b, r, r * 0.55, turn, 0, 7);
+        c.fill();
+      }
+  }
+  const texture = new T.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+// Cross sections from the foot over the top to the other foot: distance from
+// the middle, share of the height, and brightness.
+const sections: Record<WallPiece["kind"], { colour: number; outline: [number, number, number][] }> = {
+  wall: { colour: 0xe2dccd, outline: [[-0.12, 0, 0.8], [-0.12, 0.93, 1], [-0.17, 0.93, 0.8], [-0.17, 1, 1.12], [0.17, 1, 1.12], [0.17, 0.93, 0.8], [0.12, 0.93, 1], [0.12, 0, 0.8]] },
+  hedge: { colour: 0x86ad58, outline: [[-0.4, 0, 0.45], [-0.45, 0.55, 0.85], [-0.3, 1, 1.15], [0.3, 1, 1.15], [0.45, 0.55, 0.85], [0.4, 0, 0.45]] },
+  city: { colour: 0xd8c9aa, outline: [[-0.7, 0, 0.75], [-0.6, 0.95, 1], [-0.7, 0.95, 0.8], [-0.7, 1, 1.1], [0.7, 1, 1.1], [0.7, 0.95, 0.8], [0.6, 0.95, 1], [0.7, 0, 0.75]] },
+};
+function wallGeometry(pieces: WallPiece[], ox: number, oz: number) {
+  const position: number[] = [],
+    color: number[] = [],
+    uv: number[] = [];
+  const tint = new T.Color();
+  const across = (p: WallPiece): Point => {
+    const length = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]) || 1;
+    return [-(p.b[1] - p.a[1]) / length, (p.b[0] - p.a[0]) / length];
+  };
+  // Mitre the joints, so that bends stay closed.
+  const joint = (p: Point, q: Point): Point => {
+    const [x, z] = [p[0] + q[0], p[1] + q[1]];
+    const scale = 2 / Math.max(0.8, x * x + z * z);
+    return [x * scale, z * scale];
+  };
+  pieces.forEach((p, k) => {
+    const { colour, outline } = sections[p.kind];
+    tint.set(colour);
+    const own = across(p);
+    const start = p.first ? own : joint(across(pieces[k - 1]!), own),
+      end = p.last ? own : joint(own, across(pieces[k + 1]!));
+    const length = Math.hypot(p.b[0] - p.a[0], p.b[1] - p.a[1]);
+    const corner = ([side, up, light]: [number, number, number], far: boolean, dark = 1) => {
+      const [at, n, y, h] = far ? [p.b, end, p.yb, p.hb] : [p.a, start, p.ya, p.ha];
+      position.push(at[0] - ox + n[0] * side, up ? y + h * up : y - 0.5, at[1] - oz + n[1] * side);
+      color.push(tint.r * light * dark, tint.g * light * dark, tint.b * light * dark);
+      // Fine enough on masonry to look like plain weathered stone.
+      const grain = p.kind === "hedge" ? 0.5 : 1.7;
+      uv.push(((far ? length : 0) + side) * grain, (h * up + side) * grain);
+    };
+    for (let m = 1; m < outline.length; m++) {
+      const [a, b] = [outline[m - 1]!, outline[m]!];
+      corner(a, false), corner(a, true), corner(b, true);
+      corner(b, true), corner(b, false), corner(a, false);
+    }
+    for (const far of [false, true]) {
+      if (far ? !p.last : !p.first) continue;
+      for (let m = 2; m < outline.length; m++)
+        for (const o of far ? [outline[0]!, outline[m]!, outline[m - 1]!] : [outline[0]!, outline[m - 1]!, outline[m]!]) corner(o, far, 0.9);
+    }
+  });
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(color, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+export function createGreenery(map: Regensburg, source: SurroundingsSource): TileLayer {
+  const plan = createGreeneryPlan(map, source);
+  const texture = foliage();
+  const leafy = new T.MeshLambertMaterial({ vertexColors: true, map: texture });
+  const walls = new T.MeshLambertMaterial({ vertexColors: true, map: texture, side: T.DoubleSide });
+  const names = Object.keys(treeShapes) as TreeShape[];
+  // Shared by all tiles, so a tile frees only its own instance data.
+  const shapes = Object.fromEntries(names.map((name, k) => [name, treeGeometry(name, 31 + k)])) as Record<TreeShape, T.BufferGeometry>;
+  // Fresh and yellowish at one end, dull and bluish at the other.
+  const [warm, cool] = [new T.Color(1.32, 1.2, 0.92), new T.Color(0.84, 0.94, 1.02)];
+  const tint = new T.Color();
+
+  function stand(trees: Tree[], shape: TreeShape, ox: number, oz: number) {
+    const m = new T.InstancedMesh(shapes[shape], leafy, trees.length);
+    const matrices = m.instanceMatrix.array;
+    const colours = new Float32Array(trees.length * 3);
+    const box = new T.Box3();
+    trees.forEach((t, k) => {
+      const [x, z] = [t.p[0] - ox, t.p[1] - oz];
+      const wide = t.radius / treeShapes[shape].radius;
+      const [c, s] = [Math.cos(t.yaw) * wide, Math.sin(t.yaw) * wide];
+      matrices.set([c, 0, -s, 0, 0, t.height, 0, 0, s, 0, c, 0, x, t.y, z, 1], k * 16);
+      tint.lerpColors(cool, warm, t.tone).toArray(colours, k * 3);
+      box.min.set(Math.min(box.min.x, x - t.radius), Math.min(box.min.y, t.y - 1.5), Math.min(box.min.z, z - t.radius));
+      box.max.set(Math.max(box.max.x, x + t.radius), Math.max(box.max.y, t.y + t.height), Math.max(box.max.z, z + t.radius));
+    });
+    m.instanceColor = new T.InstancedBufferAttribute(colours, 3);
+    // Known already, which saves going through every instance again.
+    m.boundingBox = box;
+    m.boundingSphere = box.getBoundingSphere(new T.Sphere());
+    m.castShadow = shape !== "simple";
+    m.receiveShadow = false;
+    return m;
+  }
+
+  return (group, i, j) => {
+    const [ox, oz] = [i * tileSize, j * tileSize];
+    const tile = plan.build(i, j);
+    for (const shape of names) {
+      const trees = tile.trees.filter((t) => t.shape === shape);
+      if (trees.length) group.add(stand(trees, shape, ox, oz));
+    }
+    if (tile.walls.length) {
+      const m = new T.Mesh(wallGeometry(tile.walls, ox, oz), walls);
+      m.castShadow = m.receiveShadow = true;
+      group.add(m);
+    }
+  };
+}

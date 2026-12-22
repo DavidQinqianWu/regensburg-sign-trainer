@@ -6,6 +6,7 @@ import type { Traffic } from "../data/traffic.ts";
 import type { RegensburgFile } from "./build.ts";
 import { createRoadMesher } from "./roadMesh.ts";
 import { createSurface } from "./surface.ts";
+import type { SurroundingsSource } from "./surroundings.ts";
 import { unpackTerrain } from "./terrain.ts";
 
 // Motor traffic starts on ordinary public streets, not in yards or tunnels
@@ -16,6 +17,16 @@ export async function loadRegensburg(request: typeof fetch = fetch) {
   const response = await request("regensburg.json");
   if (!response.ok) throw Error("Map data unavailable");
   return openRegensburg(await response.json());
+}
+
+// Scenery only. Without it the roads still work, so a failure is no error.
+export async function loadSurroundings(request: typeof fetch = fetch) {
+  try {
+    const response = await request("surroundings.json");
+    return response.ok ? ((await response.json()) as SurroundingsSource) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function openRegensburg(file: RegensburgFile) {
