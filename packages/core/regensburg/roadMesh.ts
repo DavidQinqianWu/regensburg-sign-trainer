@@ -981,7 +981,7 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
       const w = gap <= 0 ? 1 : (1 - gap / range) ** 2 * (1 + (2 * gap) / range);
       // Deep enough below the carriageway that no triangle cuts through it.
       // Beside it that would leave a ditch, so the ground comes up again.
-      const dip = 0.6 - 0.48 * detail * clamp(gap + 1, 0, 1);
+      const dip = 0.6 - 0.48 * detail * clamp(gap + 3, 0, 1);
       strongest = Math.max(strongest, w);
       sum += w * w * w * (y - dip);
       total += w * w * w;
