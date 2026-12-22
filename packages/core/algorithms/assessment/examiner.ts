@@ -461,7 +461,7 @@ export function createExaminer(
     const { view, look } = driverLook(keys, options.mouseLook?.());
     const pos = edge && position(edge, p);
     const laneIssue = discipline?.(edge, pos, p, speed);
-    if (laneIssue) log(laneIssue, "彩虹城 · 按车身中心轨迹和道路标线判断");
+    if (laneIssue) log(laneIssue, "模拟判定 · 按车身中心轨迹和道路标线判断");
     const front = move(p, yaw, CAR_LENGTH / 2);
     const wrongWay = checkOneWay(session);
     if (wrongWay.message && wrongWay.basis)
@@ -476,7 +476,7 @@ export function createExaminer(
       if (overLimit !== undefined && !speeding)
         log(
           speedWarning(speed, overLimit),
-          `彩虹城 · 超出练习容差（限速加 ${practiceTolerance} km/h）`,
+          `模拟判定 · 超出练习容差（限速加 ${practiceTolerance} km/h）`,
           "error",
           currentRoad,
           overLimit,

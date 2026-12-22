@@ -25,11 +25,11 @@ if (showroom) {
       "无法加载模型，请检查浏览器是否支持 WebGL 2。";
   }
 } else if (params.has("city")) {
-  document.title = "彩虹城 · 交通图";
+  document.title = "雷根斯堡 · 交通图";
   document.querySelector<HTMLElement>("#city-plan")!.hidden = false;
   const link = document.querySelector<HTMLAnchorElement>("#city-link")!;
   link.textContent = "进入 3D 路面";
-  link.title = "回到彩虹城模拟练习";
+  link.title = "回到雷根斯堡模拟练习";
   link.href = settings.size ? "?" + settings : "./";
   document.getElementById("tools")!.replaceChildren(link);
   await import("./pages/city/cityPlan.ts");

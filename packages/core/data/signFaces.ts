@@ -72,6 +72,9 @@ export const drawnFace = (code: string) =>
   code === "merge-right" ||
   code === "108-7" ||
   code === "454-10" ||
+  code === "301" ||
+  code === "310" ||
+  code === "311" ||
   Object.hasOwn(supplements, code);
 export const supportedFace = (code: string) =>
   /^274-[1-9]\d{0,2}$/.test(code) ||

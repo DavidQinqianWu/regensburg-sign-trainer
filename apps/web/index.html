@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>彩虹城 · 模拟练习</title>
+    <title>雷根斯堡 · 模拟练习</title>
   </head>
   <body>
     <header>
@@ -16,10 +16,10 @@
             stroke="#1762ec"
             stroke-width="2"
           /></svg
-        >彩虹城<span>模拟路网</span>
+        >雷根斯堡<span>真实路网</span>
       </div>
       <div id="tools">
-        <a id="city-link" href="?city" title="查看彩虹城交通图">交通图</a>
+        <a id="city-link" href="?city" title="查看雷根斯堡交通图">交通图</a>
         <button
           id="camera"
           aria-label="驾驶员视角"
@@ -58,22 +58,22 @@
         <nav id="districts" aria-label="查看路段"></nav>
         <div id="street-detail" aria-live="polite"></div>
         <footer>
-          <p>参考雷根斯堡的路型、坡度与标志。街道和牌位均为模拟。</p>
+          <p>道路走向、坡度和信号灯来自公开数据。缺少的标志按德国交通法推理补齐，并单独标明。</p>
           <a href="https://osm.org/copyright" target="_blank" rel="noopener"
             >© OpenStreetMap</a
           >
           · © Mapillary contributors CC BY-SA
         </footer>
       </aside>
-      <section id="map-panel" aria-label="彩虹城交通图">
+      <section id="map-panel" aria-label="雷根斯堡交通图">
         <canvas
           id="city-canvas"
           tabindex="0"
-          aria-label="拖动或按方向键移动，滚轮或加减键缩放，点击路牌查看详情"
+          aria-label="拖动或按方向键移动，滚轮或加减键缩放，点击道路选起点，点击路牌查看来源"
         ></canvas>
         <div id="map-layers">
           <button id="show-signs" aria-pressed="true">路牌</button>
-          <button id="show-flow" aria-pressed="true">行驶方向</button>
+          <button id="show-inferred" aria-pressed="true">推理的路牌</button>
         </div>
         <div id="map-zoom">
           <button id="zoom-in" aria-label="放大">+</button>
@@ -167,7 +167,7 @@
             设置
           </button>
         </div>
-        <strong id="instruction">正在准备模拟道路…</strong>
+        <strong id="instruction">正在加载雷根斯堡路网…</strong>
         <div id="direction"></div>
         <div id="distance"></div>
         <div id="mode-caption"></div>
@@ -191,6 +191,7 @@
       </div>
       <div class="dashboard glass">
         <span id="gear">D</span><b id="speed">0</b> km/h
+        <output id="limit" aria-label="当前限速">–</output>
         <div><i id="meter"></i></div>
       </div>
       <div class="signals glass">
@@ -213,7 +214,7 @@
         ><button id="end">结束复盘</button>
       </div>
       <small id="drive-source">
-        <span>彩虹城 · 参考雷根斯堡路网 · 模拟道路与配时</span>
+        <span>道路来自 OpenStreetMap · 带橙色环的标志为 AI 推理 · 配时为模拟</span>
         <span
           ><a href="https://osm.org/copyright" target="_blank" rel="noopener"
             >© OpenStreetMap</a
@@ -267,6 +268,10 @@
         <form method="dialog" id="preferences">
           <h2 id="settings-title">驾驶设置</h2>
           <label
+            >起点
+            <select id="start"></select>
+          </label>
+          <label
             >交通密度
             <select id="density">
               <option value="0">无</option>
@@ -305,7 +310,7 @@
             <h3>模拟范围</h3>
             <p>
               表速超出限速 5 km/h
-              以内不扣分，此容差仅用于练习。道路布局参考雷根斯堡路网。路口、标志、信号配时和交通参与者均为模拟，仅供练习，不能用于实际导航或判断现场路况。
+              以内不扣分，此容差仅用于练习。道路走向、车道和信号灯位置来自 OpenStreetMap。标志一部分由街景照片识别，立柱上有橙色环的是按德国交通法推理补上的。信号配时和交通参与者均为模拟。只对有依据的规则评分，不能用于导航或判断现场路况。
             </p>
           </section>
           <div>

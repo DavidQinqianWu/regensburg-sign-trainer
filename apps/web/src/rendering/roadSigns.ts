@@ -84,6 +84,36 @@ function syntheticFace(c: CanvasRenderingContext2D, code: string) {
       c.font = "bold 45px Arial";
       c.fillText("7%", 0, 0);
       break;
+    case "301":
+      shape("M128 19L244 222H12Z", "white", 21, red);
+      shape("M117 205V104H104L128 68L152 104H139V205Z", black);
+      shape("M84 148H172V162H84Z", black);
+      break;
+    case "310":
+    case "311": {
+      // The data has no place names, so the plate stays neutral.
+      c.beginPath();
+      c.roundRect(5, 45, 246, 166, 10);
+      c.fillStyle = "#ffd400";
+      c.fill();
+      c.strokeStyle = black;
+      c.lineWidth = 7;
+      c.stroke();
+      c.fillStyle = black;
+      c.textAlign = "center";
+      const leaving = code === "311";
+      c.font = "bold 46px Arial, sans-serif";
+      c.fillText(leaving ? "außerorts" : "Ortschaft", 128, leaving ? 105 : 128, 220);
+      if (leaving) {
+        c.fillRect(5, 124, 246, 6);
+        c.fillText("Ortschaft", 128, 185, 220);
+        shape("M12 199L238 131L245 139L19 207Z", red);
+      } else {
+        c.font = "30px Arial, sans-serif";
+        c.fillText("Regensburg", 128, 178, 210);
+      }
+      break;
+    }
     case "454-10":
       shape("M5 128L38 94H251V162H38Z", "#ffcb00", 5);
       c.fillStyle = black;

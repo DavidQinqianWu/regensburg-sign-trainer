@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { streetStart } from "#core/practice/cityStreets.ts";
+import { places, streetStart } from "#core/practice/cityStreets.ts";
 import { drivingInput } from "#core/algorithms/driving/drivingSession.ts";
 import { visibleErrors } from "#core/algorithms/assessment/examiner.ts";
 import { practiceMap } from "#core/practice/practiceMap.ts";
@@ -20,6 +20,7 @@ import {
 } from "../fixtures/cityDrive.ts";
 
 const { version } = practiceMap();
+const known = (id: string) => places.some((p) => p.id === id);
 const initial = { street: "central", density: 2, seed: 0 };
 
 test("a saved run pins city version, spawn, density and traffic without importing arbitrary URL options", () => {
@@ -29,10 +30,10 @@ test("a saved run pins city version, spawn, density and traffic without importin
   ]) {
     const query = runParams(run, version);
     assert.deepEqual(
-      readRun(new URLSearchParams(query.toString()), version),
+      readRun(new URLSearchParams(query.toString()), version, known),
       run,
     );
-    assert.equal(readRun(query, version + "2"), undefined);
+    assert.equal(readRun(query, version + "2", known), undefined);
   }
   for (const [name, value] of [
     ["street", "unknown"],
@@ -50,10 +51,10 @@ test("a saved run pins city version, spawn, density and traffic without importin
   ] as const) {
     const params = runParams(initial, version);
     params.set(name, value);
-    assert.equal(readRun(params, version), undefined);
+    assert.equal(readRun(params, version, known), undefined);
   }
   assert.equal(
-    readRun(new URLSearchParams("seed=7&way=2"), version),
+    readRun(new URLSearchParams("seed=7&way=2"), version, known),
     undefined,
   );
 });
@@ -83,7 +84,7 @@ function trial(run: PracticeRun, hz: number, seconds: number, up = true) {
 }
 
 test("same seed and controls produce the same traffic and contact frame at 30, 60 and 120 Hz", () => {
-  const run = readRun(runParams(initial, version), version)!;
+  const run = readRun(runParams(initial, version), version, known)!;
   const baseline = trial(initial, 60, 8).exam;
   assert.ok(baseline.collision);
   for (const hz of [30, 60, 120]) {

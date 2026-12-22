@@ -1,0 +1,138 @@
+import { distance, mapPoint } from "../algorithms/roads/geometry.ts";
+import { roadWidth } from "../algorithms/roads/lanes.ts";
+import type { MapData, Road } from "../data/roads.ts";
+import type { Observation, Traffic } from "../data/traffic.ts";
+import { collectArms, assignLimits, assignSettings, isPublicRoad, typicalWidth } from "./roads.ts";
+import { placeControls } from "./controls.ts";
+import { observedPriority, planSigns, type PlacedSign } from "./signPlan.ts";
+import { solveElevation } from "./elevation.ts";
+import { findWater } from "./water.ts";
+import { groundHeight, waterLevel, packTerrain, terrainSpacing, type PackedTerrain, type Terrain } from "./terrain.ts";
+
+export type RegensburgFile = {
+  version: string;
+  roads: Road[];
+  routing: NonNullable<MapData["routing"]>;
+  paths: NonNullable<MapData["paths"]>;
+  terrain: PackedTerrain;
+  signs: PlacedSign[];
+  observations: Observation[];
+  lamps: [number, number][];
+};
+
+// Leave a margin around the roads so the horizon never ends at the last one.
+const margin = 1100;
+
+function cropTerrain(city: MapData, roads: Road[]): Terrain {
+  const [ox, oz] = city.origin!;
+  let [west, north, east, south] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const { points } of roads)
+    for (const [x, z] of points) {
+      west = Math.min(west, x);
+      east = Math.max(east, x);
+      north = Math.min(north, z);
+      south = Math.max(south, z);
+    }
+  const left = Math.max(0, Math.floor(ox + (west - margin) / terrainSpacing));
+  const right = Math.min(city.heights[0]!.length, Math.ceil(ox + (east + margin) / terrainSpacing));
+  const top = Math.max(0, Math.floor(oz + (north - margin) / terrainSpacing));
+  const bottom = Math.min(city.heights.length, Math.ceil(oz + (south + margin) / terrainSpacing));
+  const columns = right - left,
+    rows = bottom - top;
+  const heights = new Float32Array(columns * rows);
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < columns; i++) heights[j * columns + i] = city.heights[top + j]![left + i]! - 330;
+  return {
+    columns,
+    rows,
+    spacing: terrainSpacing,
+    origin: [ox - left, oz - top],
+    heights,
+    water: new Float32Array(columns * rows).fill(NaN),
+  };
+}
+
+const round = (n: number, digits: number) => Number(n.toFixed(digits));
+
+// Turn the OSM and Mapillary snapshot into the drivable map. Everything the
+// sources do not contain is derived here once, so it can be reviewed and
+// tested instead of being guessed again while driving.
+export function buildRegensburg(source: MapData, traffic: Traffic, version: string) {
+  const roads: Road[] = structuredClone(source.roads).filter(isPublicRoad);
+  const terrain = cropTerrain(source, roads);
+  assignSettings(roads);
+  for (const road of roads) {
+    // Repeated points have no direction and break lane geometry.
+    for (let i = road.points.length - 1; i > 0; i--)
+      if (distance(road.points[i]!, road.points[i - 1]!) < 0.05 && road.points.length > 2 && !road.controls && !road.crossings) {
+        road.points.splice(i, 1);
+        road.nodeIds!.splice(i, 1);
+      }
+    const profile = road.profile!;
+    if (profile.widthSource === "default") {
+      const width = typicalWidth(road);
+      const grow = (width - roadWidth(road)) / 2;
+      profile.width = round(width, 2);
+      for (const side of profile.sides ?? []) side.offset = round(side.offset + Math.sign(side.offset) * grow, 2);
+    }
+  }
+  assignLimits(roads);
+  const byId = new Map(roads.map((r) => [r.id, r]));
+  const photos = observedPriority(traffic.signs, byId, collectArms(roads));
+  const { approaches, arms } = placeControls(roads, photos);
+  const { signs, dropped } = planSigns(roads, traffic, approaches, arms);
+
+  const natural: Terrain = { ...terrain, heights: terrain.heights.slice() };
+  findWater(terrain, { ...source, roads });
+  const { profiles, crossings } = solveElevation(
+    roads,
+    (p) => groundHeight(natural, p),
+    (p) => waterLevel(terrain, p),
+  );
+  roads.forEach((road, i) => (road.profileHeights = profiles[i]!.map((s) => s.map((h) => round(h, 2)))));
+  for (const road of roads) road.points = road.points.map(([x, z]) => [round(x, 2), round(z, 2)]);
+
+  const kept = new Set(roads.flatMap((r) => r.nodeIds!));
+  const observations: Observation[] = [];
+  const at = (p: [number, number]) => ({ lat: 49.028 - p[1] / 111195, lng: 12.13 + p[0] / 72945 });
+  const seen = new Map<number, Observation>();
+  for (const road of roads)
+    for (const c of road.controls ?? []) {
+      if (c.source !== "osm") continue;
+      const known = seen.get(c.node!);
+      const way = { way: road.id, reverse: c.reverse };
+      if (known) known.ways!.push(way);
+      else {
+        const o: Observation = {
+          id: String(c.node),
+          ...at(road.points[c.index]!),
+          category: c.stop ? "stop" : c.yield ? "give_way" : "signal_node",
+          value: c.stop ? "stop" : c.yield ? "give_way" : "traffic_signals",
+          source: "osm_node",
+          ways: [way],
+        };
+        seen.set(c.node!, o);
+        observations.push(o);
+      }
+    }
+  for (const o of traffic.observations)
+    if (o.source === "osm_node" && kept.has(Number(o.id)) && (o.category === "crossing" || o.category === "mini_roundabout"))
+      observations.push(o);
+
+  const routing = source.routing!;
+  const file: RegensburgFile = {
+    version,
+    roads,
+    routing: {
+      ways: Object.fromEntries(Object.entries(routing.ways).filter(([id]) => byId.has(Number(id)))),
+      restrictions: routing.restrictions.filter((r) => byId.has(r.from) && byId.has(r.to)),
+      unsupported: routing.unsupported.filter((u) => (u.kind === "way" ? byId.has(u.id) : u.wayIds?.some((id) => byId.has(id)))),
+    },
+    paths: source.paths ?? [],
+    terrain: packTerrain(terrain),
+    signs: signs.map((s) => ({ ...s, lat: round(s.lat, 7), lng: round(s.lng, 7), heading: s.heading === null ? null : round(s.heading, 1) })),
+    observations,
+    lamps: traffic.lamps.map((l) => mapPoint(l)).map(([x, z]) => [round(x, 1), round(z, 1)]),
+  };
+  return { file, report: { dropped, crossings, approaches } };
+}

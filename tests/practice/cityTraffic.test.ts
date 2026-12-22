@@ -1,11 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Scene } from "three";
 import { cityCycleTrack } from "#core/practice/cityPaths.ts";
 import { streetStart } from "#core/practice/cityStreets.ts";
 import { drivingInput } from "#core/algorithms/driving/drivingSession.ts";
 import { analyzeTiming } from "#core/algorithms/assessment/timing.ts";
-import { createTrafficModels } from "#web/rendering/trafficModels.ts";
 import { createTrafficSimulation } from "#core/algorithms/traffic/trafficSimulation.ts";
 import {
   cityDrive,
@@ -202,26 +200,15 @@ test("both directions use the same raised red track, ramps and crossings on repl
   const track = cityCycleTrack(net.roads)!;
   const { sim, session } = run("west"),
     other = run("west");
-  const scene = new Scene();
-  const render = createTrafficModels(scene, net);
   const crossed = new Set<string>();
   for (let i = 0; i < 38 * 30; i++) {
     const riders = sim.actors.filter((a) => a.kind === "bicycle");
     if (i === 0) assert.equal(riders.length, 2);
     if (i % 30 === 0) assert.deepEqual(sim.actors, other.sim.actors);
-    if (i % 3 === 0) render(riders, session.time);
-    for (const [index, r] of riders.entries()) {
+    for (const r of riders) {
       const side = Math.sign(Math.cos(r.yaw));
       const [x, z] = r.p;
       assert.ok(Math.abs(x - track.x - track.laneOffset * side) < 1e-6);
-      if (i % 3 === 0)
-        assert.ok(
-          Math.abs(
-            scene.children[index]!.position.y -
-              net.height(r.p) -
-              track.height(z),
-          ) < 1e-6,
-        );
       assert.ok(Math.abs(z) <= track.end);
       for (const crossing of track.crossings)
         if (Math.abs(z - crossing.z) < 0.1)

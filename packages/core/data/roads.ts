@@ -1,4 +1,10 @@
 export type Point = [number, number];
+export type ControlSource = "osm" | "photo" | "inferred";
+export type SpeedRule = {
+  limit: number | null;
+  zone?: boolean;
+  source: "osm" | "inferred";
+};
 export type Road = {
   id: number;
   kind?: string;
@@ -18,6 +24,12 @@ export type Road = {
   noEntryIndex?: number;
   crossings?: { node: number; index: number; zebra: boolean }[];
   marked: boolean;
+  /** Heights of evenly spaced samples along each segment, in metres. */
+  profileHeights?: number[][];
+  /** Decides kerbs, verges and the default speed limit. */
+  setting?: "urban" | "rural" | "motorway";
+  /** Legal limit per direction. Null means no numeric limit. */
+  limits?: { forward: SpeedRule; backward: SpeedRule };
   points: Point[];
   turn?: string[];
   back?: string[];
@@ -27,6 +39,10 @@ export type Road = {
     stop: boolean;
     yield?: boolean;
     node?: number;
+    /** Where the priority comes from. OSM and photos show a real control. */
+    source?: ControlSource;
+    /** Gives way without a sign, e.g. leaving a yard (StVO §10). */
+    implicit?: boolean;
   }[];
 };
 export type MapData = {

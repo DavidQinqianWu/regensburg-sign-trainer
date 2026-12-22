@@ -1,7 +1,6 @@
 import type * as T from "three";
 import type { Actor } from "#core/algorithms/traffic/trafficSimulation.ts";
 import type { Network } from "#core/algorithms/roads/network.ts";
-import { cityCycleTrack } from "#core/practice/cityPaths.ts";
 import {
   models,
   type Kind,
@@ -10,7 +9,7 @@ import {
 } from "../models/catalog.ts";
 
 export function createTrafficModels(scene: T.Scene, net: Network) {
-  const track = cityCycleTrack(net.roads);
+  const roads = new Map(net.roads.map((r) => [r.id, r]));
   // Reuse a mesh for each visible instance. Its own paint material can
   // change without rebuilding geometry or changing any other vehicle.
   const pool = new Map<Kind, TrafficModel[]>();
@@ -31,6 +30,7 @@ export function createTrafficModels(scene: T.Scene, net: Network) {
         else entry = models[key]();
         entries.push(entry);
         pool.set(key, entries);
+        entry.body.traverse((o) => (o.castShadow = true));
         scene.add(entry.body);
       }
       if ("palette" in entry) {
@@ -40,18 +40,12 @@ export function createTrafficModels(scene: T.Scene, net: Network) {
       const { body } = entry;
       body.visible = true;
       const [x, z] = actor.p;
-      const raised =
-        actor.kind === "bicycle" &&
-        track &&
-        Math.abs(x - track.x) <= track.halfWidth &&
-        Math.abs(z) <= track.end
-          ? track.height(z)
-          : 0;
-      body.position.set(x, net.height(actor.p) + raised, z);
+      const road = roads.get(actor.way ?? NaN);
+      body.position.set(x, net.height(actor.p, road), z);
       body.rotation.set(
         actor.kind === "pedestrian"
           ? 0
-          : Math.atan(net.grade(actor.p, actor.yaw)),
+          : Math.atan(net.grade(actor.p, actor.yaw, road)),
         -actor.yaw,
         0,
         "YXZ",

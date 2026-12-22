@@ -44,9 +44,12 @@ export function inActivationRange(
   p: Point,
   ego: { p: Point; yaw: number },
   initial: boolean,
+  // Open roads can be seen much further than the streets of a small town.
+  open = false,
 ) {
   const d = distance(p, ego.p);
-  if (d < (initial ? 23 : 65) || d > 120) return false;
+  if (d < (initial ? 23 : open ? 130 : 65) || d > (open ? 280 : 120))
+    return false;
   const { ahead, right } = local(p, ego.p, ego.yaw);
-  return ahead >= -70 && Math.abs(right) <= 95;
+  return ahead >= (open ? -170 : -70) && Math.abs(right) <= (open ? 160 : 95);
 }

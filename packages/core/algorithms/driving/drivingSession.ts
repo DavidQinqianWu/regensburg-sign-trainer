@@ -243,7 +243,8 @@ export class DrivingSession {
     );
     if (roadAtCar.way) this.currentRoad = roadAtCar.way;
     if (
-      roadAtCar.gap > 0.45 ||
+      (roadAtCar.gap > 0.45 &&
+        !this.net.paved?.(this.p, roadAtCar.way ?? this.currentRoad)) ||
       (!this.free && this.lesson && dist > this.lesson.run + 16) ||
       this.p[0] < (AREA.west - 12.13) * 72945 ||
       this.p[0] > (AREA.east - 12.13) * 72945 ||

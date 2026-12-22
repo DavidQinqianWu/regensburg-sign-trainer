@@ -1,0 +1,62 @@
+import { approachMap, findDeadEnds } from "../algorithms/roads/approaches.ts";
+import { roadNetwork, type Network } from "../algorithms/roads/network.ts";
+import type { DirectedEdge } from "../algorithms/roads/routing.ts";
+import type { MapData } from "../data/roads.ts";
+import type { Traffic } from "../data/traffic.ts";
+import type { RegensburgFile } from "./build.ts";
+import { createRoadMesher } from "./roadMesh.ts";
+import { createSurface } from "./surface.ts";
+import { unpackTerrain } from "./terrain.ts";
+
+// Motor traffic starts on ordinary public streets, not in yards or tunnels
+// under buildings, where a car appearing out of nowhere would look odd.
+const quiet = new Set(["service", "living_street", "track"]);
+
+export async function loadRegensburg(request: typeof fetch = fetch) {
+  const response = await request("regensburg.json");
+  if (!response.ok) throw Error("Map data unavailable");
+  return openRegensburg(await response.json());
+}
+
+export function openRegensburg(file: RegensburgFile) {
+  const { roads, signs, observations, lamps, version } = file;
+  const terrain = unpackTerrain(file.terrain);
+  for (const road of roads)
+    if (!quiet.has(road.kind ?? "")) road.trafficSource = true;
+  const city: MapData = {
+    roads,
+    heights: [
+      [330, 330],
+      [330, 330],
+    ],
+    origin: [0, 0],
+    routing: file.routing,
+    paths: file.paths,
+  };
+  const traffic: Traffic = { signs, observations, lamps: [] };
+  const surface = createSurface(roads, terrain);
+  const signalled = new Set(
+    observations.filter((o) => o.crossing === "traffic_signals").map((o) => Number(o.id)),
+  );
+  const mesher = createRoadMesher(roads, surface, terrain, signalled);
+  const net: Network = { ...roadNetwork(city, surface.height), paved: mesher.paved };
+  const limitAt = ({ road, reverse }: DirectedEdge) =>
+    (reverse ? road.limits?.backward : road.limits?.forward)?.limit ??
+    (road.setting === "motorway" ? 125 : null);
+  // Only a tagged limit is evidence. A limit guessed from the kind of road
+  // guides the other drivers and the display, but never costs points.
+  const scoredLimit = (edge: DirectedEdge) => {
+    const rule = edge.reverse
+      ? edge.road.limits?.backward
+      : edge.road.limits?.forward;
+    return rule?.source === "osm" && edge.road.kind !== "living_street"
+      ? rule.limit
+      : null;
+  };
+  const ruleAt = ({ road, reverse }: DirectedEdge) =>
+    reverse ? road.limits?.backward : road.limits?.forward;
+  const model = approachMap(city, traffic, limitAt);
+  model.deadEnds = findDeadEnds(model.graph);
+  return { city, traffic, terrain, surface, mesher, net, model, lamps, version, scoredLimit, ruleAt };
+}
+export type Regensburg = ReturnType<typeof openRegensburg>;

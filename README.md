@@ -1,31 +1,34 @@
 # Regensburg sign trainer
 
-彩虹城 (Rainbow City) is a compact, fictional street network inspired by Regensburg. The 2.65 km network has 11 named roads and 15 junctions, counting the roundabout once. Street layout, sign placement, grades and signal timings are simulated. The city has no real-world location or official test status.
+A 3D driving trainer on the real road network of Regensburg and its surroundings, about 11 × 9 km with 773 km of roads including the A 3, A 93 and country roads. It is for practice only and not for navigation.
+
+- **Roads** follow OpenStreetMap node by node, with lanes, turn arrows, one-way rules and turn restrictions. Heights come from terrain tiles. Bridges and tunnels are solved from the crossings, since no surveyed deck heights are available.
+- **Signals** stand where OpenStreetMap maps them. Their timing is simulated.
+- **Signs** come from three sources, and every sign records which one: photo detections (Mapillary), OSM nodes, or inference from German traffic law. Inferred signs carry an orange band on the post. They can differ from the street.
+- **Not modelled:** buildings and trees.
 
 See the [project structure guide (中文)](docs/architecture.md) for where to add a model, change an algorithm or extend the API.
 
 ## Run locally
 
-Use Node 24, run `npm ci` and `npm run dev`, then open the [traffic map](http://localhost:5173/?city) or [3D streets](http://localhost:5173/). Both use a bundled course and need no database, map download or API token. Older quiz, atlas and driving mode links open the same practice drive. Open [看模型](http://localhost:5173/?car) to rotate the BMW or choose another road user from the menu at the top.
+Use Node 24, run `npm ci` and `npm run dev`, then open the [map](http://localhost:5173/?city) or the [3D streets](http://localhost:5173/). Both use the bundled `public/regensburg.json` and need no database, map download or API token. Open [看模型](http://localhost:5173/?car) to look at the vehicle models.
 
-- Use the traffic map to inspect 12 locations. Click a sign to see its meaning and approach direction. Choose a street in the sidebar and use the header link to enter 3D at the blue arrow. The plan and street view share the road surface and paint geometry.
-- Start in the through/right lane. The left arrow has its own signal. The through lane first turns green eight simulation seconds after restart, even if the car is stationary. Stop-line feedback, the dashboard, both lamp heights, background traffic and replay use the same lane clocks.
-- Follow the green line on the minimap or take a detour. The optional loop passes a lane drop, a STOP junction, a three-arm roundabout and a zebra crossing. It reconnects to the start without selecting a new task. The car accelerates independently of the speed limit. The speed display turns red when the rounded reading exceeds the posted limit by more than 5 km/h. This tolerance applies only to practice feedback. Each continuous speeding episode produces one replay event.
-- Use arrow keys to drive, Space to brake, Q/E for indicators and V for the camera. Click the road and move the mouse to look into a live side mirror, then continue to the same-side blind spot. Each check gets its own tick once held long enough. Adjust mouse sensitivity in 设置. Click again to face forward and press Esc to release the mouse. Hold A/S/D for mirrors. Z/C remain available for keyboard shoulder checks. H shows hints and P pauses. R repeats the same start, signals and traffic. N changes the traffic when enabled. Pause or end a drive to save one starting scene in this browser. You can also bookmark the current URL. The event replay lasts until restart or navigation. See the [driving guide in Chinese](docs/driving.md).
+- Choose one of 13 starts in the settings or on the map, or zoom in and click any street to start there. Click the same street again to turn around. Click a sign to see its meaning and source.
+- Use arrow keys to drive, Space to brake, Q/E for indicators and V for the camera. H shows hints, P pauses, R repeats the same start and traffic, N changes the traffic. See the [driving guide in Chinese](docs/driving.md).
+- The badge beside the speed shows the limit in force. A dashed orange ring marks a limit inferred from the kind of road. Only limits tagged in OSM can cost points.
+- Right of way at real junctions is not scored, because the signs there are not verified on site.
+
+## Rebuild the map
+
+`npm run data:regensburg` derives `public/regensburg.json` offline from `public/city.json` and `public/traffic.json` in a few seconds. The code is in [core/regensburg](packages/core/regensburg/). Run it after each `npm run data:export`. The renderer builds 160 m tiles around the car and drops those far behind.
 
 The original Three.js model follows the [first-generation BMW iX3 dimensions](https://www.press.bmwgroup.com/united-kingdom/article/attachment/T0311014EN_GB/488907#page=1), uniformly scaled to the trainer's 4.28 m bumper-to-bumper length. The driving camera and viewer share the same body panels, wheel positions and lights. The viewer tessellates curved surfaces more finely. The model, materials and reflections are generated locally without external model or image requests.
 
 The [traffic models](apps/web/src/models/) use metres, face −Z and stand on Y = 0. Each model has its own TypeScript file. The viewer fits each one to the screen individually. Use 换色 to preview 12 hatchback colours, eight coats and six liveries each for the city bus and truck. Practice defaults to medium traffic. Large vehicles are limited to suitable routes with enough room. Use [an empty road](http://localhost:5173/?density=0) for solo practice. The simulation uses oriented body rectangles for collision checks and measures queues from bumper to bumper. Contact stops the drive even with live feedback off. See [trafficFootprint.ts](packages/core/algorithms/traffic/trafficFootprint.ts) for the dimensions.
 
-Practice only simulates nearby traffic. The course marks roads that can supply background cars. Every half second, the simulation checks for free entry points 65–120 m away, with shorter side and rear ranges. Existing cars can travel farther before recycling. The default targets are 12 motor vehicles on ordinary roads and 20 near the signals or roundabout. At 30 motor vehicles the simulation stops adding more. Riders and pedestrians are counted separately. Hatchbacks share geometry while retaining independent paint, lamps and wheel motion.
+Practice only simulates nearby traffic, 130–280 m around the car. Each vehicle recycles once it is far behind.
 
-Try [Garden Street](http://localhost:5173/?street=garden&density=2) for the right-hand approach at the unsigned T or [the western ring road](http://localhost:5173/?street=west&density=2) for cyclists on the two-way red track. Only the eastbound approach at that T currently assesses crossing gaps in free driving. A long wait alone never counts as an error.
-
-## Course references
-
-`npm run data:practice` verifies the paired local snapshot in `public/` and regenerates `packages/core/practice/course.json` offline. It checks selected OSM connections, traffic controls and pinned sign examples, then groups the local sign records by code. A change to a required reference fails the check for review. The street plan in `packages/core/practice/practiceMap.ts` uses a 116 m block, an enlarged three-entry ring, a one-way street and gradients sampled along two roads. The 86 sign faces draw on 23 locally observed types plus a simulated lane merge. The bridge limit of 3.8 m is a training value, independent of the height-limit detections. See the [local inventory](docs/city-inventory.md) for counts, examples and limitations. User-provided street views informed the lane arrows, light heads, splitter island and merge. The page loads no street photos or city-wide map geometry.
-
-`npm test` checks directed reachability, lane connections, turn clearances, ring entries and exits, marking positions, sign sightlines and the small scenery budget. Keep these checks in place when extending the city.
+The former fictional map, Rainbow City, is no longer part of the app. `packages/core/practice` keeps its small course as a fixture for the engine tests, and `npm run data:practice` rebuilds its references.
 
 The original import, comparison and validation tools remain available for data work. The [pilot comparisons](docs/pilots/README.md), [traffic inventory](docs/traffic-rules.md) and [previous roadmap](docs/roadmap.md) describe that mapped dataset and earlier prototypes.
 
@@ -54,7 +57,8 @@ PostgreSQL 18 with PostGIS listens on 127.0.0.1 port 5439. Database sign_trainer
 | `npm run data:sync` | Load local snapshots and fetch missing OSM, Mapillary and elevation entries, then regenerate source snapshots |
 | `npm run data:offline` | Reprocess cached data with external downloads prohibited. Missing source entries fail the run |
 | `npm run data:export` | Publish both map layers and their manifest from PostgreSQL |
-| `npm run data:practice` | Rebuild course references offline from the exported snapshot |
+| `npm run data:regensburg` | Rebuild the drivable map offline from the exported snapshot |
+| `npm run data:practice` | Rebuild the references of the engine test course |
 | `npm run data:verify` | Compare files, road vertices, OSM identities, control links and Mapillary sign points with database records |
 | `npm run data:validate` | Replay pilots and write city conflicts to reports/city-validation.json |
 | `npm run data:correction` | Export a temporary database correction, revoke it and compare with the original snapshot |

@@ -262,6 +262,24 @@ header {
   height: 100%;
   background: #5ad8ff;
 }
+#limit {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  margin: 0 0 6px 8px;
+  border-radius: 50%;
+  border: 5px solid #d71920;
+  background: white;
+  color: #101317;
+  font: bold 16px Arial;
+}
+#limit.guessed {
+  border: 4px dashed #ff9d1c;
+}
+#limit.free {
+  border: 4px solid #aebccb;
+}
 .dashboard b.over-limit {
   color: #ff8585;
 }

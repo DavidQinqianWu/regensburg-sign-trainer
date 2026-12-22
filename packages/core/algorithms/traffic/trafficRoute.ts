@@ -5,7 +5,7 @@ import {
   laneShift,
   laneWidth,
 } from "../roads/lanes.ts";
-import { bearing, distance, local, move } from "../roads/geometry.ts";
+import { bearing, delta, distance, local, move } from "../roads/geometry.ts";
 import type { Point } from "../../data/roads.ts";
 import type { DirectedEdge as Edge } from "../roads/routing.ts";
 
@@ -44,6 +44,31 @@ function leg(edge: Edge, lane: number, at: number): Leg {
   };
 }
 
+// Arrows on real roads do not always match the map at a fork. Stay in the
+// lane, which leads to the side its arrow points to.
+function nearestLane(model: Model, edge: Edge, lane: number, exits: Edge[]) {
+  const yaw = bearing(start(edge), end(edge));
+  const lanes = lanesFor(edge.road, edge.reverse);
+  const arrow = lanes[lane]?.turns.join(";") ?? "";
+  const wish = arrow.startsWith("merge") ? 0 : /right/.test(arrow) ? 1 : /left/.test(arrow) ? -1 : 0;
+  const cost = (e: Edge) => {
+    const turn = delta(bearing(start(e), end(e)), yaw);
+    return wish ? -wish * turn : Math.abs(turn);
+  };
+  const next = exits
+    .filter((e) => length(e) && lanesFor(e.road, e.reverse).length)
+    .sort((a, b) => cost(a) - cost(b))[0];
+  if (!next) return;
+  const count = lanesFor(next.road, next.reverse).length;
+  const to =
+    wish > 0
+      ? Math.max(0, count - lanes.length + lane)
+      : wish < 0
+        ? Math.min(lane, count - 1)
+        : Math.floor(((lane + 0.5) * count) / lanes.length);
+  return { next, mapping: { to }, movement: model.junctions.movement(edge, next) };
+}
+
 // A distance budget bounds each planning pass even on a closed loop.
 // Keep the original odometer so every car in a queue can share the route.
 export function extendRoute(
@@ -56,7 +81,10 @@ export function extendRoute(
   let prev = path.at(-1)!;
   while (!prev.terminal && prev.end < until) {
     const { edge, lane } = prev;
-    const exits = model.graph.successors(edge);
+    let exits = model.graph.successors(edge);
+    const { deadEnds } = model;
+    if (deadEnds && exits.some((e) => !deadEnds.has(e)))
+      exits = exits.filter((e) => !deadEnds.has(e));
     const choices = exits.flatMap((next) => {
       if (
         !length(next) ||
@@ -88,7 +116,8 @@ export function extendRoute(
       choices.find((c) =>
         ["straight", "ring-stay", "bend"].includes(c.movement),
       ) ??
-      choices[0];
+      choices[0] ??
+      (deadEnds && nearestLane(model, edge, lane, exits));
     if (!choice) {
       prev.terminal = true;
       break;
