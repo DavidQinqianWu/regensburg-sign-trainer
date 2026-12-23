@@ -1,26 +1,68 @@
 import * as T from "three";
 import { createBuildingMesher, type Shell } from "#core/regensburg/buildingMesh.ts";
 import type { Regensburg } from "#core/regensburg/city.ts";
+import { createFronts, facadePath } from "#core/regensburg/fronts.ts";
 import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
+import { addBoards } from "./boards.ts";
 import { facadeMaterial } from "./facades.ts";
 import type { TileLayer } from "./tileLayer.ts";
 
-// Two draw calls a tile: walls with all that is fixed to them and flat roofs,
-// and all sloping roofs.
+// Up to five draw calls a tile: walls with all that is fixed to them and flat
+// roofs, all sloping roofs, walls with their street photo, and two for signs.
 export function createBuildings(map: Regensburg, source: SurroundingsSource): TileLayer {
-  const mesher = createBuildingMesher(map, source.buildings, source.landmarks);
+  const mesher = createBuildingMesher(map, source.buildings, source.landmarks, createFronts(source.fronts, source.wallPhotos));
   const walls = facadeMaterial();
   // The eaves are seen from below.
   const roofs = new T.MeshLambertMaterial({ vertexColors: true, map: tiles(), side: T.DoubleSide });
-  return (group, i, j) => {
+  let changed = false;
+
+  // Plain walls in the colour of the house until the picture is there.
+  function photoWalls(shell: Shell, i: number, j: number) {
+    const material = new T.MeshLambertMaterial({ vertexColors: true });
+    const g = geometry(shell);
+    const gone = new AbortController();
+    g.addEventListener("dispose", () => {
+      gone.abort();
+      (material.map?.image as ImageBitmap | undefined)?.close();
+      material.map?.dispose();
+      material.dispose();
+    });
+    void (async () => {
+      const response = await fetch(facadePath(i, j), { signal: gone.signal });
+      if (!response.ok) return;
+      const picture = await createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+      if (gone.signal.aborted) return picture.close();
+      const texture = new T.Texture(picture);
+      texture.flipY = false;
+      texture.colorSpace = T.SRGBColorSpace;
+      texture.anisotropy = 8;
+      // Positions in the atlas are pixels, counted from the top.
+      texture.repeat.set(1 / picture.width, 1 / picture.height);
+      texture.needsUpdate = true;
+      Object.assign(material, { map: texture, vertexColors: false, needsUpdate: true });
+      changed = true;
+    })().catch(() => {});
+    return new T.Mesh(g, material);
+  }
+
+  const layer: TileLayer = (group, i, j) => {
     const tile = mesher.build(i, j);
-    for (const [shell, material] of [[tile.walls, walls], [tile.roofs, roofs]] as const) {
-      if (!shell.index.length) continue;
-      const m = new T.Mesh(geometry(shell), material);
+    const meshes: T.Mesh[] = [];
+    if (tile.walls.index.length) meshes.push(new T.Mesh(geometry(tile.walls), walls));
+    if (tile.roofs.index.length) meshes.push(new T.Mesh(geometry(tile.roofs), roofs));
+    if (tile.photos.index.length) meshes.push(photoWalls(tile.photos, i, j));
+    for (const m of meshes) {
       m.castShadow = m.receiveShadow = true;
       group.add(m);
     }
+    addBoards(group, tile.boards);
   };
+  layer.news = () => {
+    const was = changed;
+    changed = false;
+    return was;
+  };
+  return layer;
 }
 
 function geometry({ positions, normals, uvs, colors, index }: Shell) {

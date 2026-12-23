@@ -8,6 +8,7 @@ import { groundHeight, waterLevel } from "#core/regensburg/terrain.ts";
 import type { Point, Road } from "#core/data/roads.ts";
 import type { PlacedSign } from "#core/regensburg/signPlan.ts";
 import { builtUp } from "#core/regensburg/density.ts";
+import { alongStrips } from "#core/regensburg/fronts.ts";
 import { withoutLandscape, type LandscapeSource } from "#core/regensburg/landscape.ts";
 import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
 import { createBuildings } from "./buildings.ts";
@@ -15,6 +16,7 @@ import { createGreenery } from "./greenery.ts";
 import { signalPoles, type NamePlan } from "#core/regensburg/nameSigns.ts";
 import { createLandscape, groundTones } from "./landscape.ts";
 import { createNameBoards } from "./nameBoards.ts";
+import { createStreetProps } from "./streetProps.ts";
 import { createGroundPhotos } from "./groundPhotos.ts";
 import type { GroundIndex } from "#core/regensburg/groundPhoto.ts";
 import type { TileLayer } from "./tileLayer.ts";
@@ -24,7 +26,7 @@ import type { SignAtlas } from "./signAtlas.ts";
 export const viewRadius = 520;
 
 const colours: Record<Exclude<Layer, "water" | "paint">, number> = {
-  asphalt: 0x5f6163,
+  asphalt: 0x8f9091,
   shared: 0xa3968a,
   paving: 0xb7b1a5,
   cycle: 0x9a5a4d,
@@ -96,6 +98,7 @@ diffuseColor.rgb *= 1.0 + ${strength.toFixed(2)} * (patches - 0.5);`,
 // Fields change colour across irregular plots, meadows stay near the roads.
 const crops = [0x98a05f, 0x7b8f4c, 0xb8aa72, 0x889a5e, 0xa39470, 0x72874a].map((c) => new T.Color(c));
 const cobbles = new T.Color(0xaaa496);
+const stone = new T.Color(0xb3a58e);
 const meadow = new T.Color(0x768750);
 function plot(x: number, z: number) {
   const size = 150;
@@ -144,16 +147,19 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
   const hardware = new T.MeshLambertMaterial();
   const bulb = new T.MeshBasicMaterial({ toneMapped: false });
 
-  const photos = aerial && createGroundPhotos(aerial, { land, solid }, surroundings?.buildings);
+  const dense = surroundings && builtUp(surroundings.buildings);
+  const town = alongStrips(surroundings?.fronts?.paved),
+    setts = alongStrips(surroundings?.fronts?.setts, 0.5);
+  const paved = dense && ((p: Point) => Math.max(dense(p), town(p)));
+  const photos = aerial && createGroundPhotos(aerial, { land, solid }, surroundings?.buildings, paved);
   // Some mapped things have a better shape in the landscape layer.
   const beside = surroundings && landscape ? withoutLandscape(surroundings, landscape) : surroundings;
   const scenery: TileLayer[] = beside
-    ? [createBuildings, createGreenery].map((create) => create(map, beside))
+    ? [createBuildings, createGreenery, createStreetProps].map((create) => create(map, beside))
     : [];
   if (surroundings && landscape) scenery.push(createLandscape(map, landscape, surroundings));
   const mapped = landscape && groundTones(landscape);
   if (names) scenery.push(createNameBoards(names));
-  const paved = surroundings && builtUp(surroundings.buildings);
   const tiles = new Map<string, Tile>();
   const matrix = new T.Matrix4(),
     turn = new T.Quaternion(),
@@ -214,6 +220,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
         if (photos && name === "verge" && k % 9 === 0) ({ positions, tint } = sheet(values, k));
         positions.push(values[k]! - ox, values[k + 1]!, values[k + 2]! - oz);
         if (name === "verge" && paved) colour.set(hex).lerp(cobbles, paved([values[k]!, values[k + 2]!]));
+        if (name === "asphalt") colour.set(hex).lerp(stone, setts([values[k]!, values[k + 2]!]));
         tint.push(colour.r, colour.g, colour.b);
       }
     }
@@ -453,7 +460,9 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
     }
     if (everything || !built) photos?.settle(everything);
     if (built || !visible.length) visible = [...tiles.values()].flatMap((t) => t.signs);
-    return photos?.news() || built;
+    // Every layer has to be asked, or its news would come up again later.
+    const news = [photos?.news(), ...scenery.map((layer) => layer.news?.())];
+    return news.includes(true) || built;
   }
   // An approach without a clock stays dark. A lasting red would suggest a
   // working signal and leave drivers waiting for ever.

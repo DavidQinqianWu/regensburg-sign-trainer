@@ -69,11 +69,13 @@ test("the photo keeps its distance from drawn surfaces and fades towards the end
   cover.surfaces([w, 0, z0, e, 0, z0, e, 0, z0 + 160, e, 0, z0 + 160, w, 0, z0 + 160, w, 0, z0]);
   cover.surfaces([x0 + 90, -9, z0, x0 + 99, -9, z0, x0 + 99, -9, z0 + 99], (_, y) => y < -5);
   cover.house([[x0 + 100, z0 + 50], [x0 + 110, z0 + 50], [x0 + 110, z0 + 60], [x0 + 100, z0 + 60]]);
-  const bytes = cover.settle((i) => i > -4);
+  // Two houses close to the road, the second one outside the town.
+  for (const z of [z0 + 20, z0 + 120]) cover.house([[e + 5, z], [e + 15, z], [e + 15, z + 10], [e + 5, z + 10]]);
+  const bytes = cover.settle((i) => i > -4, (p) => (p[1] < z0 + 100 ? 1 : 0));
   const at = (x: number, z: number) => {
     const [u, v] = [Math.floor((x - x0 + photoMargin) / coverCell), Math.floor((z - z0 + photoMargin) / coverCell)];
-    const k = (v * cover.cells + u) * 2;
-    return { gap: (bytes[k]! / 255) * coverReach, rim: bytes[k + 1]! / 255 };
+    const k = (v * cover.cells + u) * 4;
+    return { gap: (bytes[k]! / 255) * coverReach, rim: bytes[k + 1]! / 255, yard: bytes[k + 2]! / 255 };
   };
   assert.equal(at(x0 + 40, z0 + 80).gap, 0);
   assert.equal(at(x0 + 105, z0 + 55).gap, 0);
@@ -82,6 +84,10 @@ test("the photo keeps its distance from drawn surfaces and fades towards the end
     assert.ok(Math.abs(at(w - d, z0 + 80).gap - d) < 0.3);
     assert.ok(Math.abs(at(x0 + 105, z0 + 60 + d).gap - d) < 0.3);
   }
+  // In a town the ground between pavement and house is paved, not a photo.
+  assert.equal(at(e + 2.5, z0 + 25).yard, 1);
+  assert.equal(at(e + 2.5, z0 + 125).yard, 0);
+  assert.equal(at(e + 30, z0 + 25).yard, 0);
   // The tunnel leaves no trace, and the west has no photo.
   assert.equal(at(x0 + 97, z0 + 20).gap, coverReach);
   assert.ok(at(x0 + 1, z0 + 80).rim < 0.1);

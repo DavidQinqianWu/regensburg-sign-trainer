@@ -1,0 +1,44 @@
+{
+ "section": "1-bad-abbach-markt",
+ "photos": ["104802445215210", "1140640909678264", "134535098879953", "1825503630969838", "234125921967474", "236188341765426", "240939987807093", "278694533675843", "3560766084030073", "367559484848211", "381780916882653", "4048055718649817", "495358514900243", "657014229034565", "748736569151322", "863287284549447"],
+ "houses": [
+  {"n": 7923, "at": [-5841.2, 10376.5], "wall": "#e8d9a2", "style": "modern", "photo": "240939987807093", "sure": 0.65, "storeys": 2},
+  {"n": 6192, "at": [-5917.2, 10377.7], "wall": "#e6dca8", "style": "shutter", "photo": "240939987807093", "sure": 0.5, "storeys": 2},
+  {"n": 7983, "at": [-6009.5, 10379.9], "wall": "#c4923c", "style": "shed", "photo": "3560766084030073", "sure": 0.55, "storeys": 1},
+  {"n": 6530, "at": [-6495.2, 10169.6], "wall": "#e8e5da", "style": "louvre", "photo": "863287284549447", "sure": 0.75, "base": "#a9a8a4", "storeys": 4, "shop": {"name": "", "fg": "#333333", "bg": "#d8d5cc"}},
+  {"n": 6523, "at": [-6544.7, 10185.6], "wall": "#dcd8cc", "style": "old", "photo": "1140640909678264", "sure": 0.9, "base": "#b9b3a6", "storeys": 3},
+  {"n": 6524, "at": [-6535.6, 10159.7], "wall": "#d9b49c", "style": "old", "photo": "1825503630969838", "sure": 0.6, "trim": "#e8e0d4", "storeys": 3},
+  {"n": 6529, "at": [-6506.6, 10156.1], "wall": "#9a5142", "style": "office", "photo": "236188341765426", "sure": 0.85, "storeys": 4, "shop": {"name": "Raiffeisenbank", "fg": "#f2eee8", "bg": "#8a4638"}},
+  {"n": 6525, "at": [-6539.4, 10145.9], "wall": "#d9b49c", "style": "old", "photo": "1825503630969838", "sure": 0.85, "trim": "#e8e0d4", "base": "#b8b4ac", "storeys": 3},
+  {"n": 6527, "at": [-6536.3, 10134.5], "wall": "#e89058", "style": "modern", "photo": "234125921967474", "sure": 0.85, "trim": "#8a8a88", "base": "#a8a6a2", "storeys": 2, "shop": {"name": "Fahrschule Kandler", "fg": "#b3161b", "bg": "#f4c80c"}},
+  {"n": 8010, "at": [-6498.4, 10128], "wall": "#cac9c5", "style": "modern", "photo": "134535098879953", "sure": 0.95, "roof": "#8c8c8a", "storeys": 3, "shop": {"name": "VR Bank", "fg": "#1b4f9c", "bg": "#e8e8e6"}},
+  {"n": 6526, "at": [-6543.3, 10104.5], "wall": "#e6e5de", "style": "modern", "photo": "134535098879953", "sure": 0.8, "storeys": 3, "shop": {"name": "Schiller | Gebert", "fg": "#ffffff", "bg": "#e88a1c"}},
+  {"n": 6532, "at": [-6525.1, 10073.6], "wall": "#e8d498", "style": "old", "photo": "657014229034565", "sure": 0.7, "trim": "#f0ead8", "storeys": 2, "balconies": true},
+  {"n": 6541, "at": [-6497.9, 10067.3], "wall": "#e2cc94", "style": "modern", "photo": "657014229034565", "sure": 0.85, "storeys": 3, "balconies": true},
+  {"n": 6531, "at": [-6527.7, 10051.8], "wall": "#e4e3de", "style": "modern", "photo": "381780916882653", "sure": 0.65, "storeys": 2},
+  {"n": 6540, "at": [-6495.2, 10047.4], "wall": "#86a3c6", "style": "old", "photo": "381780916882653", "sure": 0.9, "trim": "#eef0f2", "storeys": 3},
+  {"n": 6534, "at": [-6526.9, 10029], "wall": "#d4d7d8", "style": "louvre", "photo": "4048055718649817", "sure": 0.6, "storeys": 2},
+  {"n": 6537, "at": [-6496.3, 10019.9], "wall": "#dddbd0", "style": "modern", "photo": "367559484848211", "sure": 0.75, "storeys": 3},
+  {"n": 6535, "at": [-6528.5, 10016.2], "wall": "#e6e5e1", "style": "louvre", "photo": "367559484848211", "sure": 0.75, "storeys": 3}
+ ],
+ "edges": [
+  {"line": [[-5837.2, 10391.6], [-5847.1, 10393.0], [-5857.0, 10394.4], [-5867.1, 10395.6], [-5877.0, 10396.7], [-5887.0, 10397.9], [-5897.1, 10399.0], [-5907.2, 10399.8]], "kind": "hedge", "h": 2.8, "colour": "#6b6a2c"},
+  {"line": [[-5923.1, 10387.4], [-5934.3, 10388.2], [-5945.4, 10388.9], [-5956.6, 10389.4], [-5967.8, 10389.8]], "kind": "wood", "h": 1.1, "colour": "#4a3426"},
+  {"line": [[-6026.0, 10383.6], [-6035.5, 10380.1], [-6046.0, 10376.0], [-6056.4, 10371.8], [-6066.9, 10367.7]], "kind": "wood", "h": 1.6, "colour": "#5a3c2a"}
+ ],
+ "boards": [
+  {"at": [-6544.0, 10174.6], "faces": 10, "y": 8.0, "w": 8.0, "h": 1.0, "text": "BRAUEREI", "fg": "#55534c", "bg": "#dcd8cc", "post": false},
+  {"at": [-6507.6, 10090.2], "faces": 190, "y": 2.0, "w": 1.2, "h": 1.6, "text": "Asklepios-Klinikum | Kaiser-Therme | Kurhaus | Post", "fg": "#ffffff", "bg": "#1f4f9a", "post": true}
+ ],
+ "trees": [],
+ "props": [],
+ "cars": [],
+ "notes": [
+  "NO PHOTOS s 300-700 (between Hebbergring and Am Markt); s 0-300 only foggy autumn pictures from 2020.",
+  "s 690-830 Am Markt / Römerstraße: surface is beige granite setts in the carriageway with dark-red brick paving strips on both sides and grey sett lines; young round-crowned trees in white metal guards at the parking bays.",
+  "s 720 ahead at the far end of Am Markt: salmon-pink gabled house with a curved white baroque gable (not in houses.json), a white stone fountain before it. South of it the pedestrian zone with red brick paving, red parasols and red-white bollards.",
+  "s 710-750 the old Brauerei: large pale grey-white building with small square windows, mossy tile roof and a tall square tower with three high windows and a round yellow-black logo; church spire with clock behind it.",
+  "s 848 gable of house 6541 carries a large painted mural.",
+  "Wolfgangskirche itself was not identified in any photo used, so nothing is entered for it."
+ ]
+}

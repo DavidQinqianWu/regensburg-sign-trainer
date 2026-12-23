@@ -1,6 +1,7 @@
 import * as T from "three";
 import { tileSize, type TileMesh } from "#core/regensburg/roadMesh.ts";
 import { coverReach, createGroundCover, housesByTile, markDrawn, photoPath, type GroundCover, type GroundIndex } from "#core/regensburg/groundPhoto.ts";
+import type { Point } from "#core/data/roads.ts";
 import type { PackedBuilding } from "#core/regensburg/surroundings.ts";
 
 // Lays aerial photos on the ground and on the banks beside the road. Roads,
@@ -31,12 +32,20 @@ const main = /* glsl */ `
   float light = photoLight(seen), usual = photoLight(around);
   // The photo has its own hard shadows, which would point the wrong way.
   float shade = 1.0 - smoothstep(0.25, 0.65, light / (usual + 0.001));
-  seen *= mix(1.0, clamp(0.65 * usual / max(light, 0.002), 1.0, 5.0), 0.85 * shade);
+  seen *= mix(1.0, clamp(0.8 * usual / max(light, 0.002), 1.0, 5.0), 0.9 * shade);
+  // Only blue sky lights a shadow. Without this it looks like water.
+  seen = mix(seen, around * photoLight(seen) / max(usual, 0.002), 0.85 * shade);
+  float cold = smoothstep(0.0, 0.25, (seen.b - seen.r) / (light + 0.02));
+  seen = mix(seen, vec3(1.06, 1.0, 0.82) * photoLight(seen), 0.8 * cold);
+  // Dark grounds are mostly the shade of crowns.
+  seen *= 1.0 + 0.9 * (1.0 - smoothstep(0.02, 0.13, photoLight(seen)));
   // A pixel covers 25 cm. Close to the car it needs finer grain, and grass
   // more of it than asphalt.
   float close = 1.0 - smoothstep(6.0, 55.0, range);
   float green = smoothstep(0.08, 0.26, (2.0 * seen.g - seen.r - seen.b) / (seen.r + seen.g + seen.b + 0.001));
   float even = textureLod(map, vec2(0.5), 12.0).r;
+  // Lawns and verges look fresher from the road than from above.
+  seen *= mix(vec3(1.0), vec3(1.32, 1.36, 0.8), green);
   float fineGrain = texture2D(map, vGroundAt * 0.43).r / even - 1.0;
   // Computed noise has no mipmaps. Fade each part before it gets finer than
   // the ground below one screen pixel, or it flickers while driving.
@@ -56,6 +65,7 @@ const main = /* glsl */ `
   float edge = (photoNoise(vGroundAt * 1.9) - 0.5) * 0.7 * grains.x;
   float inside = smoothstep(0.35, 1.75, gap + edge);
   float strip = smoothstep(0.1, 0.9, rim + (photoNoise(vGroundAt * 0.13) - 0.5) * 0.5 * (1.0 - rim)) * shown;
+  strip *= 1.0 - 0.92 * texture2D(cover, at).b;
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(bank, seen * detail, inside), strip);
 }`;
 
@@ -69,7 +79,7 @@ type Photo = {
 };
 const key = (i: number, j: number) => i + ":" + j;
 
-export function createGroundPhotos(index: GroundIndex, base: Record<Kind, T.MeshLambertMaterial>, buildings: PackedBuilding[] = []) {
+export function createGroundPhotos(index: GroundIndex, base: Record<Kind, T.MeshLambertMaterial>, buildings: PackedBuilding[] = [], dense?: (p: Point) => number) {
   const known = new Set(index.tiles.map(([i, j]) => key(i, j)));
   const has = (i: number, j: number) => known.has(key(i, j));
   const houses = housesByTile(buildings, has, index.margin);
@@ -127,7 +137,7 @@ export function createGroundPhotos(index: GroundIndex, base: Record<Kind, T.Mesh
 
   function open(i: number, j: number) {
     const cover = coverOf(i, j);
-    const mask = new T.DataTexture(cover.bytes, cover.cells, cover.cells, T.RGFormat);
+    const mask = new T.DataTexture(cover.bytes, cover.cells, cover.cells, T.RGBAFormat);
     mask.minFilter = mask.magFilter = T.LinearFilter;
     cover.outdate();
     const size = tileSize + 2 * index.margin;
@@ -166,7 +176,7 @@ export function createGroundPhotos(index: GroundIndex, base: Record<Kind, T.Mesh
     for (const [k, photo] of photos) {
       const cover = covers.get(k)!;
       if (!cover.stale) continue;
-      cover.settle(has);
+      cover.settle(has, dense);
       photo.mask.needsUpdate = true;
       changed = true;
       if (!everything) return;

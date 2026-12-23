@@ -1,21 +1,27 @@
 import { readFile, writeFile } from "node:fs/promises";
+import { roadNetwork } from "#core/algorithms/roads/network.ts";
 import { buildRegensburg } from "#core/regensburg/build.ts";
 import { openRegensburg } from "#core/regensburg/city.ts";
 import { settleSigns } from "#core/regensburg/posts.ts";
 import { joinSouth } from "#core/regensburg/south.ts";
+import { isPublicRoad } from "#core/regensburg/roads.ts";
+import { southSignMarkers } from "#core/regensburg/southSigns.ts";
 import { dropBlockingRefuges } from "#core/regensburg/refugeCheck.ts";
 import { openTerrain } from "../import/readTerrain.ts";
 
 const read = async (name: string) => JSON.parse(await readFile("public/" + name, "utf8"));
-const [city, traffic, roadside, manifest, south, terrain] = await Promise.all([
+const [city, traffic, roadside, manifest, south, terrain, southSigns] = await Promise.all([
   read("city.json"),
   read("traffic.json"),
   read("roadside.json"),
   read("snapshot.json"),
   read("south.json"),
   read("terrain.json"),
+  read("south-signs.json"),
 ]);
 const whole = joinSouth(city, traffic, roadside, south);
+// Photo signs go first: a mapped or inferred sign at the same spot then yields to them.
+whole.traffic.signs.unshift(...southSignMarkers(roadNetwork({ ...whole.city, roads: whole.city.roads.filter(isPublicRoad) }), southSigns));
 const { file, report } = buildRegensburg(whole.city, whole.traffic, whole.roadside, manifest.version.slice(0, 12) + ".4", openTerrain(terrain));
 const blockingRefuges = dropBlockingRefuges(file);
 const settled = settleSigns(openRegensburg(structuredClone(file)), await read("surroundings.json"));

@@ -165,7 +165,7 @@ export function planSigns(roads: Road[], traffic: Traffic, approaches: Approach[
         dropped.road++;
         continue;
       }
-      post(road, spot.segment, spot.ahead, reverse, codes, sign.id, sign.id.startsWith("osm") ? "osm" : "photo", sign.id.startsWith("osm") ? "OSM 标志点" : "Mapillary 照片识别，方向按道路估算", offset, sign.direction);
+      post(road, spot.segment, spot.ahead, reverse, codes, sign.id, sign.id.startsWith("osm") ? "osm" : "photo", sign.id.startsWith("osm") ? "OSM 标志点" : sign.direction === "feature" ? "Mapillary 照片识别" : "Mapillary 照片识别，方向按道路估算", offset, sign.direction);
     }
   }
 

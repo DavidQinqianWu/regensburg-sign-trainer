@@ -7,7 +7,7 @@ import type { TileLayer } from "./tileLayer.ts";
 // Street name signs and boards with the names of well-known places. A tile
 // costs two draw calls: one for all lettering, one for poles and frames.
 const pageWidth = 1024;
-const pad = 4;
+export const pad = 4;
 const plateBlue = "#1c4b9c";
 // The traffic font has narrow letters. Browsers offer different ones.
 const face = '"DIN Alternate", Bahnschrift, "Arial Narrow", "Liberation Sans Narrow", "Roboto Condensed", Arial, "Liberation Sans", sans-serif';
@@ -48,10 +48,10 @@ const icons: Record<LandmarkKind, string> = {
 };
 const otherFaith = /islam|mosche|d[iî]t[iî]b|jüdisch|synagog|buddh/i;
 
-type Label = { key: string; width: number; height: number; draw: (c: CanvasRenderingContext2D, w: number, h: number) => void; x: number; y: number };
+export type Label = { key: string; width: number; height: number; draw: (c: CanvasRenderingContext2D, w: number, h: number) => void; x: number; y: number };
 
 // Narrow long words up to a point, then make them smaller.
-function write(c: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, size: number, align: "left" | "center") {
+export function write(c: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, size: number, align: "left" | "center") {
   c.font = `700 ${size}px ${face}`;
   const natural = c.measureText(text).width;
   const narrow = Math.max(0.68, Math.min(1, width / natural));
@@ -155,7 +155,7 @@ function boardLabel(board: NameBoard, index: number): Label {
 }
 
 // Rows of labels, tallest first, on one page for the tile.
-function drawPage(labels: Label[]) {
+export function drawPage(labels: Label[]) {
   let x = 0,
     y = 0,
     row = 0;

@@ -2,7 +2,8 @@ import { clamp, mapPoint, move } from "../algorithms/roads/geometry.ts";
 import type { Point, Road } from "../data/roads.ts";
 import { createDetails, type WallPlan } from "./buildingDetails.ts";
 import type { Regensburg } from "./city.ts";
-import { facadeOf, plain, storeysFor, styleOf, type Row, type Style } from "./facade.ts";
+import { exactStoreys, facadeOf, plain, storeysFor, styleOf, type Row, type Style } from "./facade.ts";
+import { paint, type Fronts, type RoadBoard } from "./fronts.ts";
 import { outlineIndex, unpackModel } from "./lod2.ts";
 import { eavesOf, ends, roofPlane, splitModel, wallPlan, type Eave } from "./modelMesh.ts";
 import { boxAround, centroid, cross, crossesItself, inside, keep, mix, offset, signedArea, tidy } from "./outline.ts";
@@ -19,7 +20,9 @@ export type { Shell } from "./shell.ts";
 // mapped. Everything else is an estimate that never changes between visits,
 // so a street keeps its look.
 
-export type BuildingTile = { walls: Shell; roofs: Shell; drawn: number; pushed: number; clipped: number; dropped: number };
+/** `at` is the middle of the board. With a post, the ground below it. */
+export type PlacedBoard = Pick<RoadBoard, "faces" | "w" | "h" | "text" | "fg" | "bg"> & { at: Xyz; ground?: number };
+export type BuildingTile = { walls: Shell; roofs: Shell; photos: Shell; boards: PlacedBoard[]; drawn: number; pushed: number; clipped: number; dropped: number };
 type Outcome = { outline: Point[]; change?: "pushed" | "clipped" } | undefined;
 
 // Plaster as it is painted in Regensburg: cream, white, ochre, pale green,
@@ -27,7 +30,7 @@ type Outcome = { outline: Point[]; change?: "pushed" | "clipped" } | undefined;
 const plaster = [0xf2ead6, 0xf5f2ea, 0xf3f1ec, 0xeeeae0, 0xead9ae, 0xe6cd9c, 0xd9dfc9, 0xe8cfc3, 0xdcdad4, 0xf0e3c0, 0xe4d8c6, 0xd5d8da].map(linear);
 const oldPlaster = [0xe9cf96, 0xf0e2ba, 0xdfb49f, 0xc9d2b2, 0xece1cc, 0xdcbd84, 0xf1ece0, 0xd2cdc0, 0xe6caaf, 0xdfb584, 0xcfa793, 0xd9d6cd].map(linear);
 const cladding = [0xc9cdcf, 0xdcdcd6, 0xb4bfc6, 0xd5cfc0, 0xe4e4e0].map(linear);
-const boards = linear(0x9c8468);
+const planks = linear(0x9c8468);
 const tiled = [0xa65d47, 0x9a5240, 0xad6a51, 0x8f5742, 0x845348, 0xa0674e, 0x7a5c52].map(linear);
 const slate = linear(0x666a70),
   gravel = linear(0x9a9a94),
@@ -36,11 +39,13 @@ const slate = linear(0x666a70),
   sheet = linear(0xa5abae),
   zinc = linear(0x8d9496);
 
-export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], landmarks: SurroundingsSource["landmarks"] = []) {
+export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], landmarks: SurroundingsSource["landmarks"] = [], fronts?: Fronts) {
   const { surface, mesher } = map;
   const walls = createWriter(),
-    roofs = createWriter();
-  const details = createDetails(walls, roofs);
+    roofs = createWriter(),
+    photos = createWriter();
+  let boards: PlacedBoard[] = [];
+  const details = createDetails(walls, roofs, photos);
   const { face, facadeWall, lid, ledge, slab, block } = details;
   const key = (i: number, j: number) => i + ":" + j;
 
@@ -235,8 +240,10 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
 
   function build(i: number, j: number): BuildingTile {
     const tile = { drawn: 0, pushed: 0, clipped: 0, dropped: 0 };
+    boards = (fronts?.boards(i, j) ?? []).flatMap((b) => standing(b, i, j) ?? []);
+    const finish = () => ({ ...tile, walls: walls.finish(), roofs: roofs.finish(), photos: photos.finish(), boards });
     const block = blocks.get(key(i, j));
-    if (!block) return { ...tile, walls: walls.finish(), roofs: roofs.finish() };
+    if (!block) return finish();
     const [ox, oz] = [i * tileSize, j * tileSize];
     const area = around(i, j);
     const shapes = block.items.map((b) => {
@@ -285,7 +292,22 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
       tile.drawn++;
       erect([ox, oz], b, outcome.outline, strips, area, towers);
     }
-    return { ...tile, walls: walls.finish(), roofs: roofs.finish() };
+    return finish();
+  }
+  // A large sign beside the road. Its place is read from photos, so it moves
+  // away from the asphalt if it has to.
+  function standing({ at: [x, z], y, post, ...look }: RoadBoard, i: number, j: number): PlacedBoard | undefined {
+    const turn = (look.faces * Math.PI) / 180;
+    const [ux, uz] = [Math.cos(turn), Math.sin(turn)];
+    const strips = stripsNear([[x, z], [x + 0.1, z], [x, z + 0.1]], 9).filter((s) => !s.road.tunnel);
+    const clear = (p: Point) => [-0.5, 0, 0.5].every((t) => !strike(strips, [p[0] + ux * look.w * t, p[1] + uz * look.w * t]));
+    const ground = mesher.groundAt(x, z).y;
+    let p: Point | undefined = y - look.h / 2 > 4.7 && !post ? [x, z] : undefined;
+    for (let away = 0; away <= 6 && !p; away += 0.5) for (let k = 0; k < (away ? 12 : 1) && !p; k++) {
+      const q: Point = [x + Math.cos((k * Math.PI) / 6) * away, z + Math.sin((k * Math.PI) / 6) * away];
+      if (clear(q)) p = q;
+    }
+    return p && { ...look, at: [p[0] - i * tileSize, ground + y, p[1] - j * tileSize], ...(post && { ground }) };
   }
   // Every choice about a building comes from its position, so it looks the
   // same on every visit.
@@ -346,7 +368,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
 
   // What a wall carries besides its windows. `eave` is the height of the roof
   // edge above it, if there is one.
-  function dress(plan: WallPlan, placed: ReturnType<typeof facadeWall>, style: Style, front: boolean, eave: number | undefined, strips: Strip[], [ox, oz]: Point, chance: Dice) {
+  function dress(plan: WallPlan, placed: ReturnType<typeof facadeWall>, style: Style, front: boolean, eave: number | undefined, strips: Strip[], [ox, oz]: Point, chance: Dice, look?: { balconies?: boolean; trim?: Colour }) {
     const { p, q, floor, storeys, facade, base, coat } = plan;
     const length = placed.count * placed.wide;
     const clear = ([x, z]: Point) => !strike(strips, [x + ox, z + oz]);
@@ -358,17 +380,26 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
       for (const [s, t] of door < 0 ? [[0, length]] : [[0, (door + 0.2) * wide], [(door + 0.8) * wide, length]]) ledge(at(s!), at(t!), floor - 0.3, floor + 0.42, 0.04, base, "none");
     }
     if ((style === "old" || style === "grand") && front) {
-      const light = mixed(coat, plaster[1]!, 0.6);
+      const light = look?.trim ?? mixed(coat, plaster[1]!, 0.6);
       if (eave !== undefined) {
         ledge(p, q, eave - 0.34, eave - 0.16, 0.12, light, "below");
         ledge(p, q, eave - 0.16, eave, 0.24, light);
       }
       if (style === "grand" && storeys.length > 1) ledge(p, q, storeys[0]!.top - 0.1, storeys[0]!.top + 0.1, 0.09, light);
     }
-    if (front && facade.upper === "flats" && length > 8) details.balconies(plan, placed, clear);
-    if (front && facade.shop && chance() < 0.55) details.awning(plan, placed, clear);
+    if (front && length > 8 && (look?.balconies ?? facade.upper === "flats")) details.balconies(plan, placed, clear, look?.balconies);
+    // Awnings are a guess, so a house known from photos does without.
+    if (front && facade.shop && chance() < 0.55 && !look) details.awning(plan, placed, clear);
   }
   const mixed = (a: Colour, b: Colour, t: number) => a.map((v, k) => v + (b[k]! - v) * t) as unknown as Colour;
+
+  // The name above a shop window, as wide as the letters need.
+  function nameOver({ name = "", fg, bg }: { name?: string; fg: string; bg: string }, p: Point, q: Point, length: number, top: number): PlacedBoard {
+    const [nx, nz] = [(q[1] - p[1]) / length, -(q[0] - p[0]) / length];
+    const w = Math.min(length * 0.92, 0.9 + name.length * 0.33);
+    const m = mix(p, q, 0.5);
+    return { at: [m[0] + nx * 0.09, top - 0.36, m[1] + nz * 0.09], faces: (Math.atan2(nx, -nz) * 180) / Math.PI, w, h: 0.62, text: name, fg, bg };
+  }
 
   // Dormers, skylights and solar panels.
   function furnish(eaves: Eave[], style: Style, coat: Colour, cover: Colour, chance: Dice) {
@@ -430,6 +461,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
   // A measured building: exact walls and roof planes on the trainer's ground.
   function erectModel([ox, oz]: Point, packed: PackedBuilding, given: Point[], strips: Strip[], near: { dense: boolean }): "drawn" | "clipped" | "dropped" {
     const chance = diceFor(packed);
+    const look = fronts?.houseAt(given);
     let model = unpackModel(packed[6]!);
     let outline = given;
     const whole = signedArea(given);
@@ -495,12 +527,17 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
     if (kind === "industry" && near.dense && tall > 6) kind = "shop";
     const old = near.dense && kind !== "industry" && kind !== "shed";
     const guess = Math.max(1, Math.round((tall - 0.6) / (old ? 3.3 : 2.85)));
-    const style = styleOf(kind, old, size, guess, chance());
+    const usual = styleOf(kind, old, size, guess, chance());
+    const style = !look?.style ? usual : look.style === "blank" ? "wall" : look.style;
     // A small hall is a barn, with plaster or boards instead of metal.
     const barn = kind === "industry" && size < 450;
-    const coat = painted(colour) ?? (barn ? pick(chance, [plaster[0]!, plaster[1]!, boards, boards]) : coatOf(kind, old, style === "hall", chance));
-    const cover = roofColour ? fromAbove(roofColour) : coverOf(kind, old, chance);
-    const trade = kind === "shop" || trading(outline) || (old && guess > 1 && chance() < 0.25);
+    const invented = painted(colour) ?? (barn ? pick(chance, [plaster[0]!, plaster[1]!, planks, planks]) : coatOf(kind, old, usual === "hall", chance));
+    const coat = look?.wall ? paint(look.wall) : invented;
+    const upper = look?.upper ? paint(look.upper) : undefined;
+    const lower = look?.base ? paint(look.base) : shade(coat, 0.62);
+    const trim = look?.trim ? paint(look.trim) : undefined;
+    const cover = look?.roof ? paint(look.roof) : roofColour ? fromAbove(roofColour) : coverOf(kind, old, chance);
+    const trade = kind === "shop" || !!look?.shop || trading(outline) || (old && guess > 1 && chance() < 0.25 && !look);
 
     // Heights of the next house at a point, from its own ground.
     const next = (p: Point) => {
@@ -512,13 +549,16 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
     const [first, other] = old ? [3.7, 3.2] : style === "office" ? [3.7, 3.5] : [3, 2.8];
     const tower = kind === "church" && tall > 14 && (box?.width ?? 99) < 11;
     const single = style === "hall" || style === "shed" || style === "church" || style === "tower" || style === "cathedral" || style === "wall";
-    const floors = single ? { storeys: 1, first: tall, other: 0 } : storeysFor(tall, trade ? Math.max(first, 3.6) : first, other, packed[1]);
+    const floors = single ? { storeys: 1, first: tall, other: 0 } : look?.storeys ? exactStoreys(tall, look.storeys, trade ? Math.max(first, 3.6) : first) : storeysFor(tall, trade ? Math.max(first, 3.6) : first, other, packed[1]);
+    let sign: { board: PlacedBoard; length: number } | undefined;
+    const [i, j] = [Math.round(ox / tileSize), Math.round(oz / tileSize)];
     for (const w of shapes) {
       const [nx, nz] = [(w.q[1] - w.p[1]) / w.length, -(w.q[0] - w.p[0]) / w.length];
       const m = mix(w.p, w.q, 0.5);
       const hidden = Math.max(next([m[0] + nx * 0.4, m[1] + nz * 0.4]), within([m[0] + nx * 0.3, m[1] + nz * 0.3]) ? Infinity : 0);
       const front = !hidden && w.length > 2 && w.low < floor + 0.5 && facing(strips, m[0] + ox, m[1] + oz, nx, nz);
       const facade = facadeOf(style, kind, trade, front, w.length, size);
+      const seen = fronts?.photoOf(i, j, [w.p[0] + ox, w.p[1] + oz], [w.q[0] + ox, w.q[1] + oz]);
       const levels: { top: number; row: Row }[] = [];
       if (tower) levels.push({ top: floor + tall - 6, row: "blank" }, { top: floor + tall, row: "church" });
       else {
@@ -543,11 +583,18 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
         if (above !== undefined) corners = keep(corners, (c) => c[1] - above, between);
         if (corners.length < 3 || cutAt[1] - cutAt[0] < 0.05) continue;
         const shape = simple && above === undefined ? undefined : corners.map((c) => [c[0] - cutAt[0], c[1]] as const);
-        const plan: WallPlan = { p: a, q: b, shape, low: base, floor, storeys: shape ? list : list.filter((l) => l.top < floor + tall + 0.01), facade, coat, base: shade(coat, 0.62), dice: chance };
+        const plan: WallPlan = { p: a, q: b, shape, low: base, floor, storeys: shape ? list : list.filter((l) => l.top < floor + tall + 0.01), facade, coat, upper, base: lower, dice: chance };
+        if (seen) {
+          const at = (t: number) => seen.u[0] + (seen.u[1] - seen.u[0]) * t;
+          details.photoWall(plan, { ...seen, u: [at(from), at(to)] });
+          continue;
+        }
         const placed = facadeWall(plan);
-        if (above === undefined && w.low < floor + 0.5 && !hidden) dress(plan, placed, style, front, simple ? floor + tall : undefined, strips, [ox, oz], chance);
+        if (front && facade.shop && look?.shop?.name && above === undefined && w.length > Math.max(2.5, sign?.length ?? 0)) sign = { length: w.length, board: nameOver(look.shop, w.p, w.q, w.length, Math.min(list[0]!.top, floor + 4)) };
+        if (above === undefined && w.low < floor + 0.5 && !hidden) dress(plan, placed, style, front, simple ? floor + tall : undefined, strips, [ox, oz], chance, look && { ...look, trim });
       }
     }
+    if (sign) boards.push(sign.board);
 
     // Roof planes, a little larger than the walls.
     const eaves: Eave[] = [];

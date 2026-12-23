@@ -5,6 +5,7 @@ import type { Regensburg } from "#core/regensburg/city.ts";
 import { createGreeneryPlan, treeShapes, type Tree, type TreeShape, type WallPiece } from "#core/regensburg/greenery.ts";
 import { tileSize } from "#core/regensburg/roadMesh.ts";
 import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
+import { createFences, isFence } from "./fences.ts";
 import type { TileLayer } from "./tileLayer.ts";
 
 // A clump of leaves: centre, radius and how much it is squashed.
@@ -156,7 +157,7 @@ function treeGeometry(shape: TreeShape, seed: number) {
 
 // Close up a crown is made of leafy twigs around a dark core. Each twig is a
 // flat card with holes, lit like the part of the crown that it belongs to.
-function leafyGeometry(shape: "round" | "tall" | "bush", seed: number) {
+function leafyGeometry(shape: "round" | "tall" | "bush" | "simple", seed: number) {
   const { clear, radius } = treeShapes[shape];
   const next = random(seed);
   const position: number[] = [],
@@ -187,22 +188,25 @@ function leafyGeometry(shape: "round" | "tall" | "bush", seed: number) {
     };
     for (let k = 0; k < sides; k++) at(k, false), at(k + 1, false), at(k, true), at(k, true), at(k + 1, false), at(k + 1, true);
   }
-  const low = shape === "bush";
+  const low = shape === "bush",
+    // Two clumps of large twigs, for the many trees behind the first row.
+    sparse = shape === "simple";
   const thick = shape === "round" ? 0.0135 : 0.0115;
   const fork = new T.Vector3(0.004, clear + crown * 0.16, 0);
-  if (!low) limb(new T.Vector3(0, root, 0), fork, thick * 1.15, thick * 0.75, 7, 1);
+  if (!low) limb(new T.Vector3(0, root, 0), fork, thick * 1.15, thick * 0.75, sparse ? 3 : 7, 1);
   const lobes: { at: T.Vector3; r: number }[] = [];
-  const count = shape === "round" ? 6 : low ? 4 : 5;
+  const count = shape === "round" ? 6 : low ? 4 : sparse ? 0 : 5;
   for (let k = 0; k < count; k++) {
     const a = ((k + 0.5 * next()) / count) * 2 * Math.PI;
     const away = radius * (0.42 + 0.16 * next());
     lobes.push({ at: new T.Vector3(Math.cos(a) * away, clear + crown * (low ? 0.24 + 0.2 * next() : 0.26 + 0.3 * next()), Math.sin(a) * away), r: radius * ((low ? 0.52 : 0.44) + 0.1 * next()) });
   }
   if (low) lobes.push({ at: new T.Vector3(0.02, 0.6, -0.02), r: radius * 0.62 });
+  else if (sparse) lobes.push({ at: new T.Vector3(0.03, clear + crown * 0.64, -0.03), r: radius * 0.8 }, { at: new T.Vector3(-0.03, clear + crown * 0.34, 0.03), r: radius * 0.92 });
   else lobes.push({ at: new T.Vector3(0.02, clear + crown * 0.68, -0.02), r: radius * 0.56 }, { at: new T.Vector3(-0.02, clear + crown * 0.42, 0.02), r: radius * 0.62 });
-  for (const { at } of low ? [] : lobes) limb(fork, at, thick * 0.55, thick * 0.12, 4, 0.8);
+  for (const { at } of low || sparse ? [] : lobes) limb(fork, at, thick * 0.55, thick * 0.12, 4, 0.8);
   const stretch = Math.min(1.35, crown / (2 * radius));
-  const cards = shape === "round" ? 17 : low ? 13 : 15;
+  const cards = shape === "round" ? 17 : low || sparse ? 13 : 15;
   for (const lobe of lobes) {
     for (let k = 0; k < cards; k++) {
       // Evenly spread directions on a sphere, slightly shaken.
@@ -214,7 +218,7 @@ function leafyGeometry(shape: "round" | "tall" | "bush", seed: number) {
       v.copy(out).multiplyScalar(reach);
       v.y *= stretch;
       v.add(lobe.at);
-      const size = radius * ((low ? 0.36 : 0.27) + 0.12 * next());
+      const size = radius * ((low ? 0.36 : sparse ? 0.46 : 0.27) + 0.12 * next());
       const wide = Math.hypot(v.x, v.z);
       if (wide > radius - size * 0.5) v.multiply(new T.Vector3((radius - size * 0.5) / wide, 1, (radius - size * 0.5) / wide));
       v.y = T.MathUtils.clamp(v.y, clear + size * (low ? 0.2 : 0.45), 1 - size * 0.6);
@@ -305,7 +309,7 @@ function coniferGeometry(seed: number) {
 function hedgeGeometry(seed: number) {
   const next = random(seed);
   const [position, normal, color, uv]: number[][] = [[], [], [], []];
-  const leaf = new T.Color(sections.hedge.colour);
+  const leaf = new T.Color(sections.hedge!.colour);
   const [long, high, wide] = [3, 1.5, 0.9]; // The usual size, so that twigs keep their shape.
   const card = (x: number, y: number, z: number, out: T.Vector3) => {
     const size = 0.3 + 0.1 * next();
@@ -398,9 +402,40 @@ function foliage() {
   return texture;
 }
 
+// Plaster and concrete: soft stains and a fine grain.
+function plasterwork() {
+  const size = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext("2d")!;
+  const next = random(5);
+  c.fillStyle = "#f4f4f2";
+  c.fillRect(0, 0, size, size);
+  for (let k = 0; k < 90; k++) {
+    const [x, y, r] = [next() * size, next() * size, 14 + 40 * next()];
+    for (const a of [-size, 0, size])
+      for (const b of [-size, 0, size]) {
+        const spot = c.createRadialGradient(x + a, y + b, 0, x + a, y + b, r);
+        spot.addColorStop(0, `rgba(90,86,78,${0.05 + 0.06 * next()})`);
+        spot.addColorStop(1, "rgba(90,86,78,0)");
+        c.fillStyle = spot;
+        c.fillRect(x + a - r, y + b - r, 2 * r, 2 * r);
+      }
+  }
+  for (let k = 0; k < 9000; k++) {
+    c.fillStyle = `rgba(40,38,34,${0.05 + 0.07 * next()})`;
+    c.fillRect(next() * size, next() * size, 1.5, 1.5);
+  }
+  const texture = new T.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
 // Cross sections from the foot over the top to the other foot: distance from
 // the middle, share of the height, and brightness.
-const sections: Record<WallPiece["kind"], { colour: number; outline: [number, number, number][] }> = {
+const sections: Partial<Record<WallPiece["kind"], { colour: number; outline: [number, number, number][] }>> = {
   wall: { colour: 0xe2dccd, outline: [[-0.12, 0, 0.8], [-0.12, 0.93, 1], [-0.17, 0.93, 0.8], [-0.17, 1, 1.12], [0.17, 1, 1.12], [0.17, 0.93, 0.8], [0.12, 0.93, 1], [0.12, 0, 0.8]] },
   hedge: { colour: 0x86ad58, outline: [[-0.4, 0, 0.45], [-0.45, 0.55, 0.85], [-0.3, 1, 1.15], [0.3, 1, 1.15], [0.45, 0.55, 0.85], [0.4, 0, 0.45]] },
   city: { colour: 0xd8c9aa, outline: [[-0.7, 0, 0.75], [-0.6, 0.95, 1], [-0.7, 0.95, 0.8], [-0.7, 1, 1.1], [0.7, 1, 1.1], [0.7, 0.95, 0.8], [0.6, 0.95, 1], [0.7, 0, 0.75]] },
@@ -421,8 +456,11 @@ function wallGeometry(pieces: WallPiece[], ox: number, oz: number) {
     return [x * scale, z * scale];
   };
   pieces.forEach((p, k) => {
-    const { colour, outline } = sections[p.kind];
-    tint.set(colour);
+    const { colour, outline } = sections[p.kind]!;
+    if (p.colour) tint.set("#" + p.colour);
+    else tint.set(colour);
+    // The leaves of the texture darken a hedge, and photos show it as it is.
+    if (p.colour && p.kind === "hedge") tint.multiplyScalar(1.9);
     const own = across(p);
     const start = p.first ? own : joint(across(pieces[k - 1]!), own),
       end = p.last ? own : joint(own, across(pieces[k + 1]!));
@@ -432,7 +470,7 @@ function wallGeometry(pieces: WallPiece[], ox: number, oz: number) {
       position.push(at[0] - ox + n[0] * side, up ? y + h * up : y - 0.5, at[1] - oz + n[1] * side);
       color.push(tint.r * light * dark, tint.g * light * dark, tint.b * light * dark);
       // Fine enough on masonry to look like plain weathered stone.
-      const grain = p.kind === "hedge" ? 0.5 : 1.7;
+      const grain = p.kind === "hedge" ? 0.5 : 0.4;
       uv.push(((far ? length : 0) + side) * grain, (h * up + side) * grain);
     };
     for (let m = 1; m < outline.length; m++) {
@@ -457,15 +495,19 @@ function wallGeometry(pieces: WallPiece[], ox: number, oz: number) {
 export function createGreenery(map: Regensburg, source: SurroundingsSource): TileLayer {
   const plan = createGreeneryPlan(map, source);
   const texture = foliage();
-  const leafy = new T.MeshLambertMaterial({ vertexColors: true, map: texture });
-  const walls = new T.MeshLambertMaterial({ vertexColors: true, map: texture, side: T.DoubleSide });
-  const twigs = new T.MeshLambertMaterial({ vertexColors: true, map: twig(), alphaTest: 0.42, side: T.DoubleSide });
+  // Leaves in street photos are darker and duller than from above.
+  const usualLeaf = new T.Color(0.74, 0.8, 0.74);
+  const leafy = new T.MeshLambertMaterial({ vertexColors: true, map: texture, color: usualLeaf });
+  const walls = new T.MeshLambertMaterial({ vertexColors: true, map: texture, color: usualLeaf, side: T.DoubleSide });
+  const masonry = new T.MeshLambertMaterial({ vertexColors: true, map: plasterwork(), side: T.DoubleSide });
+  const twigs = new T.MeshLambertMaterial({ vertexColors: true, map: twig(), color: usualLeaf, alphaTest: 0.42, side: T.DoubleSide });
   // Both sides of a card belong to the same part of the crown.
   twigs.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
   };
-  const close: Partial<Record<TreeShape, T.BufferGeometry>> = { round: leafyGeometry("round", 3), tall: leafyGeometry("tall", 4), bush: leafyGeometry("bush", 6), conifer: coniferGeometry(33) };
+  const close: Partial<Record<TreeShape, T.BufferGeometry>> = { round: leafyGeometry("round", 3), tall: leafyGeometry("tall", 4), bush: leafyGeometry("bush", 6), simple: leafyGeometry("simple", 12), conifer: coniferGeometry(33) };
   const fringe = hedgeGeometry(8);
+  const fences = createFences();
   const names = Object.keys(treeShapes) as TreeShape[];
   // Shared by all tiles, so a tile frees only its own instance data.
   const shapes = Object.fromEntries(names.map((name, k) => [name, treeGeometry(name, 31 + k)])) as Record<TreeShape, T.BufferGeometry>;
@@ -511,14 +553,14 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
     near.instanceColor = m.instanceColor;
     near.boundingBox = m.boundingBox;
     near.boundingSphere = m.boundingSphere;
-    near.castShadow = true;
+    near.castShadow = m.castShadow;
     // Judged from the middle of the tile.
     const lod = new T.LOD();
     lod.position.set(tileSize / 2, box.min.y, tileSize / 2);
     for (const part of [near, m]) part.position.copy(lod.position).negate();
     lod.addLevel(near, 0);
     // There are many bushes, and they are small.
-    lod.addLevel(m, shape === "bush" ? 140 : 230, 0.05);
+    lod.addLevel(m, shape === "bush" || shape === "simple" ? 150 : 230, 0.05);
     return lod;
   }
 
@@ -547,8 +589,12 @@ export function createGreenery(map: Regensburg, source: SurroundingsSource): Til
       const trees = tile.trees.filter((t) => t.shape === shape);
       if (trees.length) group.add(stand(trees, shape, ox, oz));
     }
-    if (tile.walls.length) {
-      const m = new T.Mesh(wallGeometry(tile.walls, ox, oz), walls);
+    const thin = tile.walls.filter(isFence),
+      solid = tile.walls.filter((w) => !isFence(w));
+    if (thin.length) group.add(fences(thin, ox, oz));
+    for (const [pieces, material] of [[solid.filter((w) => w.kind === "hedge"), walls], [solid.filter((w) => w.kind !== "hedge"), masonry]] as const) {
+      if (!pieces.length) continue;
+      const m = new T.Mesh(wallGeometry([...pieces], ox, oz), material);
       m.castShadow = m.receiveShadow = true;
       group.add(m);
     }

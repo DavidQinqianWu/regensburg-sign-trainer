@@ -1,0 +1,54 @@
+{
+ "section": "2-oberndorf-kuehberg",
+ "photos": ["115907704119226", "148456274103492", "214916863930642", "220209153283253", "223775112910518", "332991791938473", "367559484848211", "373765290876784", "374814454056485", "375924437276287", "4048055718649817", "522511195519694", "555167372589520", "562437951572381", "585809832802702", "612734903042473"],
+ "houses": [
+  {"n": 6536, "at": [-6522.6, 9990.1], "wall": "#d8dee6", "style": "modern", "photo": "367559484848211", "sure": 0.55, "storeys": 2},
+  {"n": 6538, "at": [-6490.9, 9987.5], "wall": "#dcb48e", "style": "modern", "photo": "115907704119226", "sure": 0.65, "storeys": 2},
+  {"n": 6557, "at": [-6488.5, 9976], "wall": "#dcb48e", "style": "old", "photo": "374814454056485", "sure": 0.55, "storeys": 2},
+  {"n": 7125, "at": [-6526.6, 9953.4], "wall": "#ecb22c", "style": "modern", "photo": "374814454056485", "sure": 0.85, "trim": "#f2efe6", "base": "#b0aca4", "storeys": 2},
+  {"n": 6545, "at": [-6514.3, 9933.1], "wall": "#e6e4de", "style": "shed", "photo": "555167372589520", "sure": 0.65, "storeys": 2},
+  {"n": 7174, "at": [-6445.8, 9905.1], "wall": "#6a4a36", "style": "shed", "photo": "375924437276287", "sure": 0.6, "storeys": 1, "roof": "#4a4c52"},
+  {"n": 6677, "at": [-6302.6, 9901.6], "wall": "#e6e4dc", "style": "modern", "photo": "562437951572381", "sure": 0.75, "trim": "#4a3428", "roof": "#4a3a34", "storeys": 2, "balconies": true},
+  {"n": 6481, "at": [-6274.6, 9940.8], "wall": "#e4dcae", "style": "modern", "photo": "562437951572381", "sure": 0.5, "roof": "#55524f", "storeys": 2},
+  {"n": 6505, "at": [-6245.1, 9936.7], "wall": "#dcc878", "style": "grand", "photo": "214916863930642", "sure": 0.9, "trim": "#6a4a2a", "roof": "#4c4440", "base": "#9a9a96", "storeys": 3, "balconies": true},
+  {"n": 6825, "at": [-6090, 9844.1], "wall": "#e6e4dc", "style": "modern", "photo": "612734903042473", "sure": 0.65, "trim": "#5a4030", "storeys": 2, "balconies": true},
+  {"n": 6890, "at": [-6038.6, 9841], "wall": "#e2e2de", "style": "modern", "photo": "612734903042473", "sure": 0.7, "storeys": 2},
+  {"n": 6886, "at": [-6029.7, 9845.8], "wall": "#e4e4e2", "style": "modern", "photo": "585809832802702", "sure": 0.65, "storeys": 2},
+  {"n": 6827, "at": [-6054.7, 9797.8], "wall": "#e8e6e0", "style": "modern", "photo": "585809832802702", "sure": 0.6, "storeys": 2},
+  {"n": 6828, "at": [-6049.8, 9792.8], "wall": "#e8e6e0", "style": "modern", "photo": "585809832802702", "sure": 0.55, "storeys": 2}
+ ],
+ "edges": [
+  {"line": [[-6497.9, 9910.3], [-6476.2, 9910.5]], "kind": "wall", "h": 1.4, "colour": "#e4e2da"},
+  {"line": [[-6458.6, 9911.3], [-6445.5, 9911.4], [-6432.4, 9911.8], [-6419.5, 9912.1]], "kind": "wood", "h": 1.6, "colour": "#4e3e30"},
+  {"line": [[-6442.7, 9925.0], [-6430.8, 9925.3], [-6418.8, 9925.6], [-6406.8, 9925.9], [-6394.7, 9926.1]], "kind": "wood", "h": 0.9, "colour": "#5a4c3c"},
+  {"line": [[-6389.6, 9912.6], [-6378.5, 9912.7], [-6367.6, 9912.7], [-6356.6, 9912.8], [-6345.6, 9912.9], [-6334.6, 9912.9]], "kind": "hedge", "h": 2.6, "colour": "#37522a"},
+  {"line": [[-6389.6, 9926.1], [-6379.6, 9926.2], [-6369.6, 9926.2], [-6359.7, 9926.3], [-6349.7, 9926.4], [-6339.7, 9926.4], [-6329.6, 9926.5]], "kind": "hedge", "h": 1.8, "colour": "#41602e"},
+  {"line": [[-6314.3, 9926.0], [-6301.8, 9925.5], [-6289.4, 9924.9]], "kind": "metal", "h": 1.2, "colour": "#34362f"},
+  {"line": [[-6256.4, 9924.0], [-6244.4, 9923.5], [-6232.6, 9923.0]], "kind": "wall", "h": 2.0, "colour": "#8f8f8b"},
+  {"line": [[-6232.6, 9922.5], [-6221.7, 9922.4], [-6210.7, 9922.4], [-6199.7, 9922.4]], "kind": "hedge", "h": 1.5, "colour": "#3c5a2a"},
+  {"line": [[-6194.7, 9922.4], [-6183.4, 9922.4], [-6172.2, 9922.3], [-6160.9, 9922.3], [-6149.4, 9922.3]], "kind": "wood", "h": 1.4, "colour": "#b8945c"},
+  {"line": [[-6143.5, 9921.5], [-6133.8, 9919.4], [-6123.1, 9915.0], [-6113.6, 9909.6], [-6105.7, 9902.7]], "kind": "wood", "h": 1.1, "colour": "#6e5c48"},
+  {"line": [[-6111.0, 9889.4], [-6103.4, 9881.8], [-6096.7, 9874.5], [-6090.1, 9865.7], [-6083.5, 9856.9], [-6076.8, 9848.0]], "kind": "hedge", "h": 1.4, "colour": "#4c6030"},
+  {"line": [[-6055.5, 9819.9], [-6048.4, 9811.9], [-6041.3, 9804.8], [-6033.7, 9797.5], [-6026.0, 9791.0]], "kind": "hedge", "h": 1.3, "colour": "#46602e"},
+  {"line": [[-6045.9, 9831.9], [-6038.7, 9823.5], [-6030.7, 9815.4]], "kind": "wall", "h": 1.7, "colour": "#7c766a"},
+  {"line": [[-6028.9, 9813.0], [-6019.3, 9804.3], [-6009.0, 9795.5]], "kind": "wood", "h": 1.8, "colour": "#5a3424"},
+  {"line": [[-6006.7, 9793.5], [-5997.8, 9785.8], [-5988.9, 9778.2], [-5988.9, 9776.4], [-5972.4, 9780.6]], "kind": "wood", "h": 2.8, "colour": "#5a4030"},
+  {"line": [[-6015.3, 9780.4], [-6007.7, 9773.9], [-6000.1, 9767.4], [-5983.7, 9760.6]], "kind": "hedge", "h": 2.6, "colour": "#46662c"}
+ ],
+ "boards": [
+  {"at": [-6030.0, 9814.7], "faces": 225, "y": 3.4, "w": 3.0, "h": 2.6, "text": "A3 Nürnberg Passau | Regensburg Ingolstadt Kelheim B16 ← → A93 München Köfering", "fg": "#000000", "bg": "#f2b705", "post": true}
+ ],
+ "trees": [
+  {"at": [-6187.1, 9911.6], "kind": "birch"}
+ ],
+ "props": [],
+ "cars": [],
+ "notes": [
+  "NO PHOTOS s 1591-2094: the bus stop Kühberg (s 1724) and the whole climb from the Kreisverkehr to the B 16 have no usable Mapillary picture; nothing there is from life. A passenger's photos of Kühberg in both directions are needed.",
+  "s 1570-1600 Kreisverkehr: round planted island with a fan of 5-6 flags (EU blue, French, red-yellow, white-blue Bavarian) on tall poles in the middle; the bus route leaves it to the north-west. Entry from s 1540: splitter island with low shrubs, brown wooden noise palisade on the right.",
+  "s 1345-1400 two tall dark spruces stand behind the fence on the right (not found among the measured trees).",
+  "s 1125-1165 road climbs between high clipped hedges on both sides. s 1190-1250 open meadow on the left.",
+  "s 1435 Sportplatz: bus stop sign with green bin on the left; on the right a glass shelter/canopy on grey posts and a car park.",
+  "s 2094-2300 is the B 16: no houses, fields left, dense broadleaf wood on the right, grass verge and a cycle path behind it."
+ ]
+}

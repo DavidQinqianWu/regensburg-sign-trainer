@@ -17,6 +17,8 @@ export const places: {
 }[] = [
   { id: "tuev", way: 995622681, lat: 49.02905, lng: 12.1259, reverse: false, label: "TÜV 考场门口 · Donaustaufer Straße", description: "实际路考的起点和终点一带。先熟悉这条主街的车道和两侧路口。" },
   { id: "bus16", way: 24625266, lat: 48.93461, lng: 12.0499, reverse: true, label: "16 路公交 · Bad Abbach → Hauptbahnhof", description: "从 Bad Abbach 市中心出发，沿 16 路公交经 Graßlfing、Großberg 和 Kumpfmühl 开到火车站。每个路口都有指路，并显示下一站。", journey: bus16In },
+  { id: "kuehberg", way: 5019558, lat: 48.9403, lng: 12.04794, reverse: false, label: "16 路公交 · 从 Bad Abbach Kühberg 站前", description: "从 Kühberg 站前的环岛后出发，上 B 16，沿 16 路公交开到火车站，全程有指路。", journey: bus16In },
+  { id: "kumpfmuehl", way: 129776111, lat: 49.00543, lng: 12.08591, reverse: false, label: "16 路公交 · 从 Kumpfmühler Straße", description: "16 路公交的最后一段：经 Theresienkirche 和 Kumpfmühler Brücke 开到火车站。沿街房屋按街景照片还原。", journey: bus16In },
   { id: "bridge", way: 37802473, lat: 49.0208, lng: 12.0977, reverse: false, label: "石桥旁 · Thundorferstraße", description: "石桥只许步行和骑车，所以从桥头南边最近的街出发，左边是多瑙河。" },
   { id: "station", way: 1001520838, lat: 49.0126, lng: 12.0981, reverse: true, label: "Hauptbahnhof → Bad Abbach · 16 路公交", description: "从火车站前向西出发，沿 16 路公交经 Kumpfmühl、Großberg 和 Graßlfing 开到 Bad Abbach 市中心，全程有指路。", journey: bus16Out },
   { id: "nibelungen", way: 11841675, lat: 49.0239, lng: 12.1133, reverse: false, label: "Nibelungenbrücke · 过多瑙河", description: "多车道进城大桥，练保持车道和提前选道。" },

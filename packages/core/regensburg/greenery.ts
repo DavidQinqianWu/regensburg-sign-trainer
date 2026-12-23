@@ -1,6 +1,7 @@
 import { clamp, mapPoint } from "../algorithms/roads/geometry.ts";
 import type { Point, Road } from "../data/roads.ts";
 import type { Regensburg } from "./city.ts";
+import { edgeKinds, treeCorrection } from "./fronts.ts";
 import { tileSize } from "./roadMesh.ts";
 import { heightOn } from "./surface.ts";
 import { unpackLine, type SurroundingsSource } from "./surroundings.ts";
@@ -34,7 +35,8 @@ export type Tree = {
 };
 export const wallKinds = ["wall", "hedge", "city"] as const;
 export type WallPiece = {
-  kind: (typeof wallKinds)[number];
+  kind: (typeof wallKinds)[number] | (typeof edgeKinds)[number];
+  colour?: string; // As seen in a photo, instead of the usual one.
   a: Point;
   b: Point;
   ya: number;
@@ -137,7 +139,11 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
   const buildings = index(source.buildings, (b) => b[5], 8);
   const woods = index(source.woods, (w) => w, 0);
   const rows = index(source.rows, (r) => r, 10);
-  const walls = index(source.walls, (w) => w[1], 0);
+  type Barrier = { kind: WallPiece["kind"]; line: number[]; height?: number; colour?: string };
+  const barriers: Barrier[] = source.walls.map(([code, line]) => ({ kind: wallKinds[code] ?? "wall", line }));
+  for (const [code, height, colour, line] of source.fronts?.edges ?? []) barriers.push({ kind: edgeKinds[code] ?? "wall", line, height: height / 10, colour });
+  const walls = index(barriers, (w) => w.line, 0);
+  const correct = treeCorrection(source.fronts);
   const singles = createGrid<Point>(tileSize);
   for (const p of source.trees) singles.add(p, [p[0], p[1], p[0], p[1]], 10);
   const measured = new Map((source.measured?.tiles ?? []).map(([i, j, packed]) => [i + ":" + j, packed]));
@@ -268,7 +274,7 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
 
   // As high and wide as measured, but never in the way of traffic. The real
   // tree is lopped there too, only the streets are drawn a little wider.
-  function shapeMeasured(t: MeasuredTree, p: Point, found: Exclude<ReturnType<typeof inspect>, string>): Tree | undefined {
+  function shapeMeasured(t: MeasuredTree, p: Point, found: Exclude<ReturnType<typeof inspect>, string>, grouped: boolean): Tree | undefined {
     let { height, radius } = t;
     const r = (salt: number) => hash(t.x, t.z, salt);
     const seen = Math.min(found.gap, found.deck) < gardenView;
@@ -283,7 +289,10 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
       if (found.free < radius + 1.2) height = Math.min(height, 1.9);
       return { ...place, height, base: 0, radius, shape: seen ? "bush" : "shrub" };
     }
-    let base = t.kind === "conifer" ? 0.3 + 0.05 * height : clamp(height * (0.14 + 0.12 * r(1)), 0.5, 4.5);
+    // At the edge of a wood the leaves reach the ground, a tree on its own
+    // shows its trunk.
+    const lowest = grouped ? 0.02 + 0.05 * r(1) : 0.12 + 0.1 * r(1);
+    let base = t.kind === "conifer" ? 0.3 + 0.05 * height : clamp(height * lowest, 0.2, 3.5);
     const clearance = (over: number) => {
       const enough = height - over > Math.max(1.4, height * 0.3);
       if (enough) base = Math.max(base, over);
@@ -292,6 +301,8 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
     if (found.gap < radius + 1.5 && !clearance(headroom + 0.3 + Math.max(0, found.height - found.y))) radius = Math.min(radius, found.gap - 0.05);
     if (Math.min(found.free, found.path) < radius && !clearance(2.4)) radius = Math.min(radius, Math.max(0.4, Math.min(found.free, found.path)));
     if (sign < radius + 0.6 && !clearance(3.4)) radius = Math.min(radius, sign - 0.5);
+    // Lopped from below, a wide crown would look like an umbrella.
+    if (t.kind === "leafy") radius = Math.min(radius, (height - base) / 1.6);
     if (radius < 0.4) return;
     const slim = height / radius;
     const shape: TreeShape = t.kind === "conifer" ? "conifer" : !seen ? "simple" : slim > 3.6 ? "tall" : "round";
@@ -320,10 +331,18 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
     const packed = measured.get(i + ":" + j);
     if (packed) {
       const taken = createGrid<Point>(20);
+      const all = createGrid<MeasuredTree>(20);
+      const plants = unpackTrees(i, j, packed);
+      for (const t of plants) if (t.kind !== "bush") all.add(t, [t.x, t.z, t.x, t.z], t.radius + 8);
+      // Crowns that touch at least two others hide each other's trunks.
+      const grouped = (t: MeasuredTree) => t.deep || all.at(t.x, t.z).filter((q) => Math.hypot(q.x - t.x, q.z - t.z) < q.radius + t.radius + 1.5).length > 2;
       const crowded = ([x, z]: Point, by: number) => taken.at(x, z).some((q) => Math.hypot(q[0] - x, q[1] - z) < by);
       const hedges = createGrid<WallPiece>(20);
       for (const w of walls) if (w.kind === "hedge") hedges.add(w, pointBox(w.a, w.b), 1);
-      for (const t of unpackTrees(i, j, packed)) {
+      for (const t of plants) {
+        const known = correct(t.x, t.z);
+        if (known === "conifer" && t.kind === "leafy") t.kind = known;
+        if (known === "slim" && t.kind !== "bush") [t.kind, t.radius] = ["leafy", Math.min(t.radius, t.height / 4)];
         const bush = t.kind === "bush";
         const p: Point = [t.x, t.z];
         // A mapped hedge is drawn already.
@@ -343,7 +362,7 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
             place = [p[0] + Math.cos((k * Math.PI) / 6) * ring * step, p[1] + Math.sin((k * Math.PI) / 6) * ring * step];
             found = inspect(at, ...place, margin);
           }
-        const tree = typeof found === "string" || (place !== p && crowded(place, bush ? 0.7 : 1.2)) ? undefined : shapeMeasured(t, place, found);
+        const tree = typeof found === "string" || (place !== p && crowded(place, bush ? 0.7 : 1.2)) ? undefined : shapeMeasured(t, place, found, grouped(t));
         if (!tree) {
           if (typeof reason === "string") dropped[reason as Reason]++;
           continue;
@@ -442,10 +461,9 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
 
   function buildWalls(i: number, j: number, at: Site, mine: (p: Point) => boolean) {
     const out: WallPiece[] = [];
-    for (const [code, packed] of walls.at((i + 0.5) * tileSize, (j + 0.5) * tileSize)) {
+    for (const { kind, line: packed, height, colour } of walls.at((i + 0.5) * tileSize, (j + 0.5) * tileSize)) {
       const points = line(packed);
-      const kind = wallKinds[code] ?? "wall";
-      const tall = (p: Point) => (kind === "city" ? 5 : kind === "hedge" ? 1.35 + 0.3 * hash(...p, 3) : 1.4);
+      const tall = (p: Point) => (kind === "city" ? 5 : kind === "hedge" ? (height ?? 1.5) - 0.15 + 0.3 * hash(...p, 3) : (height ?? 1.4));
       const half = kind === "city" ? 0.7 : kind === "hedge" ? 0.45 : 0.15;
       let previous: WallPiece | undefined;
       for (let k = 1; k < points.length; k++) {
@@ -456,11 +474,11 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
           const [p, q] = [step(m), step(m + 1)];
           const mid: Point = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
           // Openings appear wherever a road, path or house interrupts it.
-          if (!mine(mid) || [p, mid, q].some((c) => blocks(at, c, half, kind === "city" ? 5 : 1.6))) {
+          if (!mine(mid) || [p, mid, q].some((c) => blocks(at, c, half, kind === "city" ? 5 : (height ?? 1.4) + 0.2))) {
             previous = undefined;
             continue;
           }
-          const piece: WallPiece = { kind, a: p, b: q, ya: mesher.groundAt(...p).y, yb: mesher.groundAt(...q).y, ha: tall(p), hb: tall(q), first: !previous, last: true };
+          const piece: WallPiece = { kind, ...(colour && { colour }), a: p, b: q, ya: mesher.groundAt(...p).y, yb: mesher.groundAt(...q).y, ha: tall(p), hb: tall(q), first: !previous, last: true };
           if (previous) previous.last = false;
           previous = piece;
           out.push(piece);

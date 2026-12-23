@@ -1,0 +1,90 @@
+{
+ "section": "8-kumpfmuehl-hbf",
+ "photos": ["1145509519251803", "1165576630556458", "1207038809751941", "1416336535378973", "1606173099572500", "1734987003350642", "185739569993766", "206671394366784", "212845340316313", "311054070608314", "312653340394588", "324615725702380", "327005432272436", "335105518051375", "4358236440882520", "462359164835621", "462754331455380", "469885920743695", "489722089045509", "512699303433626", "773500723353442", "798322754133286", "799960357391008", "893479571496454", "916944978959519"],
+ "houses": [
+  {"n": 614, "at": [-3228.3, 2504.6], "wall": "#c6c2b6", "style": "modern", "storeys": 3, "photo": "4358236440882520", "sure": 0.7},
+  {"n": 442, "at": [-3198.8, 2515.1], "wall": "#dedede", "style": "modern", "storeys": 3, "base": "#8a5a48", "trim": "#3c3c40", "shop": {"name": "Volksbank", "fg": "#ffffff", "bg": "#0a5ca8"}, "photo": "4358236440882520", "sure": 0.85},
+  {"n": 615, "at": [-3222.6, 2494.7], "wall": "#c6c2b6", "style": "modern", "storeys": 3, "photo": "4358236440882520", "sure": 0.65},
+  {"n": 441, "at": [-3192.3, 2490.4], "wall": "#e2dfd8", "style": "modern", "storeys": 3, "photo": "312653340394588", "sure": 0.65},
+  {"n": 456, "at": [-3187, 2480.2], "wall": "#e2dfd8", "style": "modern", "storeys": 3, "photo": "312653340394588", "sure": 0.8},
+  {"n": 616, "at": [-3216.5, 2467.8], "wall": "#dc9a5c", "style": "old", "photo": "798322754133286", "sure": 0.65},
+  {"n": 607, "at": [-3209.7, 2438], "wall": "#d8d5d3", "style": "modern", "storeys": 3, "trim": "#f2f2f2", "shop": {"name": "Apotheke", "fg": "#141414", "bg": "#d8d5d3"}, "photo": "312653340394588", "sure": 0.85},
+  {"n": 587, "at": [-3171.9, 2441.1], "wall": "#dededc", "style": "office", "storeys": 6, "roof": "#8c8c8c", "photo": "312653340394588", "sure": 0.8},
+  {"n": 588, "at": [-3167.1, 2423.3], "wall": "#a39d94", "style": "louvre", "upper": "#a39d94", "base": "#7a4b3d", "storeys": 4, "balconies": true, "shop": {"name": "NKD", "fg": "#ffffff", "bg": "#c8102e"}, "photo": "324615725702380", "sure": 0.65},
+  {"n": 606, "at": [-3190.5, 2411.7], "wall": "#bdbab3", "style": "louvre", "storeys": 3, "base": "#8d8a85", "photo": "324615725702380", "sure": 0.8},
+  {"n": 594, "at": [-3157.4, 2389], "wall": "#dfded9", "style": "flats", "balconies": true, "shop": {"name": "GEERS Hörgeräte", "fg": "#ffffff", "bg": "#2a8a55"}, "photo": "462754331455380", "sure": 0.7},
+  {"n": 596, "at": [-3138.2, 2363.8], "wall": "#c9cbcd", "style": "modern", "storeys": 4, "photo": "327005432272436", "sure": 0.65},
+  {"n": 597, "at": [-3142.7, 2344.4], "wall": "#e8b586", "style": "grand", "storeys": 2, "trim": "#f4f1ea", "shop": {"name": "diamondline", "fg": "#ffffff", "bg": "#151515"}, "photo": "335105518051375", "sure": 0.75},
+  {"n": 601, "at": [-3140.3, 2333.3], "wall": "#e6e5e0", "style": "louvre", "storeys": 4, "photo": "311054070608314", "sure": 0.65},
+  {"n": 603, "at": [-3132.5, 2312.3], "wall": "#e9e9e7", "style": "flats", "storeys": 5, "trim": "#2b2d30", "balconies": true, "photo": "893479571496454", "sure": 0.7},
+  {"n": 1228, "at": [-3126.9, 2303.1], "wall": "#e6e5e0", "style": "louvre", "photo": "311054070608314", "sure": 0.55},
+  {"n": 1094, "at": [-3121, 2273], "wall": "#e8e4d8", "style": "shutter", "trim": "#4a3226", "storeys": 3, "shop": {"name": "Wäsche direkt vom Hersteller", "fg": "#1f5fa8", "bg": "#dbe6f2"}, "photo": "462359164835621", "sure": 0.7},
+  {"n": 1095, "at": [-3116.9, 2262.6], "wall": "#e8e4d8", "style": "shutter", "trim": "#4a3226", "storeys": 3, "photo": "462359164835621", "sure": 0.6},
+  {"n": 1099, "at": [-3109.9, 2251.7], "wall": "#e8e4d8", "style": "shutter", "trim": "#4a3226", "storeys": 3, "shop": {"name": "corazzo", "fg": "#33415c", "bg": "#eeeeea"}, "photo": "462359164835621", "sure": 0.6},
+  {"n": 1100, "at": [-3105.9, 2233.9], "wall": "#e9e1c6", "style": "modern", "storeys": 3, "photo": "462359164835621", "sure": 0.55},
+  {"n": 1139, "at": [-3135.1, 2218.5], "wall": "#dc928c", "style": "old", "storeys": 3, "trim": "#f1ebe4", "photo": "512699303433626", "sure": 0.75},
+  {"n": 1278, "at": [-3135.4, 2208.6], "wall": "#e3cf8e", "style": "band", "storeys": 1, "shop": {"name": "Raiffeisenbank", "fg": "#1c4f9c", "bg": "#e3cf8e"}, "photo": "462359164835621", "sure": 0.55},
+  {"n": 1101, "at": [-3102.6, 2216.5], "wall": "#dedbd3", "style": "modern", "shop": {"name": "Blumen", "fg": "#ffffff", "bg": "#3f8f6b"}, "photo": "1734987003350642", "sure": 0.65},
+  {"n": 1102, "at": [-3096.4, 2204.1], "wall": "#cfd0d3", "style": "old", "storeys": 3, "photo": "1734987003350642", "sure": 0.65},
+  {"n": 1126, "at": [-3132.7, 2193.5], "wall": "#d6a94f", "style": "old", "storeys": 2, "trim": "#f1ead8", "photo": "1734987003350642", "sure": 0.75},
+  {"n": 1103, "at": [-3094.7, 2195.6], "wall": "#f0dfb0", "style": "old", "storeys": 3, "trim": "#f7f4ec", "shop": {"name": "Modellbau", "fg": "#333333", "bg": "#f3efe4"}, "photo": "799960357391008", "sure": 0.75},
+  {"n": 1122, "at": [-3123.9, 2161.5], "wall": "#dcd8cc", "style": "modern", "storeys": 4, "photo": "1165576630556458", "sure": 0.65},
+  {"n": 1107, "at": [-3067, 2159.8], "wall": "#e8c47e", "style": "grand", "trim": "#f3eee0", "base": "#cdb894", "roof": "#4f8c78", "photo": "799960357391008", "sure": 0.85},
+  {"n": 1121, "at": [-3117.9, 2135.8], "wall": "#d8d4ca", "style": "modern", "photo": "1165576630556458", "sure": 0.5},
+  {"n": 1106, "at": [-3088.6, 2131.8], "wall": "#c6c4be", "style": "grand", "base": "#a7a49c", "storeys": 3, "photo": "1165576630556458", "sure": 0.8},
+  {"n": 1118, "at": [-3113, 2100.7], "wall": "#d9d5cc", "style": "modern", "storeys": 4, "photo": "1165576630556458", "sure": 0.55},
+  {"n": 1111, "at": [-3104.5, 2046], "wall": "#a85446", "style": "grand", "upper": "#a85446", "base": "#d3b27c", "trim": "#d8bd8a", "storeys": 3, "photo": "773500723353442", "sure": 0.8},
+  {"n": 1110, "at": [-3103.8, 1986], "wall": "#5d6068", "style": "band", "roof": "#55585e", "storeys": 5, "shop": {"name": "EP:Weigl", "fg": "#ffffff", "bg": "#2c8c46"}, "photo": "1207038809751941", "sure": 0.85},
+  {"n": 1213, "at": [-3080.8, 1651.2], "wall": "#eae8e3", "style": "modern", "storeys": 3, "shop": {"name": "BIOMARKT", "fg": "#ffffff", "bg": "#3c8c3c"}, "photo": "469885920743695", "sure": 0.8},
+  {"n": 1439, "at": [-3006.8, 1683.7], "wall": "#eae9e6", "style": "flats", "balconies": true, "storeys": 6, "shop": {"name": "Baretti", "fg": "#c4123f", "bg": "#eae9e6"}, "photo": "469885920743695", "sure": 0.75},
+  {"n": 1433, "at": [-2971.6, 1664], "wall": "#eae9e6", "style": "flats", "balconies": true, "photo": "469885920743695", "sure": 0.65},
+  {"n": 1440, "at": [-2989.8, 1760.9], "wall": "#40524a", "style": "office", "roof": "#6c7070", "trim": "#c9cfcc", "photo": "469885920743695", "sure": 0.85},
+  {"n": 1741, "at": [-2921, 1743.6], "wall": "#40524a", "style": "office", "base": "#b4aa98", "roof": "#6c7070", "trim": "#c9cfcc", "photo": "1606173099572500", "sure": 0.85},
+  {"n": 1499, "at": [-2870.2, 1710.2], "wall": "#e9e9e6", "style": "office", "photo": "212845340316313", "sure": 0.55},
+  {"n": 1240, "at": [-2872.1, 1753.1], "wall": "#d9d7d0", "style": "shed", "trim": "#3d342f", "roof": "#9a9894", "photo": "916944978959519", "sure": 0.85},
+  {"n": 77, "at": [-2785.3, 1767.1], "wall": "#e6e3da", "style": "modern", "roof": "#c0272d", "storeys": 2, "photo": "206671394366784", "sure": 0.65},
+  {"n": 48, "at": [-2764.7, 1729.3], "wall": "#e8e8e5", "style": "office", "photo": "206671394366784", "sure": 0.65},
+  {"n": 73, "at": [-2683.9, 1766.8], "wall": "#b7bab8", "style": "hall", "base": "#a5a596", "photo": "489722089045509", "sure": 0.6}
+ ],
+ "edges": [
+  {"line": [[-3204.8, 2505.6], [-3201.4, 2498.4], [-3198.0, 2490.9], [-3194.8, 2483.3], [-3193.3, 2479.6]], "kind": "metal", "h": 1.5, "colour": "#2b2b2e"},
+  {"line": [[-3086.0, 2099.3], [-3084.3, 2087.9], [-3082.2, 2076.1], [-3080.2, 2064.2], [-3079.5, 2060.3]], "kind": "wall", "h": 2.2, "colour": "#bb9884"},
+  {"line": [[-3036.6, 1911.0], [-3035.7, 1896.4], [-3037.4, 1885.5], [-3037.2, 1873.0], [-3037.3, 1861.0], [-3037.5, 1849.0], [-3037.6, 1837.0], [-3037.7, 1825.0], [-3037.8, 1813.0], [-3037.9, 1801.0], [-3038.0, 1789.0], [-3038.1, 1777.0], [-3038.0, 1765.1], [-3037.9, 1753.1], [-3037.8, 1741.1], [-3037.6, 1729.6], [-3036.9, 1719.6]], "kind": "rail", "h": 1.2, "colour": "#8f9498"},
+  {"line": [[-3058.9, 1903.5], [-3059.1, 1897.8], [-3060.9, 1884.1], [-3060.7, 1873.2], [-3060.8, 1861.2], [-3061.0, 1849.2], [-3061.1, 1837.2], [-3061.2, 1825.2], [-3061.3, 1813.2], [-3061.4, 1801.2], [-3061.5, 1789.2], [-3061.6, 1777.2], [-3061.5, 1764.9], [-3061.4, 1752.9], [-3061.3, 1740.9], [-3061.0, 1728.0], [-3060.4, 1718.0]], "kind": "rail", "h": 1.2, "colour": "#8f9498"},
+  {"line": [[-2841.2, 1735.5], [-2829.9, 1737.6], [-2818.7, 1740.3], [-2807.2, 1743.7], [-2795.7, 1747.1], [-2784.2, 1750.5], [-2776.5, 1752.8]], "kind": "mesh", "h": 1.8, "colour": "#2a4a3c"},
+  {"line": [[-2755.4, 1759.0], [-2743.8, 1762.3], [-2730.6, 1764.5], [-2718.0, 1764.4], [-2706.0, 1764.2], [-2693.8, 1763.8]], "kind": "mesh", "h": 1.8, "colour": "#2a4a3c"},
+  {"line": [[-2663.4, 1761.0], [-2652.8, 1757.1], [-2644.4, 1753.0]], "kind": "mesh", "h": 1.4, "colour": "#8a8f90"},
+  {"line": [[-2632.1, 1746.6], [-2621.4, 1741.1], [-2618.1, 1739.4]], "kind": "metal", "h": 1.8, "colour": "#8d7456"}
+ ],
+ "boards": [
+  {"at": [-3009.8, 1708.9], "faces": 270, "y": 5, "w": 1.2, "h": 3.4, "text": "Mittelbayerische", "fg": "#ffffff", "bg": "#6b86a3", "post": true},
+  {"at": [-2998.3, 1712.3], "faces": 270, "y": 5, "w": 1.2, "h": 3.4, "text": "Mittelbayerische", "fg": "#ffffff", "bg": "#6b86a3", "post": true},
+  {"at": [-2975.3, 1719.0], "faces": 270, "y": 5, "w": 1.2, "h": 3.4, "text": "Mittelbayerische", "fg": "#ffffff", "bg": "#6b86a3", "post": true}
+ ],
+ "trees": [
+  {"at": [-3205.4, 2507.5], "kind": "conifer"},
+  {"at": [-3203.9, 2504.9], "kind": "conifer"}
+ ],
+ "props": [
+  {"kind": "shelter", "at": [-3094.4, 2140.6], "faces": 280},
+  {"kind": "shelter", "at": [-3156.8, 2316.5], "faces": 105},
+  {"kind": "flag", "at": [-3020.8, 1703.6], "colour": "#2f6fb0"}
+ ],
+ "cars": [
+  {"line": [[-3109.4, 2146.6], [-3107.4, 2131.8], [-3105.4, 2116.9], [-3103.5, 2102.1], [-3101.4, 2087.0], [-3098.8, 2072.2], [-3096.3, 2057.4], [-3093.8, 2042.7], [-3091.4, 2027.9]]},
+  {"line": [[-3146.1, 2332.4], [-3141.6, 2318.2], [-3137.1, 2303.8], [-3132.5, 2289.5], [-3127.9, 2275.3], [-3123.3, 2261.0], [-3119.0, 2246.4]]}
+ ],
+ "notes": [
+  "s 11030 right: stop Augsburger Strasse: glass shelter, yellow stop sign, dark iron fence, two tall columnar conifers. 616 is beige with orange sections. Far ahead the church tower with green onion dome is visible on the axis of the road.",
+  "s 11000-11360 Kumpfmuehler Strasse: closed row, mostly white/cream; colour accents orange (616, s11048), peach gabled house with white pilasters (597, s11190), pink (1139, left, s11312), ochre with red mansard roof (1126, left, s11337). Theresienkirche's green onion dome is seen ahead on the right from s11000 on.",
+  "s 11200-11260 left: open square with cobbles, parking, young plane trees and a bus shelter; low yellow Raiffeisenbank pavilion.",
+  "s 11383 Theresienkirche (1107): cream-yellow front, white pilasters, tower with green copper onion dome and clock. Tall Lombardy poplars just after it on the right (s 11390-11430).",
+  "s 11490 left: red brick and yellow sandstone gabled 19th-century building (1111) with curved gables.",
+  "s 11550-11600 left: curved dark grey office with ribbon windows (1110); wide crossing with yellow direction boards.",
+  "s 11640-11850 Kumpfmuehler Bruecke over the railway: concrete parapet with metal rail, twin lamp posts with small flag-shaped heads, a dark round-roofed stair pavilion on each side (round disc roof on thin columns), tracks below on both sides.",
+  "s 11865 crossing: ahead/left of the bend the white Biomarkt corner house with red roof and dormers; north of it (seen ahead before turning) a stone tower with pointed slate roof and a sandstone Renaissance gable.",
+  "s 11880-12000 Fritz-Fend-Strasse: dark green glass Mittelbayerische headquarters on the right (1440, 1741) with flag masts and granite cobble forecourt; white curved apartment block with ground-floor cafe on the left (1439/1433).",
+  "s 12060-12300 right: green bar-mesh fence with open ground, car park, garages and railway tracks behind; then grey technical buildings by the tracks.",
+  "s 12300-12614 (Bahnhofstrasse, station building, opposite side): NO usable photos; nothing entered."
+ ]
+}

@@ -60,7 +60,9 @@ function toTile(x: number, z: number, i: number, j: number) {
 
 // Where the photo gives way to the drawn map. The first byte of a cell is the
 // distance to the nearest drawn surface or house, the second one fades out
-// towards tiles without a photo.
+// towards tiles without a photo. The third one marks the few metres between a
+// pavement and a house front. Crowns and shadows hide them from above, and in
+// a town they are paved.
 export const coverCell = 0.5;
 export const coverReach = 4; // Metres at a byte value of 255.
 const rimWidth = 30;
@@ -69,8 +71,8 @@ const hard: Layer[] = ["asphalt", "shared", "paving", "cycle", "kerb", "gravel",
 export function createGroundCover(i: number, j: number, margin = photoMargin) {
   const n = Math.round((tileSize + 2 * margin) / coverCell);
   const [x0, z0] = [i * tileSize - margin, j * tileSize - margin];
-  const drawn = new Uint8Array(n * n); // 1 below a drawn surface or a house.
-  const bytes = new Uint8Array(n * n * 2);
+  const drawn = new Uint8Array(n * n); // 1 below a drawn surface, 2 below a house.
+  const bytes = new Uint8Array(n * n * 4);
   let stale = true;
   const first = (v: number) => Math.max(0, Math.ceil(v / coverCell - 0.5)),
     last = (v: number) => Math.min(n - 1, Math.floor(v / coverCell - 0.5));
@@ -109,16 +111,18 @@ export function createGroundCover(i: number, j: number, margin = photoMargin) {
       cuts.sort((a, b) => a - b);
       for (let k = 1; k < cuts.length; k += 2)
         for (let u = first(cuts[k - 1]!); u <= last(cuts[k]!); u++) {
-          drawn[v * n + u] = 1;
+          drawn[v * n + u] = 2;
           stale = true;
         }
     }
   }
   /** Bytes for the shader. `has` tells whether a neighbouring tile has a photo. */
-  function settle(has: (i: number, j: number) => boolean) {
-    const far = new Float32Array(n * n);
-    for (let k = 0; k < far.length; k++) far[k] = drawn[k] ? 0 : 1e6;
+  function settle(has: (i: number, j: number) => boolean, dense?: (p: Point) => number) {
+    const far = new Float32Array(n * n),
+      wall = new Float32Array(n * n);
+    for (let k = 0; k < far.length; k++) [far[k], wall[k]] = [drawn[k] === 1 ? 0 : 1e6, drawn[k] === 2 ? 0 : 1e6];
     chamfer(far, n, coverCell);
+    chamfer(wall, n, coverCell);
     // Squared distance of each column and row to the three tiles in line.
     const away = [-1, 0, 1].map((k) => Float32Array.from({ length: n }, (_, u) => toTile((u + 0.5) * coverCell - margin, 0, k, 0) ** 2));
     const missing: [Float32Array, Float32Array][] = [];
@@ -130,9 +134,12 @@ export function createGroundCover(i: number, j: number, margin = photoMargin) {
         for (const [column, row] of missing) nearest = Math.min(nearest, column[u]! + row[v]!);
         const rim = Math.sqrt(nearest) / rimWidth;
         // From the middle of the last drawn cell to its edge.
-        const gap = Math.max(0, far[k]! - coverCell / 2);
-        bytes[k * 2] = Math.min(255, (gap * 255) / coverReach);
-        bytes[k * 2 + 1] = rim * 255;
+        const gap = Math.max(0, Math.min(far[k]!, wall[k]!) - coverCell / 2);
+        bytes[k * 4] = Math.min(255, (gap * 255) / coverReach);
+        bytes[k * 4 + 1] = rim * 255;
+        const between = far[k]! + wall[k]!;
+        const yard = between < 11 && dense ? Math.min(1, (11 - between) / 3) * dense([x0 + (u + 0.5) * coverCell, z0 + (v + 0.5) * coverCell]) : 0;
+        bytes[k * 4 + 2] = yard * 255;
       }
     stale = false;
     return bytes;
@@ -187,7 +194,7 @@ export function markDrawn(cover: GroundCover, i: number, j: number, { layers, gr
 export function housesByTile(buildings: PackedBuilding[], has: (i: number, j: number) => boolean, margin = photoMargin) {
   const out = new Map<string, Point[][]>();
   for (const b of buildings) {
-    const outline = unpackLine(b.at(-1) as number[]);
+    const outline = unpackLine(b[5]);
     const range = (k: 0 | 1) => {
       const values = outline.map((p) => p[k]);
       return [Math.floor((Math.min(...values) - margin) / tileSize), Math.floor((Math.max(...values) + margin) / tileSize)] as const;

@@ -82,3 +82,12 @@ export function storeysFor(tall: number, first: number, other: number, known = 0
   if (known > 1 && Math.abs((tall - first) / (known - 1) - other) < 1) storeys = known;
   return { storeys, first, other: clamp((tall - first) / (storeys - 1), 2.4, other + 0.7) };
 }
+/** The storeys somebody counted, as long as they fit at all. */
+export function exactStoreys(tall: number, storeys: number, first: number) {
+  const least = 2.2;
+  const count = clamp(Math.round(storeys), 1, Math.max(1, Math.floor(tall / least)));
+  if (count === 1) return { storeys: 1, first: Math.min(tall, first), other: least };
+  const other = clamp((tall - first) / (count - 1), least, 4.2);
+  // A high ground floor gives way to the storeys above it.
+  return { storeys: count, first: clamp(tall - other * (count - 1), least, first + 1.2), other };
+}

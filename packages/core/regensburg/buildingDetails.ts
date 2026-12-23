@@ -1,6 +1,7 @@
 import type { Point } from "../data/roads.ts";
 import { baysPerRow, facadeRows, panels, plain, rowEnds, type Facade, type Panel, type Row } from "./facade.ts";
 import { inside, keep, mix, signedArea, triangulate } from "./outline.ts";
+import type { PhotoArea } from "./fronts.ts";
 import { linear, shade, type Colour, type Writer, type Xyz } from "./shell.ts";
 
 // Everything that is drawn on a house: walls with their windows, roof planes,
@@ -18,6 +19,7 @@ export type WallPlan = {
   storeys: { top: number; row: Row }[];
   facade: Facade;
   coat: Colour;
+  upper?: Colour; // Above the ground floor.
   base: Colour;
   dice: () => number;
 };
@@ -26,7 +28,7 @@ const white = linear(0xf4f3ee),
   dark = linear(0x4a4e52);
 const awnings = [0x9c2f2b, 0x2f5a46, 0x31517a, 0xd8c7a0, 0x8a6f4e].map(linear);
 
-export function createDetails(walls: Writer, roofs: Writer) {
+export function createDetails(walls: Writer, roofs: Writer, photos: Writer) {
   // Faces are convex. Three.js draws the counter-clockwise side.
   function face(to: Writer, points: readonly Xyz[], [nx, ny, nz]: Xyz, uv: (p: Xyz, i: number) => Point, colour: Colour) {
     const n = to.vertices;
@@ -81,7 +83,7 @@ export function createDetails(walls: Writer, roofs: Writer) {
   // One wall with all its storeys. Windows that would be cut by a gable or by
   // the roof of a lower wing are left out.
   function facadeWall(plan: WallPlan) {
-    const { p, q, shape, low, floor, storeys, facade, coat, base, dice } = plan;
+    const { p, q, shape, low, floor, storeys, facade, base, dice } = plan;
     const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
     const [ux, uz] = [(q[0] - p[0]) / length, (q[1] - p[1]) / length];
     const at = (s: number): Point => [p[0] + ux * s, p[1] + uz * s];
@@ -98,6 +100,7 @@ export function createDetails(walls: Writer, roofs: Writer) {
     storeys.forEach(({ top, row }, n) => {
       const [y0, y1] = [y, top];
       y = top;
+      const coat = n && plan.upper ? plan.upper : plan.coat;
       if (y1 - y0 < 0.02 || y1 <= lowest || y0 >= highest) return;
       // Splashed by the rain near the ground, but not up in a gable.
       const soiled = n || low === floor ? coat : shade(coat, 0.84);
@@ -125,22 +128,46 @@ export function createDetails(walls: Writer, roofs: Writer) {
       let cut: Corner[] = shape;
       const between = (a: Corner, b: Corner, t: number): Corner => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
       for (const distance of [(c: Corner) => c[1] - y0, (c: Corner) => y1 - c[1], (c: Corner) => c[0] - s0, (c: Corner) => s1 - c[0]]) if (cut.some((c) => distance(c) < -1e-6)) cut = keep(cut, distance, between);
-      if (cut.length < 3) return;
-      const flat = cut.map((c): Point => [c[0], c[1]]);
-      const area = signedArea(flat);
-      if (Math.abs(area) < 0.004) return;
-      if (area < 0) flat.reverse();
       const [v0, v1] = rowEnds[row];
-      const n = walls.vertices;
-      for (const [s, h] of flat) {
-        const [x, z] = at(s);
-        const up = (h - y0) / (y1 - y0);
-        const colour = below === above ? above : ([0, 1, 2].map((k) => below[k]! + (above[k]! - below[k]!) * up) as unknown as Colour);
-        walls.vertex(x, h, z, uz, 0, -ux, bays ? (first + ((s - s0) / (s1 - s0)) * bays) / baysPerRow : plain[0], v0 + (v1 - v0) * up, colour);
-      }
-      const t = triangulate(flat);
-      for (let k = 0; k < t.length; k += 3) walls.triangle(n + t[k]!, n + t[k + 2]!, n + t[k + 1]!);
+      const up = (h: number) => (h - y0) / (y1 - y0);
+      const uv = ([s, h]: Corner): Point => [bays ? (first + ((s - s0) / (s1 - s0)) * bays) / baysPerRow : plain[0], v0 + (v1 - v0) * up(h)];
+      const colour = ([, h]: Corner) => (below === above ? above : ([0, 1, 2].map((k) => below[k]! + (above[k]! - below[k]!) * up(h)) as unknown as Colour));
+      cutout(walls, cut, at, [uz, 0, -ux], uv, colour);
     }
+  }
+  // An upright face of any outline, given as metres along the wall and height.
+  function cutout(to: Writer, outline: Corner[], at: (s: number) => Point, normal: Xyz, uv: (c: Corner) => Point, colour: (c: Corner) => Colour) {
+    if (outline.length < 3) return;
+    const flat = outline.map((c): Point => [c[0], c[1]]);
+    const area = signedArea(flat);
+    if (Math.abs(area) < 0.004) return;
+    if (area < 0) flat.reverse();
+    const n = to.vertices;
+    for (const c of flat) {
+      const [x, z] = at(c[0]);
+      to.vertex(x, c[1], z, ...normal, ...uv(c), colour(c));
+    }
+    const t = triangulate(flat);
+    for (let k = 0; k < t.length; k += 3) to.triangle(n + t[k]!, n + t[k + 2]!, n + t[k + 1]!);
+  }
+  // A wall that shows its own street photo. What the photo leaves out, such as
+  // the part in the earth, is painted.
+  function photoWall({ p, q, shape, low, floor, storeys, coat, base }: WallPlan, { u, v, y }: PhotoArea) {
+    const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const [ux, uz] = [(q[0] - p[0]) / length, (q[1] - p[1]) / length];
+    const at = (s: number): Point => [p[0] + ux * s, p[1] + uz * s];
+    const top = storeys.at(-1)!.top;
+    const whole: Corner[] = shape ?? [[0, low], [length, low], [length, top], [0, top]];
+    const [y0, y1] = [floor + y[0], floor + y[1]];
+    const between = (a: Corner, b: Corner, t: number): Corner => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    const part = (from: number, to: number) => keep(keep(whole, (c) => c[1] - from, between), (c) => to - c[1], between);
+    const normal: Xyz = [uz, 0, -ux];
+    // Heights in the photo and in the model may differ by a hand's breadth.
+    const uv = ([s, h]: Corner): Point => [u[0] + ((u[1] - u[0]) * s) / length, v[0] + (v[1] - v[0]) * Math.min(1, Math.max(0, (h - y0) / (y1 - y0)))];
+    const reach = Math.max(...whole.map((c) => c[1])) - y1 < 0.4 ? Infinity : y1;
+    cutout(photos, part(y0, reach), at, normal, uv, () => coat);
+    if (low < y0) cutout(walls, part(-Infinity, y0), at, normal, () => plain, ([, h]) => (h < floor + 0.05 ? base : coat));
+    if (reach < Infinity) cutout(walls, part(reach, Infinity), at, normal, () => plain, () => coat);
   }
   function fits(shape: Corner[], s0: number, s1: number, y0: number, y1: number) {
     const ring = shape.map((c): Point => [c[0], c[1]]);
@@ -185,7 +212,7 @@ export function createDetails(walls: Writer, roofs: Writer) {
   }
 
   // Balconies in columns, two bays wide, on every floor but the lowest.
-  function balconies(plan: WallPlan, { count, wide, at }: { count: number; wide: number; at: (s: number) => Point }, clear: (p: Point) => boolean) {
+  function balconies(plan: WallPlan, { count, wide, at }: { count: number; wide: number; at: (s: number) => Point }, clear: (p: Point) => boolean, always = false) {
     const { p, q, floor, storeys, dice, coat } = plan;
     const length = count * wide;
     const [nx, nz] = [(q[1] - p[1]) / length, -(q[0] - p[0]) / length];
@@ -198,7 +225,7 @@ export function createDetails(walls: Writer, roofs: Writer) {
       if (![out(s0, depth), out(s1, depth), out((s0 + s1) / 2, depth)].every(clear)) continue;
       storeys.forEach(({ row }, n) => {
         const y = n ? storeys[n - 1]!.top : floor;
-        if (!n || row !== "flats") return;
+        if (!n || (row !== "flats" && (!always || row === "blank"))) return;
         const [a, b, c, d] = [out(s0, 0), out(s1, 0), out(s1, depth), out(s0, depth)];
         ledge(at(s0), at(s1), y - 0.16, y + 0.02, depth, white);
         wall(a, d, y - 0.16, y + 0.02, "blank", 0, 0, white, white);
@@ -309,6 +336,6 @@ export function createDetails(walls: Writer, roofs: Writer) {
     block(m, along, long + 0.07, 0.37, y + 0.75, y + 0.85, "blank", 0, zinc);
     block(m, along, long * 0.4, 0.12, y + 0.85, y + 1.05, "blank", 0, dark);
   }
-  return { face, wall, panel, lid, ledge, facadeWall, slab, plane, flat, balconies, awning, dormer, onRoof, block, chimney };
+  return { face, wall, panel, lid, ledge, facadeWall, photoWall, slab, plane, flat, balconies, awning, dormer, onRoof, block, chimney };
 }
 export type Details = ReturnType<typeof createDetails>;

@@ -4,6 +4,7 @@ import type { DirectedEdge } from "../algorithms/roads/routing.ts";
 import type { MapData } from "../data/roads.ts";
 import type { Traffic } from "../data/traffic.ts";
 import type { RegensburgFile } from "./build.ts";
+import { withFronts, type FrontsSource, type WallPhotos } from "./fronts.ts";
 import type { LandscapeSource } from "./landscape.ts";
 import { withModels, type Lod2Source } from "./lod2.ts";
 import { createRoadMesher } from "./roadMesh.ts";
@@ -33,12 +34,14 @@ async function optional<A>(name: string, request: typeof fetch) {
 }
 export const loadLandscape = (request: typeof fetch = fetch) => optional<LandscapeSource>("landscape.json", request);
 export async function loadSurroundings(request: typeof fetch = fetch) {
-  const [source, lod2, trees] = await Promise.all([
+  const [source, lod2, trees, fronts, photos] = await Promise.all([
     optional<SurroundingsSource>("surroundings.json", request),
     optional<Lod2Source>("lod2.json", request),
     optional<TreesSource>("trees.json", request),
+    optional<FrontsSource>("fronts.json", request),
+    optional<WallPhotos>("facades/index.json", request),
   ]);
-  return source && { ...withModels(source, lod2), ...(trees?.tiles?.length && { measured: trees }) };
+  return source && withFronts({ ...withModels(source, lod2), ...(trees?.tiles?.length && { measured: trees }) }, fronts, photos);
 }
 
 export function openRegensburg(file: RegensburgFile, relief?: PackedRelief) {
