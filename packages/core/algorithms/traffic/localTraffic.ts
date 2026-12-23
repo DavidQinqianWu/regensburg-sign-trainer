@@ -1,4 +1,4 @@
-import { lanesFor, laneShift } from "../roads/lanes.ts";
+import { carLanes, laneShift } from "../roads/lanes.ts";
 import { bearing, distance, local, move } from "../roads/geometry.ts";
 import type { Point } from "../../data/roads.ts";
 import type { DirectedEdge } from "../roads/routing.ts";
@@ -23,7 +23,7 @@ export function trafficSources(edges: DirectedEdge[], seed: number) {
     const a = points[edge.i + Number(edge.reverse)]!;
     const b = points[edge.i + Number(!edge.reverse)]!;
     const length = distance(a, b);
-    const lane = lanesFor(edge.road, edge.reverse).at(-1);
+    const lane = carLanes(edge.road, edge.reverse).at(-1);
     if (!lane || length < 24) continue;
     for (let at = 12; at <= length - 10; at += 19) {
       const offset = lane.offset + laneShift(edge, at / length);
@@ -44,9 +44,12 @@ export function inActivationRange(
   p: Point,
   ego: { p: Point; yaw: number },
   initial: boolean,
+  // Open roads can be seen much further than the streets of a small town.
+  open = false,
 ) {
   const d = distance(p, ego.p);
-  if (d < (initial ? 23 : 65) || d > 120) return false;
+  if (d < (initial ? 23 : open ? 130 : 65) || d > (open ? 280 : 120))
+    return false;
   const { ahead, right } = local(p, ego.p, ego.yaw);
-  return ahead >= -70 && Math.abs(right) <= 95;
+  return ahead >= (open ? -170 : -70) && Math.abs(right) <= (open ? 160 : 95);
 }

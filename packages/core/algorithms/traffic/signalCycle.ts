@@ -99,6 +99,9 @@ export function createSignalCycle(
   controls: Pick<ControlGroups, "groups" | "facilities">,
   seed: number,
   exercise?: Exercise,
+  // Real junctions have many approaches. Let parallel lanes heading the same
+  // way share a slot, and all crossings another, for a cycle of normal length.
+  compact = false,
 ) {
   const root = controllerNodes(controls.groups);
   const controllers = new Map<number, SignalPlan>();
@@ -119,7 +122,12 @@ export function createSignalCycle(
     if (!byNode.has(g.node)) byNode.set(g.node, []);
     byNode.get(g.node)!.push(g);
     const same =
-      !g.separatePhase && plan.slots.find((s) => s.groups[0]?.edge === g.edge);
+      !g.separatePhase &&
+      plan.slots.find(
+        (s) =>
+          s.groups[0]?.edge === g.edge ||
+          (compact && Math.cos(s.groups[0]!.yaw - g.yaw) > 0.8),
+      );
     if (same) same.groups.push(g);
     else plan.slots.push({ mode: "motor", groups: [g] });
   }
@@ -145,10 +153,26 @@ export function createSignalCycle(
     for (const mode of modes)
       plan.slots.push({ mode, crossing: f, groups: [] });
   }
+  // Two opposing streams that can only drive on, as at a lone pedestrian
+  // signal, never conflict.
+  if (compact)
+    for (const plan of controllers.values()) {
+      const motors = plan.slots.filter((s) => s.mode === "motor");
+      const all = motors.flatMap((s) => s.groups);
+      if (motors.length !== 2 || all.some((g) => g.exits.length > 1)) continue;
+      if (Math.cos(motors[0]!.groups[0]!.yaw - motors[1]!.groups[0]!.yaw) > -0.8) continue;
+      motors[0]!.groups.push(...motors[1]!.groups);
+      plan.slots.splice(plan.slots.indexOf(motors[1]!), 1);
+    }
   const plans = [...controllers.values()];
   for (const plan of plans) {
     const priority = schedule(plan.slots, exercise);
-    const order = priority ?? plan.slots;
+    const walk = plan.slots.find((s) => s.mode !== "motor");
+    const order =
+      priority ??
+      (compact
+        ? plan.slots.filter((s) => s.mode === "motor" || s === walk)
+        : plan.slots);
     // The compact practice intersection rotates every signal group evenly.
     // Keep red-yellow, yellow and clearance time, shorten only green.
     const duration =
@@ -163,7 +187,8 @@ export function createSignalCycle(
         if (!Number.isFinite(seconds)) return 0;
         const t = seconds + plan.offset;
         const elapsed = t - Math.floor(t / plan.period) * plan.period;
-        if (order[Math.floor(elapsed / duration)] !== slot) return 0;
+        const turn = compact && slot.mode !== "motor" ? walk : slot;
+        if (order[Math.floor(elapsed / duration)] !== turn) return 0;
         const local = elapsed % duration;
         if (local >= duration - 3) return 0;
         if (local >= 1 && local < duration - 6) return 2;

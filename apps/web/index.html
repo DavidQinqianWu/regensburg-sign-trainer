@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>彩虹城 · 模拟练习</title>
+    <title>雷根斯堡 · 模拟练习</title>
   </head>
   <body>
     <header>
@@ -16,10 +16,10 @@
             stroke="#1762ec"
             stroke-width="2"
           /></svg
-        >彩虹城<span>模拟路网</span>
+        >雷根斯堡<span>真实路网</span>
       </div>
       <div id="tools">
-        <a id="city-link" href="?city" title="查看彩虹城交通图">交通图</a>
+        <a id="city-link" href="?city" title="查看雷根斯堡交通图">交通图</a>
         <button
           id="camera"
           aria-label="驾驶员视角"
@@ -58,22 +58,26 @@
         <nav id="districts" aria-label="查看路段"></nav>
         <div id="street-detail" aria-live="polite"></div>
         <footer>
-          <p>参考雷根斯堡的路型、坡度与标志。街道和牌位均为模拟。</p>
+          <p>道路走向、坡度和信号灯来自公开数据。缺少的标志按德国交通法推理补齐，并单独标明。</p>
           <a href="https://osm.org/copyright" target="_blank" rel="noopener"
             >© OpenStreetMap</a
           >
-          · © Mapillary contributors CC BY-SA
+          · 路牌、沿街外墙照片（已裁剪调色）© Mapillary 贡献者
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans" target="_blank" rel="noopener">CC BY-SA 4.0</a>
+          · 地形、沿途建筑、树木、航拍（有改动，其余外墙为模拟）©
+          <a href="https://geodaten.bayern.de" target="_blank" rel="noopener">Bayerische Vermessungsverwaltung</a>
+          <a href="https://creativecommons.org/licenses/by/4.0/deed.zh-hans" target="_blank" rel="noopener">CC BY 4.0</a>
         </footer>
       </aside>
-      <section id="map-panel" aria-label="彩虹城交通图">
+      <section id="map-panel" aria-label="雷根斯堡交通图">
         <canvas
           id="city-canvas"
           tabindex="0"
-          aria-label="拖动或按方向键移动，滚轮或加减键缩放，点击路牌查看详情"
+          aria-label="拖动或按方向键移动，滚轮或加减键缩放，点击道路选起点，点击路牌查看来源"
         ></canvas>
         <div id="map-layers">
           <button id="show-signs" aria-pressed="true">路牌</button>
-          <button id="show-flow" aria-pressed="true">行驶方向</button>
+          <button id="show-inferred" aria-pressed="true">推理的路牌</button>
         </div>
         <div id="map-zoom">
           <button id="zoom-in" aria-label="放大">+</button>
@@ -160,6 +164,14 @@
     <main id="drive" hidden>
       <canvas id="world"></canvas>
       <div id="look" class="glass"></div>
+      <div id="look-guide" class="glass" hidden>
+        <ol>
+          <li></li>
+          <li></li>
+        </ol>
+        <p></p>
+        <div><i></i></div>
+      </div>
       <section class="task glass" aria-labelledby="practice-title">
         <div class="eyebrow">
           <h1 id="practice-title">模拟练习</h1>
@@ -167,9 +179,10 @@
             设置
           </button>
         </div>
-        <strong id="instruction">正在准备模拟道路…</strong>
+        <strong id="instruction">正在加载雷根斯堡路网…</strong>
         <div id="direction"></div>
         <div id="distance"></div>
+        <div id="whereabouts"></div>
         <div id="mode-caption"></div>
       </section>
       <canvas id="radar" width="360" height="360"></canvas>
@@ -183,14 +196,15 @@
         >
           鼠标环视
         </button>
-        <button data-key="KeyZ">左肩 Z</button>
-        <button data-key="KeyA">左镜 A</button>
-        <button data-key="KeyS">内镜 S</button>
-        <button data-key="KeyD">右镜 D</button>
-        <button data-key="KeyC">右肩 C</button>
+        <button data-key="KeyZ">左肩</button>
+        <button data-key="LookLeft">左镜</button>
+        <button data-key="LookRear">内镜</button>
+        <button data-key="LookRight">右镜</button>
+        <button data-key="KeyC">右肩</button>
       </div>
       <div class="dashboard glass">
         <span id="gear">D</span><b id="speed">0</b> km/h
+        <output id="limit" aria-label="当前限速">–</output>
         <div><i id="meter"></i></div>
       </div>
       <div class="signals glass">
@@ -198,27 +212,32 @@
       </div>
       <div class="keys glass">
         <div>
-          <button data-key="ArrowLeft" aria-label="左转向">←</button
-          ><button data-key="ArrowRight" aria-label="右转向">→</button>转向
+          <button data-key="ArrowLeft" aria-label="左转向"><span class="letter">A</span><span class="arrow">←</span></button
+          ><button data-key="ArrowRight" aria-label="右转向"><span class="letter">D</span><span class="arrow">→</span></button>转向
         </div>
-        <div><button data-key="ArrowUp" aria-label="前进">↑</button>前进</div>
+        <div><button data-key="ArrowUp" aria-label="前进"><span class="letter">W</span><span class="arrow">↑</span></button>前进</div>
         <div>
-          <button data-key="ArrowDown" aria-label="减速或倒车">↓</button>减速 /
+          <button data-key="ArrowDown" aria-label="减速或倒车"><span class="letter">S</span><span class="arrow">↓</span></button>减速 /
           倒车
         </div>
         <div><button data-key="Space" aria-label="刹车">空格</button>刹车</div>
       </div>
       <div class="help">
         <button id="hint">提示 <kbd>H</kbd></button
+        ><button id="photo" title="在新标签页打开 Google 街景，和这里的画面对照">看实景</button
         ><button id="end">结束复盘</button>
       </div>
       <small id="drive-source">
-        <span>彩虹城 · 参考雷根斯堡路网 · 模拟道路与配时</span>
+        <span>道路来自 OpenStreetMap · 带橙色环的标志为 AI 推理 · 配时为模拟</span>
         <span
           ><a href="https://osm.org/copyright" target="_blank" rel="noopener"
             >© OpenStreetMap</a
           >
-          · © Mapillary contributors CC BY-SA</span
+          · 路牌、沿街外墙照片（已裁剪调色）© Mapillary 贡献者
+          <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans" target="_blank" rel="noopener">CC BY-SA 4.0</a>
+          · 地形、沿途建筑、树木、航拍（有改动，其余外墙为模拟）©
+          <a href="https://geodaten.bayern.de" target="_blank" rel="noopener">Bayerische Vermessungsverwaltung</a>
+          <a href="https://creativecommons.org/licenses/by/4.0/deed.zh-hans" target="_blank" rel="noopener">CC BY 4.0</a></span
         >
       </small>
       <div id="overlay" hidden>
@@ -267,6 +286,10 @@
         <form method="dialog" id="preferences">
           <h2 id="settings-title">驾驶设置</h2>
           <label
+            >起点
+            <select id="start"></select>
+          </label>
+          <label
             >交通密度
             <select id="density">
               <option value="0">无</option>
@@ -287,25 +310,25 @@
           <section>
             <h3>驾驶操作</h3>
             <p>
-              ↑ 前进，↓ 减速或倒车，← / → 转向，空格刹车。Q / E
+              W 前进，S 减速或倒车，A / D 转向，空格刹车。方向键同样可用。Q / E
               打左灯或右灯，再按一次关闭。
             </p>
             <p>
               单击路面后移动鼠标，先看外后视镜，再继续向同侧转头过肩看，中间不用回正。开启反馈后，✓ 表示本次观察时长达标。单击回正，Esc 退出。
             </p>
             <p>
-              按住 A / S / D 看左镜、内镜或右镜。按住 Z / C 向左或向右过肩看。V 切换车内与跟车视角。
+              左右观察用鼠标。需要时也可以按住 Z / C 向左或向右过肩看。V 切换车内与跟车视角。
             </p>
             <p>
               H 显示提示，P 暂停或继续，R 同题重练，N 更换车流。手机可按住屏幕按钮操作。
-              暂停或结束后可在本机保存、载入场景。碰撞会立即停止练习，即使关闭实时反馈也会提示。
+              暂停或结束后可在本机保存、载入场景。本练习只看交规，不检测碰撞。
             </p>
           </section>
           <section>
             <h3>模拟范围</h3>
             <p>
               表速超出限速 5 km/h
-              以内不扣分，此容差仅用于练习。道路布局参考雷根斯堡路网。路口、标志、信号配时和交通参与者均为模拟，仅供练习，不能用于实际导航或判断现场路况。
+              以内不扣分，此容差仅用于练习。道路走向、车道和信号灯位置来自 OpenStreetMap。标志一部分由街景照片识别，立柱上有橙色环的是按德国交通法推理补上的。信号配时和交通参与者均为模拟。只对有依据的规则评分，不能用于导航或判断现场路况。
             </p>
           </section>
           <div>

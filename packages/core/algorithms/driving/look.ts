@@ -52,7 +52,9 @@ export function mouseView(look: Look) {
     )
       return mirror.side < 0 ? "leftMirror" : "rightMirror";
   }
-  if (Math.abs(look.pitch) <= 25 * degree && Math.abs(look.yaw) >= 95 * degree)
+  // Beyond the mirror the side window fills the screen, so the blind spot
+  // is in view. Leave no angle in between that counts as neither.
+  if (Math.abs(look.pitch) <= 35 * degree && Math.abs(look.yaw) >= 78 * degree)
     return look.yaw < 0 ? "leftShoulder" : "rightShoulder";
   return "chase";
 }

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { streetStart } from "#core/practice/cityStreets.ts";
+import { touchesDriver } from "#core/algorithms/traffic/trafficFootprint.ts";
+import { places, streetStart } from "#core/practice/cityStreets.ts";
 import { drivingInput } from "#core/algorithms/driving/drivingSession.ts";
 import { visibleErrors } from "#core/algorithms/assessment/examiner.ts";
 import { practiceMap } from "#core/practice/practiceMap.ts";
@@ -20,6 +21,7 @@ import {
 } from "../fixtures/cityDrive.ts";
 
 const { version } = practiceMap();
+const known = (id: string) => places.some((p) => p.id === id);
 const initial = { street: "central", density: 2, seed: 0 };
 
 test("a saved run pins city version, spawn, density and traffic without importing arbitrary URL options", () => {
@@ -29,10 +31,10 @@ test("a saved run pins city version, spawn, density and traffic without importin
   ]) {
     const query = runParams(run, version);
     assert.deepEqual(
-      readRun(new URLSearchParams(query.toString()), version),
+      readRun(new URLSearchParams(query.toString()), version, known),
       run,
     );
-    assert.equal(readRun(query, version + "2"), undefined);
+    assert.equal(readRun(query, version + "2", known), undefined);
   }
   for (const [name, value] of [
     ["street", "unknown"],
@@ -50,10 +52,10 @@ test("a saved run pins city version, spawn, density and traffic without importin
   ] as const) {
     const params = runParams(initial, version);
     params.set(name, value);
-    assert.equal(readRun(params, version), undefined);
+    assert.equal(readRun(params, version, known), undefined);
   }
   assert.equal(
-    readRun(new URLSearchParams("seed=7&way=2"), version),
+    readRun(new URLSearchParams("seed=7&way=2"), version, known),
     undefined,
   );
 });
@@ -73,19 +75,18 @@ function trial(run: PracticeRun, hz: number, seconds: number, up = true) {
     car.advance(dt, drivingInput(keys));
     sim.step(dt, car);
     exam.step(keys, sim, "");
-    return !exam.collision && !car.finished;
+    return !car.finished;
   };
   tick(0);
   if (up) keys.add("ArrowUp");
-  for (let i = 0; i < seconds * hz && !exam.collision && !car.finished; i++)
+  for (let i = 0; i < seconds * hz && !car.finished; i++)
     advance(1 / hz, tick);
   return { car, sim, exam };
 }
 
-test("same seed and controls produce the same traffic and contact frame at 30, 60 and 120 Hz", () => {
-  const run = readRun(runParams(initial, version), version)!;
+test("same seed and controls produce the same traffic and record at 30, 60 and 120 Hz", () => {
+  const run = readRun(runParams(initial, version), version, known)!;
   const baseline = trial(initial, 60, 8).exam;
-  assert.ok(baseline.collision);
   for (const hz of [30, 60, 120]) {
     const { exam } = trial(run, hz, 8);
     assert.deepEqual(exam.frames, baseline.frames);
@@ -97,51 +98,18 @@ test("same seed and controls produce the same traffic and contact frame at 30, 6
   );
   const empty = trial({ ...run, density: 0 }, 60, 8);
   assert.ok(empty.exam.frames.every((f) => !f.actors.length));
-  assert.equal(empty.exam.collision, undefined);
 });
 
-test("first contact is visible with feedback off, identifies the vehicle and stops before another impact", () => {
-  for (const [seed, vehicle] of [
-    [0, "小汽车"],
-    [7, "公交车"],
-    [30, "校车"],
-  ] as const) {
-    const run = { ...initial, seed };
-    const { car, sim, exam } = trial(run, 60, 8);
-    const hit = exam.collision!;
-    assert.equal(hit.kind, "skip");
-    assert.ok(hit.message.includes(vehicle));
-    assert.match(hit.basis, /责任未判定/);
-    const frame = exam.frames.at(-1)!;
-    assert.equal(hit.t, frame.t);
-    assert.equal(hit.t, car.time);
-    assert.deepEqual(hit.p, frame.p);
-    assert.equal(hit.collision?.speedKmh, Math.round(frame.speed * 3.6));
-    assert.ok(frame.actors.some((a) => a.id === hit.collision?.actor));
-    assert.equal(sim.events.length, 1);
-    // Opening the report forces one final sample on the same tick.
-    exam.step(new Set(), sim, "", true, true);
-    assert.deepEqual(
-      exam.findings.filter((f) => f.collision),
-      [hit],
+test("touching other vehicles neither stops the run nor is recorded", () => {
+  for (const seed of [0, 7, 30]) {
+    const { car, exam } = trial({ ...initial, seed }, 60, 8);
+    const touched = exam.frames.some((f) =>
+      f.actors.some((a) => touchesDriver(f, a)),
     );
-    for (const replay of [true, false]) {
-      assert.deepEqual(
-        visibleErrors(exam.findings, hit.t, false, replay).filter(
-          (f) => f.collision,
-        ),
-        [hit],
-      );
-      assert.deepEqual(
-        visibleErrors(exam.findings, hit.t - 0.1, false, replay).filter(
-          (f) => f.collision,
-        ),
-        [],
-      );
-    }
-    const waiting = trial(run, 60, 10, false);
-    assert.equal(waiting.exam.collision, undefined);
-    assert.deepEqual(waiting.exam.findings, []);
+    assert.ok(touched, "seed " + seed);
+    assert.equal(car.finished, false);
+    assert.ok(car.time > 7.9);
+    assert.ok(!exam.findings.some((f) => /碰撞|撞上/.test(f.message)));
   }
 });
 

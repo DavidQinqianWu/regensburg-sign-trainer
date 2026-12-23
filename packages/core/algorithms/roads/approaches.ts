@@ -44,7 +44,12 @@ export function describeExit(edge: DirectedEdge) {
   );
 }
 
-export function approachMap(city: MapData, traffic: Traffic) {
+type LimitAt = (edge: DirectedEdge, p: Point) => number | null;
+export function approachMap(
+  city: MapData,
+  traffic: Traffic,
+  limits?: LimitAt,
+) {
   if (!city.routing) throw Error("Re-export the city with routing data");
   const graph = buildRouting(city.roads, city.routing);
   const junctions = buildJunctions(graph, traffic.observations);
@@ -99,7 +104,7 @@ export function approachMap(city: MapData, traffic: Traffic) {
         length - clamp(local(p, start, yaw).ahead, 0, firstLength),
     };
   }
-  const limitAt = city.roads.some((r) => r.trafficSource)
+  const limitAt: LimitAt | undefined = limits ? limits : city.roads.some((r) => r.trafficSource)
     ? citySpeedLimits(city, traffic)
     : undefined;
   return {
@@ -110,5 +115,36 @@ export function approachMap(city: MapData, traffic: Traffic) {
     unresolved,
     preview,
     limitAt,
+    // Set on real maps. Directed edges that only lead to a dead end or to
+    // the border of the map, which through traffic avoids.
+    deadEnds: undefined as Set<DirectedEdge> | undefined,
   };
+}
+
+export function findDeadEnds(graph: ReturnType<typeof buildRouting>) {
+  const dead = new Set<DirectedEdge>();
+  const before = new Map<DirectedEdge, DirectedEdge[]>();
+  const open = new Map<DirectedEdge, number>();
+  let queue: DirectedEdge[] = [];
+  for (const edge of graph.edges) {
+    const next = graph.successors(edge);
+    open.set(edge, next.length);
+    if (!next.length) queue.push(edge);
+    for (const n of next) {
+      if (!before.has(n)) before.set(n, []);
+      before.get(n)!.push(edge);
+    }
+  }
+  while (queue.length) {
+    const rest: DirectedEdge[] = [];
+    for (const edge of queue) {
+      dead.add(edge);
+      for (const b of before.get(edge) ?? []) {
+        open.set(b, open.get(b)! - 1);
+        if (!open.get(b)) rest.push(b);
+      }
+    }
+    queue = rest;
+  }
+  return dead;
 }

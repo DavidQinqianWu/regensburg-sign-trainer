@@ -31,3 +31,6 @@ export function local(p: Point, origin: Point, yaw: number) {
 export function mapPoint(q: LatLng): Point {
   return [(q.lng - 12.13) * 72945, (49.028 - q.lat) * 111195];
 }
+export function placeOf([x, z]: Point): LatLng {
+  return { lat: 49.028 - z / 111195, lng: 12.13 + x / 72945 };
+}

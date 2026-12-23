@@ -269,17 +269,17 @@ test("turning right on green checks C independently of the D mirror and E indica
     if (mode !== "late-signal") car.signal(1);
     const observedAt = car.time;
     function tap(...keys: string[]) {
-      for (const key of ["KeyD", "KeyC"]) {
+      for (const key of ["LookRight", "KeyC"]) {
         tick(new Set([...keys, key]));
         tick(new Set([...keys, key]));
       }
     }
     if (mode === "tap") tap();
     else if (mode !== "late") {
-      holdUntil(() => car.time >= observedAt + 0.4, "KeyD");
+      holdUntil(() => car.time >= observedAt + 0.4, "LookRight");
       holdUntil(
         () => car.time >= observedAt + 0.7,
-        mode === "no-shoulder" ? "KeyD" : "KeyC",
+        mode === "no-shoulder" ? "LookRight" : "KeyC",
       );
     }
     holdUntil(() => car.p[1] <= 7.5, "ArrowUp");
@@ -298,7 +298,8 @@ test("turning right on green checks C independently of the D mirror and E indica
       holdUntil(() => car.yaw >= Math.PI / 6, "ArrowRight");
       tap("ArrowRight");
     }
-    holdUntil(() => car.yaw >= Math.PI / 2 - 0.02, "ArrowRight");
+    // Release early: the wheel needs a moment to straighten.
+    holdUntil(() => car.yaw >= Math.PI / 2 - 0.08, "ArrowRight");
     holdUntil(() => car.p[0] >= 12, "ArrowUp");
     assert.ok(!car.finished && Math.abs(car.yaw - Math.PI / 2) < 0.02);
     assert.deepEqual(
@@ -400,7 +401,7 @@ test("a full lap catches each missed turn once and accepts the same route with o
     function prepare(side: number) {
       if (!observe) return;
       car.signal(side);
-      for (const key of ["KeyS", side > 0 ? "KeyC" : "KeyZ"]) {
+      for (const key of ["LookRear", side > 0 ? "KeyC" : "KeyZ"]) {
         exam.step(new Set([key]), sim, "");
         car.time += 0.25;
       }

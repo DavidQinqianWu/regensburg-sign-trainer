@@ -1,12 +1,12 @@
-import { approachMap, shapes } from "#core/algorithms/roads/approaches.ts";
+import { shapes } from "#core/algorithms/roads/approaches.ts";
 import { laneWidth, roadWidth } from "#core/algorithms/roads/lanes.ts";
 import {
   distance,
   local,
   mapPoint,
   move,
+  placeOf,
 } from "#core/algorithms/roads/geometry.ts";
-import { roadNetwork } from "#core/algorithms/roads/network.ts";
 import type { Point } from "#core/data/roads.ts";
 import { createScene } from "../../rendering/scene.ts";
 import {
@@ -16,8 +16,11 @@ import {
 } from "#core/algorithms/driving/drivingSession.ts";
 import { CAR_LENGTH } from "#core/config.ts";
 import { signLabel } from "#core/data/signs.ts";
-import { practiceMap } from "#core/practice/practiceMap.ts";
-import { approachControl, places, streetStart } from "#core/practice/cityStreets.ts";
+import { loadRegensburg, loadLandscape, loadSurroundings } from "#core/regensburg/city.ts";
+import { placeLabel, places, placeStart } from "#core/regensburg/places.ts";
+import { nextControl, roadGuide } from "#core/regensburg/guide.ts";
+import { landmarkGuide } from "#core/regensburg/landmarkGuide.ts";
+import { createWayfinder } from "#core/regensburg/wayfinder.ts";
 import {
   nextSeed,
   practiceClock,
@@ -30,14 +33,12 @@ import {
   createSignalCycle,
   signalStatus,
 } from "#core/algorithms/traffic/signalCycle.ts";
-import { practiceGuide } from "#core/practice/practiceGuide.ts";
 import { createTrafficSimulation } from "#core/algorithms/traffic/trafficSimulation.ts";
 import {
   createExaminer,
   speedWarning,
   visibleErrors,
   driverLook,
-  views,
   type Frame,
   type Examiner,
 } from "#core/algorithms/assessment/examiner.ts";
@@ -49,33 +50,47 @@ import {
 } from "./driveOptions.ts";
 import { mouseLook } from "./mouseLook.ts";
 import { observationCue } from "#core/algorithms/assessment/observation.ts";
+import { createNamePlan } from "#core/regensburg/nameSigns.ts";
+import type { PlacedSign } from "#core/regensburg/signPlan.ts";
+import { driveKeyboard } from "./keyboard.ts";
+import { lookGuide } from "./lookGuide.ts";
 import { showReport } from "./report.ts";
 
 const el = (id: string) => document.getElementById(id)!;
 const params = new URLSearchParams(location.search);
 const options = driveOptions(params);
-const { city, traffic, version, start: defaultStart } = practiceMap();
-const net = roadNetwork(city),
-  model = approachMap(city, traffic);
-const { junctions, preview, limitAt } = model;
-const controls = buildControlGroups(model, traffic);
-const place =
-  places.find((p) => p.id === params.get("street")) ??
-  places.find((p) => p.id === "central")!;
-const street = place.id;
-const restored = readRun(params, version);
+const [map, surroundings, landscape] = await Promise.all([
+  loadRegensburg(),
+  loadSurroundings(),
+  loadLandscape(),
+]);
+const { city, traffic, version, net, model } = map;
+const { junctions, preview } = model;
+const controls = buildControlGroups(model, traffic, true);
+const known = (id: string) => placeStart(net, id) !== undefined;
+const requested = params.get("street");
+const street = requested && known(requested) ? requested : places[0]!.id;
+const restored = readRun(params, version, known);
 const run = restored ?? { street, density: options.density, seed: nextSeed() };
-const start = streetStart(net, street) ?? defaultStart;
-const firstSignal = net.controls.find(
-  (c) => c.road.id === defaultStart.way && !c.stop && !c.giveWay,
-)!;
-const activeCycle = createSignalCycle(controls, signalSeed, {
-  ...firstSignal,
-  rotation: "equal",
-});
-const scene = await createScene(el("world") as HTMLCanvasElement, net, traffic);
-const guide = practiceGuide(net, street);
+const start = placeStart(net, street)!;
+const label = (id: string) => (known(id) ? placeLabel(net, id) : "");
+const activeCycle = createSignalCycle(controls, signalSeed, undefined, true);
+const names = surroundings && createNamePlan(map, surroundings);
+const scene = await createScene(
+  el("world") as HTMLCanvasElement,
+  map,
+  activeCycle,
+  surroundings,
+  names,
+  landscape,
+);
+const guide = roadGuide(model);
+const journey = places.find((p) => p.id === street)?.journey;
+const wayfinder = journey && createWayfinder(map, journey);
+const landmarkAhead = surroundings && landmarkGuide(surroundings);
 const keys = new Set<string>();
+const keyboard = driveKeyboard();
+const showLookGuide = lookGuide(el("look-guide"));
 const radar = (el("radar") as HTMLCanvasElement).getContext("2d")!;
 const byRoad = new Map(city.roads.map((r) => [r.id, r]));
 let session: DrivingSession,
@@ -93,6 +108,11 @@ const mouse = mouseLook(
   () => !paused && !replay,
   installSensitivity(),
 );
+const origins: Record<PlacedSign["origin"], string> = {
+  photo: "来源：街景照片识别",
+  osm: "来源：地图上标注",
+  inferred: "来源：AI 按交通法推理，现场可能不同",
+};
 let photo: (typeof scene.signs)[number] | undefined;
 function showPhoto(q: typeof photo) {
   photo = q;
@@ -102,6 +122,16 @@ function showPhoto(q: typeof photo) {
     const face = scene.faces.get(code);
     if (face) panel.append(face);
   }
+}
+// StVO § 20: pass a standing bus with care, and let it leave its stop.
+function busNotice() {
+  for (const a of sim.actors) {
+    if (!a.atStop || Math.cos(a.yaw - session.yaw) < 0.7) continue;
+    const { ahead, right } = local(a.p, session.p, session.yaw);
+    if (ahead < 4 || ahead > 45 || Math.abs(right) > 6) continue;
+    return a.indicator < 0 ? "公交车打左灯，准备离站：减速，让它先走。" : "公交车正在停站：慢慢靠近，超过时留足横向距离，留意下车的人。";
+  }
+  return "";
 }
 function instruction() {
   if (session.currentEdge !== previewEdge) {
@@ -116,7 +146,9 @@ function instruction() {
         Math.max(0, Math.round(metres)) +
         " m · " +
         shapes[nextJunction.junction.kind]
-      : "路口内";
+      : previewEdge
+        ? "前方没有路口"
+        : "路口内";
 }
 
 function runLink(query: URLSearchParams) {
@@ -141,11 +173,16 @@ function reset(shuffle = false) {
   examiner = createExaminer(session, controls, activeCycle, {
     scoreSpeed: true,
     mouseLook: () => mouse.look,
-    limitAt,
+    limitAt: map.scoredLimit,
   });
-  sim = createTrafficSimulation(model, controls, activeCycle, run);
+  sim = createTrafficSimulation(model, controls, activeCycle, {
+    ...run,
+    open: { height: net.height, paved: net.paved, stops: names?.busStops },
+  });
+  scene.relocate();
   paused = hint = finished = false;
   keys.clear();
+  keyboard.clear();
   el("overlay").hidden = true;
   el("report").replaceChildren();
   el("playback").hidden = true;
@@ -170,16 +207,17 @@ function pause() {
   paused = true;
   mouse.stop();
   keys.clear();
+  keyboard.clear();
 
   el("pause").textContent = "▷";
   el("overlay").hidden = false;
   el("report").hidden = el("review").hidden = true;
   el("headline").parentElement!.classList.remove("error");
   el("headline").textContent = "已暂停";
-  showRunControls(run, version, runLink);
+  showRunControls(run, version, runLink, label);
   el("summary").textContent = session.currentRoad.name || "连接道路";
   el("reason").textContent =
-    "方向键驾驶，空格刹车，Q / E 打灯。单击路面后移动鼠标，先看外后视镜，再继续转头过肩看。单击回正，Esc 退出。V 切换视角。";
+    "W / A / S / D 驾驶，空格刹车，Q / E 打灯。单击路面后移动鼠标，先看外后视镜，再继续转头过肩看。单击回正，Esc 退出。V 切换视角。";
   el("advice").textContent =
     "同题重练会从原起点恢复信号和车流。观察记录只反映模拟动作。";
   el("continue").hidden = false;
@@ -191,11 +229,12 @@ function finish() {
   examiner.step(keys, sim, instruction(), true, true);
   mouse.stop();
   keys.clear();
+  keyboard.clear();
   el("overlay").hidden = false;
   el("pause").textContent = "▷";
   showReport(examiner, version, beginReplay);
   el("continue").hidden = true;
-  showRunControls(run, version, runLink);
+  showRunControls(run, version, runLink, label);
   el("headline").parentElement!.scrollTop = 0;
 }
 const seek = el("seek") as HTMLInputElement;
@@ -273,6 +312,16 @@ el("shuffle").onclick = () => reset(true);
 el("pause").onclick = pause;
 el("end").onclick = finish;
 el("continue").onclick = pause;
+// The real street at this very spot, to compare by eye.
+el("photo").onclick = () => {
+  const { lat, lng } = placeOf(session.p);
+  const heading = Math.round(((session.yaw * 180) / Math.PI + 360) % 360);
+  window.open(
+    `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lng.toFixed(6)}&heading=${heading}`,
+    "_blank",
+    "noopener",
+  );
+};
 el("hint").onclick = () => {
   hint = !hint;
 };
@@ -283,6 +332,7 @@ installOptions(
     paused = true;
     mouse.stop();
     keys.clear();
+    keyboard.clear();
     return true;
   },
   () => {
@@ -343,9 +393,13 @@ window.onkeydown = (e) => {
     if (e.code === "Escape") exitReplay();
     return;
   }
-  if (e.code.startsWith("Arrow") || e.code === "Space" || views[e.code]) {
+  const control = keyboard.control(e.code);
+  if (control) {
     e.preventDefault();
-    if (!e.repeat) key(e.code, true);
+    if (!e.repeat && !paused) {
+      keyboard.press(e.code);
+      key(control, true);
+    }
     return;
   }
   if (e.repeat) return;
@@ -374,11 +428,16 @@ window.onkeydown = (e) => {
   }
 };
 window.onkeyup = (e) => {
-  if (keys.has(e.code)) key(e.code, false);
+  // Q and E are recorded as held keys but are not driving controls.
+  const control = keyboard.control(e.code)
+    ? keyboard.release(e.code)
+    : e.code;
+  if (control && keys.has(control)) key(control, false);
 };
 window.onblur = () => {
   mouse.stop();
   keys.clear();
+  keyboard.clear();
   if (
     !paused &&
     (session.speed !== 0 || session.pose(drivingInput(keys)).travel !== 0)
@@ -389,23 +448,29 @@ window.onblur = () => {
     el("play").textContent = "继续";
   }
 };
-function drawMap(p: Point, yaw: number, path: Point[]) {
+const minorRoad = new Set(["service", "track", "living_street"]);
+function drawMap(p: Point, yaw: number, path: Point[], pace: number) {
+  // Look further ahead at speed.
+  const zoom = 2 / (1 + Math.max(0, pace - 9) / 14);
+  const reach = 285 / zoom;
   radar.fillStyle = "#23364a";
   radar.fillRect(0, 0, 360, 360);
   radar.save();
   radar.translate(180, 222);
   radar.rotate(-yaw);
-  radar.scale(2, 2);
+  radar.scale(zoom, zoom);
   radar.translate(-p[0], -p[1]);
   radar.lineCap = "round";
-  for (const s of net.segments) {
-    if (
-      Math.abs(s.a[0] - p[0]) > 150 + s.length ||
-      Math.abs(s.a[1] - p[1]) > 150 + s.length
-    )
-      continue;
-    radar.strokeStyle = "#708298";
-    radar.lineWidth = roadWidth(s.road);
+  const drawn = new Set<(typeof net.segments)[number]>();
+  for (let x = -reach; x < reach + 100; x += 100)
+    for (let z = -reach; z < reach + 100; z += 100)
+      for (const s of net.nearby([p[0] + x, p[1] + z])) drawn.add(s);
+  const layers = [...drawn].sort(
+    (a, b) => Number(!!a.road.trafficSource) - Number(!!b.road.trafficSource),
+  );
+  for (const s of layers) {
+    radar.strokeStyle = minorRoad.has(s.road.kind ?? "") ? "#4d6075" : "#8294a8";
+    radar.lineWidth = Math.max(3 / zoom, roadWidth(s.road));
     radar.beginPath();
     radar.moveTo(...s.a);
     radar.lineTo(...s.b);
@@ -414,7 +479,7 @@ function drawMap(p: Point, yaw: number, path: Point[]) {
 
   if (path.length) {
     radar.strokeStyle = "#59ffc5";
-    radar.lineWidth = 2.4;
+    radar.lineWidth = 5 / zoom;
     radar.lineJoin = "round";
     radar.beginPath();
     for (const point of path) radar.lineTo(...point);
@@ -447,7 +512,7 @@ function display(frame?: Frame) {
   const blink = time % 0.8 < 0.42;
 
   const front = move(p, yaw, CAR_LENGTH / 2);
-  const signal = approachControl(net, p, front, yaw);
+  const signal = nextControl(net, p, front, yaw, frame ? undefined : currentEdge);
   const position = signal && local(front, signal.point, signal.yaw);
   const practiceLine = position && -position.ahead;
   const lane =
@@ -472,15 +537,14 @@ function display(frame?: Frame) {
   else delete caption.dataset.phase;
   const phase = status && ["红灯", "黄灯", "绿灯", "红黄灯"][status.phase];
   const label = status
-    ? (signal?.lanes === 2 ? (lane === 0 ? "左转" : "直行 / 右转") : "信号灯") +
-      " · " +
+    ? "信号灯 · " +
       phase +
       (status.remaining ? " " + status.remaining + " 秒" : "")
     : signal?.stop
       ? "STOP · 停车让行"
       : signal?.giveWay
         ? "减速让行"
-        : "模拟路网";
+        : "前方无信号灯或让行标志";
   if (caption.textContent !== label) caption.textContent = label;
   scene.render(
     frame ?? session.pose(drivingInput(keys)),
@@ -489,7 +553,6 @@ function display(frame?: Frame) {
     time,
     view,
     frame?.actors ?? sim.actors,
-    activeCycle,
     driverView,
     !!frame,
     gaze,
@@ -503,6 +566,9 @@ function display(frame?: Frame) {
     options.feedback || !!frame,
   );
   if (look.textContent !== observation) look.textContent = observation;
+  showLookGuide(
+    frame || !options.feedback || finished ? undefined : examiner.lookGuide,
+  );
   if (hint && !frame) {
     const q = scene.signs
       .filter((q) => {
@@ -525,14 +591,24 @@ function display(frame?: Frame) {
   }
   el("instruction").textContent = frame?.instruction ?? instruction();
 
-  const route = guide(p, yaw, currentRoad);
+  const pace = Math.abs(speed);
+  const reach = 90 + pace * 8;
+  const way = frame ? undefined : wayfinder?.guide(p, currentEdge, reach);
+  const route = way ?? guide(p, frame ? undefined : currentEdge, reach);
+  showLimit(frame ? undefined : currentEdge);
   const turn = signal?.turn?.[lane ?? -1];
-  el("direction").textContent =
+  const forced =
     turn === "left"
-      ? "当前车道仅可左转"
+      ? "当前车道只能左转"
       : turn === "right"
-        ? "当前车道仅可右转"
-        : route.direction;
+        ? "当前车道只能右转"
+        : "";
+  // The way matters more than the lane, unless the lane leads elsewhere.
+  el("direction").textContent =
+    forced && way?.turn !== turn
+      ? forced + (way?.turn ? "，" + route.direction : "")
+      : route.direction;
+  showWhereabouts(frame ? undefined : p, yaw, way);
   el("distance").textContent =
     practiceLine !== undefined
       ? "车头距线 " +
@@ -556,7 +632,10 @@ function display(frame?: Frame) {
   const sign = photo?.code
     ? (photo.code === "merge-right"
         ? "左侧车道即将结束，留意右侧合流"
-        : (photo.stack ?? [photo.code]).map(signLabel).join(" · ")) + "。"
+        : (photo.stack ?? [photo.code]).map(signLabel).join(" · ")) +
+      "。" +
+      origins[(photo as PlacedSign).origin] +
+      "。"
     : "";
   const errors = visibleErrors(
     examiner.findings,
@@ -569,17 +648,47 @@ function display(frame?: Frame) {
     ? "请在停止线前完全停稳。"
     : turn === "left" || turn === "right"
       ? ""
-      : "小地图绿线为建议路线，可自由转向。";
+      : "小地图绿线沿主路延伸，可自由转向。";
   const warnings = errors.map((e) => e.message);
   if (overLimit !== undefined) warnings.push(speedWarning(speed, overLimit));
-  const notice = warnings.join("\n") || (hint && !frame ? sign + cue : "");
+  const notice = warnings.join("\n") || (!frame && busNotice()) || (hint && !frame ? sign + cue : "");
   if (el("notice").textContent !== notice) el("notice").textContent = notice;
   el("notice").classList.toggle("error", !!warnings.length);
   el("focus-sign").hidden = !hint || !!frame || view !== "chase";
   buttons.forEach((b) =>
     b.classList.toggle("down", pressed.has(b.dataset.key!)),
   );
-  drawMap(p, yaw, turn === "left" || turn === "right" ? [] : route.path);
+  drawMap(p, yaw, route.path, pace);
+}
+// What helps to know the place: the next bus stop of the journey, the next
+// well-known building, and how far it still is.
+const sides = { left: "左前方", right: "右前方" };
+const rounded = (m: number) => (m >= 950 ? (m / 1000).toFixed(1) + " km" : Math.max(10, Math.round(m / 10) * 10) + " m");
+function showWhereabouts(p: Point | undefined, yaw: number, way: ReturnType<NonNullable<typeof wayfinder>["guide"]>) {
+  const lines: string[] = [];
+  const landmark = p && landmarkAhead?.(p, yaw);
+  if (landmark) lines.push(sides[landmark.side] + " " + rounded(landmark.metres) + "：" + landmark.name);
+  if (way?.stop && way.stop.name !== journey?.goal) lines.push("下一站 " + way.stop.name + " · " + rounded(way.stop.metres));
+  if (way && journey) lines.push("离 " + journey.goal + " 还有 " + rounded(way.left));
+  const text = lines.join("\n");
+  if (el("whereabouts").textContent !== text) el("whereabouts").textContent = text;
+}
+// The limit in force. A dashed ring marks one that is inferred from the kind
+// of road, not read from the map.
+let shownLimit = "";
+function showLimit(edge: DrivingSession["currentEdge"]) {
+  if (!edge) return;
+  const rule = map.ruleAt(edge);
+  const next = (rule?.limit ?? "–") + ":" + (rule?.source ?? "");
+  if (next === shownLimit) return;
+  shownLimit = next;
+  const badge = el("limit");
+  badge.textContent = rule?.limit ? String(rule.limit) : "–";
+  badge.classList.toggle("guessed", rule?.source !== "osm");
+  badge.classList.toggle("free", !rule?.limit);
+  badge.title = rule?.limit
+    ? "当前限速 " + rule.limit + (rule.source === "osm" ? "（地图数据）" : "（按道路类型推理）")
+    : "没有数字限速";
 }
 let last = performance.now();
 function frame(now: number) {
@@ -591,7 +700,7 @@ function frame(now: number) {
       session.advance(step, drivingInput(keys));
       sim.step(step, session);
       examiner.step(keys, sim, instruction());
-      if (session.finished || examiner.collision) {
+      if (session.finished) {
         display();
         finish();
       }

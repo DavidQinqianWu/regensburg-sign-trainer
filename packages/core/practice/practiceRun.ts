@@ -1,5 +1,3 @@
-import { places } from "./cityStreets.ts";
-
 // Only starting conditions belong to a saved exercise. Motion and decisions
 // are simulated afresh. A course revision also pins its signal plan.
 export const signalSeed = 0;
@@ -29,6 +27,7 @@ export function runParams(run: PracticeRun, version: string) {
 export function readRun(
   params: URLSearchParams,
   version: string,
+  known: (street: string) => boolean,
 ): PracticeRun | undefined {
   const street = params.get("street");
   const token = params.get("run");
@@ -36,7 +35,7 @@ export function readRun(
   const expected = prefix(version);
   if (
     !street ||
-    !places.some((p) => p.id === street) ||
+    !known(street) ||
     !token?.startsWith(expected) ||
     !density ||
     !/^[0-3]$/.test(density)

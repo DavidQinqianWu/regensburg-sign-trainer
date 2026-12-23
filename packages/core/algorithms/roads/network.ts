@@ -2,11 +2,16 @@ import { roadWidth, lanesFor, segmentWidth } from "./lanes.ts";
 import { bearing, clamp, distance, local, move } from "./geometry.ts";
 import type { Road, Point, MapData } from "../../data/roads.ts";
 
-export function roadNetwork(data: MapData) {
+// A map with surveyed bridges passes its own surface. Without one, the roads
+// simply follow the terrain grid.
+export function roadNetwork(
+  data: MapData,
+  surface?: (p: Point, road?: Road) => number,
+) {
   const { roads, heights } = data;
   // Terrarium zoom 13, sample centres relative to (49.028 N, 12.13 E).
   const spacing = data.heightSpacing ?? 12.51573;
-  function height([x, z]: Point) {
+  function terrain([x, z]: Point) {
     const u = clamp(
         (data.origin?.[0] ?? 111.87156) + x / spacing,
         0,
@@ -26,8 +31,11 @@ export function roadNetwork(data: MapData) {
   }
   // Rise per metre, sampled along the travel direction. Terrain is shared
   // with the road mesh. There are no surveyed deck or tunnel heights.
-  function grade(p: Point, yaw: number) {
-    return (height(move(p, yaw, 2)) - height(move(p, yaw, -2))) / 4;
+  const height: (p: Point, road?: Road) => number = surface ?? terrain;
+  function grade(p: Point, yaw: number, road?: Road) {
+    return (
+      (height(move(p, yaw, 2), road) - height(move(p, yaw, -2), road)) / 4
+    );
   }
   const segments = roads.flatMap((road) =>
     road.points.slice(1).map((b, i) => {
@@ -106,7 +114,7 @@ export function roadNetwork(data: MapData) {
   }
   const controls = roads.flatMap((road) =>
     (road.controls ?? []).map(
-      ({ index, reverse, stop, yield: giveWay, node }) => {
+      ({ index, reverse, stop, yield: giveWay, node, implicit }) => {
         const point = road.points[index]!;
         const start = road.points[index + (reverse ? 1 : -1)];
         const yaw = start
@@ -120,6 +128,7 @@ export function roadNetwork(data: MapData) {
           stop,
           giveWay,
           node,
+          implicit,
           lanes,
           turn: reverse ? road.back : road.turn,
           edge: roadWidth(road) / 2,
@@ -168,5 +177,8 @@ export function roadNetwork(data: MapData) {
     paths: data.paths ?? [],
   };
 }
-export type Network = ReturnType<typeof roadNetwork>;
+export type Network = ReturnType<typeof roadNetwork> & {
+  // Asphalt beyond the nominal road width, on maps that model it.
+  paved?: (p: Point, road?: Road) => boolean;
+};
 export type Control = Network["controls"][number];

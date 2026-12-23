@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DrivingSession } from "#core/algorithms/driving/drivingSession.ts";
+import { DrivingSession, sharpestCurvature } from "#core/algorithms/driving/drivingSession.ts";
 import { buildLessons } from "#core/algorithms/driving/lessons.ts";
 import { local, move } from "#core/algorithms/roads/geometry.ts";
 import { roadNetwork } from "#core/algorithms/roads/network.ts";
@@ -12,6 +12,7 @@ import roads from "../fixtures/driving-roads.json" with { type: "json" };
 
 const net = roadNetwork({ roads: roads as Road[], heights: [] });
 const lessons = buildLessons(net);
+const openGround = { ...net, paved: () => true };
 const idle = { up: false, down: false, brake: false, steering: 0 };
 const forward = { ...idle, up: true };
 
@@ -128,7 +129,7 @@ test("all eight exercises start on their recorded approaches with the original i
   ]);
 });
 
-test("a short steering tap turns mostly while pressed and stays small at city speed", () => {
+test("a short steering tap stays small at any speed and builds up while pressed", () => {
   const degree = Math.PI / 180;
   for (const steering of [-1, 1]) {
     const s = new DrivingSession(net, lessons[0]!, true);
@@ -138,23 +139,70 @@ test("a short steering tap turns mostly while pressed and stays small at city sp
     const pressed = steering * (s.yaw - start);
     drive(s, 12);
     const total = steering * (s.yaw - start);
-    assert.ok(pressed > degree && pressed > total / 2);
-    assert.ok(total >= pressed && total < 3 * degree);
+    assert.ok(pressed > 0.1 * degree);
+    assert.ok(total >= pressed && total < 1.2 * degree);
     assert.ok(!s.finished);
   }
 });
 
-test("counter-steering changes direction within two ticks and releasing adds little rotation", () => {
+// Movement alone, away from kerbs: the session would end on leaving the road.
+function steer(kmh: number, seconds: number, until: number) {
+  const s = new DrivingSession(openGround, undefined, true);
+  s.speed = kmh / 3.6;
+  const { p, yaw, speed } = s;
+  for (let i = 0; i < Math.round(until * 60); i++) {
+    s.speed = speed;
+    s.advance(1 / 60, { ...idle, steering: i < Math.round(seconds * 60) ? -1 : 0 });
+  }
+  return { across: -local(s.p, p, yaw).right, turned: ((yaw - s.yaw) * 180) / Math.PI };
+}
+
+test("a tap only nudges the car and holding the key builds up a curve", () => {
+  // Speed, then the limits for a 0.15 s tap one second later and for a
+  // key held for one second: metres across and degrees turned.
+  for (const [kmh, tapAcross, tapTurned, holdAcross, holdTurned] of [
+    [10, 0.3, 4, [0.4, 0.9], [18, 30]],
+    [30, 0.5, 3.5, [1, 1.9], [17, 30]],
+    [50, 0.5, 2.2, [1, 1.9], [10, 18]],
+    [100, 0.5, 1.2, [1, 1.9], [5, 9]],
+  ] as const) {
+    const tap = steer(kmh, 0.15, 1);
+    const hold = steer(kmh, 1, 1);
+    const name = `${kmh} km/h ` + JSON.stringify({ tap, hold });
+    assert.ok(tap.across > 0.05 && tap.across < tapAcross, name);
+    assert.ok(tap.turned > 0.2 && tap.turned < tapTurned, name);
+    assert.ok(hold.across > holdAcross[0] && hold.across < holdAcross[1], name);
+    assert.ok(hold.turned > holdTurned[0] && hold.turned < holdTurned[1], name);
+  }
+});
+
+test("releasing the key straightens the wheel within half a second", () => {
+  for (const kmh of [10, 30, 50, 100]) {
+    const after = steer(kmh, 0.5, 1).turned;
+    assert.ok(Math.abs(steer(kmh, 0.5, 1.5).turned - after) < 0.1);
+  }
+});
+
+test("the curve a car can hold widens with speed", () => {
+  assert.equal(sharpestCurvature(0), sharpestCurvature(15 / 3.6));
+  for (const kmh of [30, 50, 100]) {
+    const speed = kmh / 3.6;
+    const sideways = speed ** 2 * sharpestCurvature(speed);
+    assert.ok(sideways > 3 && sideways < 5);
+  }
+});
+
+test("counter-steering changes direction within a tenth of a second and releasing adds little rotation", () => {
   const s = new DrivingSession(net, lessons[0]!, true);
   s.speed = 30 / 3.6;
   const left = { ...idle, steering: -1 };
   drive(s, 18, { ...idle, steering: 1 });
-  drive(s, 2, left);
+  drive(s, 6, left);
   assert.ok(s.pose(left).curvature < 0);
-  drive(s, 16, left);
+  drive(s, 12, left);
   const release = s.yaw;
   drive(s, 12);
-  assert.ok(Math.abs(s.yaw - release) < (1.5 * Math.PI) / 180);
+  assert.ok(Math.abs(s.yaw - release) < (2.5 * Math.PI) / 180);
   assert.ok(!s.finished);
 });
 
@@ -215,7 +263,7 @@ for (const free of [false, true]) {
       // before reaching the heading of the exit lane.
       driveUntil(s, () => s.pose(idle).travel >= lesson.run + 8);
       driveUntil(s, () => s.yaw >= lesson.yaw - 0.09, {
-        ...forward,
+        ...idle,
         steering: 1,
       });
       driveUntil(

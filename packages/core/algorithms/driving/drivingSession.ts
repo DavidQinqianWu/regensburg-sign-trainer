@@ -1,6 +1,13 @@
-import { AREA, CAR_LENGTH } from "../../config.ts";
+import { insideMap, CAR_LENGTH } from "../../config.ts";
 import { cityCycleTrack } from "../../practice/cityPaths.ts";
-import { laneWidth, lanesFor, roadWidth } from "../roads/lanes.ts";
+import {
+  carLanes,
+  laneWidth,
+  lanesFor,
+  refugeShift,
+  roadWidth,
+} from "../roads/lanes.ts";
+import { roadLayer } from "../roads/roadVisibility.ts";
 import type { DirectedEdge } from "../roads/routing.ts";
 import {
   bearing,
@@ -37,6 +44,17 @@ export const topSpeed = 180 / 3.6;
 export const driveAcceleration = (speed: number) =>
   1.8 / (1 + (speed / 26) ** 2);
 
+// Full lock gives the tightest circle only at walking pace. Above that the
+// sideways force limits the curve, as it does for a real driver.
+const tightestRadius = 5.2;
+const sidewaysLimit = 4.5;
+export const sharpestCurvature = (speed: number) =>
+  Math.min(1 / tightestRadius, sidewaysLimit / Math.max(1, speed ** 2));
+// How fast the wheel follows a held key, and how fast it straightens or
+// changes sides, per second.
+const turnInRate = 5;
+const unwindRate = 9;
+
 // One session per restart. The caller supplies simulation time and controls.
 export class DrivingSession {
   readonly net: Network;
@@ -57,7 +75,7 @@ export class DrivingSession {
 
   private steer = 0;
   private assistAfter = 0;
-  private travel = 0;
+  travel = 0;
   private reverseLock = false;
   private judge = new TurnJudge();
   private readonly junctions?: Junctions;
@@ -105,12 +123,15 @@ export class DrivingSession {
     this.approach = undefined;
     this.junctionEntry = undefined;
     this.yaw = segment.yaw + (reverse ? Math.PI : 0);
+    const { a, yaw, length, road } = segment;
+    const along = clamp(at, 0, length);
     this.p = move(
-      segment.a,
-      segment.yaw,
-      clamp(at, 0, segment.length),
+      a,
+      yaw,
+      along,
       (reverse ? -1 : 1) *
-        (lanesFor(segment.road, reverse).at(-1)?.offset ?? 0),
+        ((carLanes(road, reverse).at(-1)?.offset ?? 0) +
+          refugeShift(road, move(a, yaw, along))),
     );
   }
 
@@ -151,9 +172,10 @@ export class DrivingSession {
   }
 
   private get curvature() {
-    return this.steer / Math.max(5.2, Math.abs(this.speed) * 0.95);
+    return this.steer * sharpestCurvature(this.speed);
   }
 
+  // The curvature that leads back to the middle of the lane.
   private laneAssist() {
     const edge = this.currentEdge;
     if (
@@ -181,7 +203,8 @@ export class DrivingSession {
     const yaw = bearing(from, to);
     const heading = delta(yaw, this.yaw);
     if (Math.abs(heading) > 0.12) return 0;
-    const { right } = local(this.p, from, yaw);
+    const { ahead, right: offset } = local(this.p, from, yaw);
+    const right = offset - refugeShift(road, move(from, yaw, ahead));
     const lane = lanesFor(road, reverse).find(
       (l) => Math.abs(l.offset - right) < l.width / 3,
     );
@@ -193,7 +216,8 @@ export class DrivingSession {
       -0.05,
       0.05,
     );
-    return clamp(3 * (heading + aim), -0.12, 0.12);
+    const correction = clamp(3 * (heading + aim), -0.12, 0.12);
+    return correction / Math.max(tightestRadius, this.speed * 0.95);
   }
 
   // Capture absolute wheel travel so replay can jump to any frame without
@@ -221,10 +245,11 @@ export class DrivingSession {
     } else this.speed = Math.max(-4, this.speed - dt * 2.7);
     // Let the wheel unwind before helping, including between quick taps.
     if (input.steering) this.assistAfter = this.time + dt + 0.15;
-    const turn = input.steering || this.laneAssist();
+    const turn =
+      input.steering || this.laneAssist() / sharpestCurvature(this.speed);
     this.time += dt;
-    // Ease into a turn for small corrections, then unwind faster on release.
-    const response = turn === 0 ? 30 : 20;
+    const turningIn = input.steering * this.steer >= 0 && input.steering !== 0;
+    const response = turningIn ? turnInRate : unwindRate;
     this.steer += (turn - this.steer) * Math.min(1, dt * response);
     const metres = this.speed * dt;
     this.travel += metres;
@@ -236,19 +261,23 @@ export class DrivingSession {
     if (this.finished) return;
     this.drive(dt, input);
     const dist = this.lesson ? distance(this.p, this.lesson.control.point) : 0;
-    const roadAtCar = this.net.nearest(
+    let roadAtCar = this.net.nearest(
       this.p,
       this.free ? this.currentRoad : undefined,
       this.lesson ? undefined : this.yaw,
     );
+    if (this.free && roadAtCar.gap > 2) {
+      // On a wide junction the next road can begin far from the shared node.
+      // Take the road under the car, unless it belongs to a bridge above.
+      const under = this.net.nearest(this.p, undefined, this.yaw);
+      if (under.way && under.gap <= 0.45 && roadLayer(under.way) === roadLayer(this.currentRoad)) roadAtCar = under;
+    }
     if (roadAtCar.way) this.currentRoad = roadAtCar.way;
     if (
-      roadAtCar.gap > 0.45 ||
+      (roadAtCar.gap > 0.45 &&
+        !this.net.paved?.(this.p, roadAtCar.way ?? this.currentRoad)) ||
       (!this.free && this.lesson && dist > this.lesson.run + 16) ||
-      this.p[0] < (AREA.west - 12.13) * 72945 ||
-      this.p[0] > (AREA.east - 12.13) * 72945 ||
-      this.p[1] < (49.028 - AREA.north) * 111195 ||
-      this.p[1] > (49.028 - AREA.south) * 111195
+      !insideMap(49.028 - this.p[1] / 111195, 12.13 + this.p[0] / 72945)
     ) {
       const track =
         this.free && this.speed > 0 && cityCycleTrack(this.net.roads);

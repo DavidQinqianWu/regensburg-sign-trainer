@@ -26,7 +26,7 @@ function depart(side: -1 | 1, signal: boolean) {
     const distance = lane - session.p[1];
     if (signal && distance < 13 && distance > 7) {
       if (!session.indicator) session.signal(side);
-      keys.add(distance > 10 ? "KeyS" : side === 1 ? "KeyC" : "KeyZ");
+      keys.add(distance > 10 ? "LookRear" : side === 1 ? "KeyC" : "KeyZ");
     }
     if (distance < 5.45 && side * (session.yaw - Math.PI) < Math.PI / 2 - 0.063)
       keys.add(side === 1 ? "ArrowRight" : "ArrowLeft");

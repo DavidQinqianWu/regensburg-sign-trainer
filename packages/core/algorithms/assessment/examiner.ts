@@ -7,7 +7,13 @@ import {
   type VehiclePose,
 } from "../driving/drivingSession.ts";
 import type { DirectedEdge } from "../roads/routing.ts";
-import { lanesFor, laneWidth, roadWidth, laneShift } from "../roads/lanes.ts";
+import {
+  lanesFor,
+  laneWidth,
+  roadWidth,
+  laneShift,
+  taperShift,
+} from "../roads/lanes.ts";
 import { bearing, delta, distance, local, move } from "../roads/geometry.ts";
 import type { Point } from "../../data/roads.ts";
 import type { Scenario } from "../driving/scenario.ts";
@@ -16,19 +22,18 @@ import type {
   Actor,
   createTrafficSimulation,
 } from "../traffic/trafficSimulation.ts";
-import type { TrafficKind } from "../traffic/trafficFootprint.ts";
 import type { TimingFrame } from "./timing.ts";
 import { priorityRule, signedLimit } from "../roads/roadRules.ts";
 import { createOneWayCheck } from "./oneWayCheck.ts";
 import { createLaneDiscipline } from "./laneDiscipline.ts";
 import { mouseView, type Look } from "../driving/look.ts";
-import { checkObservation } from "./observation.ts";
+import { checkObservation, observed } from "./observation.ts";
 
 export type View = TimingFrame["view"];
 export const views: Record<string, View> = {
-  KeyA: "leftMirror",
-  KeyS: "rear",
-  KeyD: "rightMirror",
+  LookLeft: "leftMirror",
+  LookRear: "rear",
+  LookRight: "rightMirror",
   KeyZ: "leftShoulder",
   KeyC: "rightShoulder",
 };
@@ -52,16 +57,6 @@ export type Finding = {
   basis: string;
   kind: "error" | "skip" | "info";
   speedLimit?: number;
-  collision?: { actor: number; speedKmh: number };
-};
-
-const trafficNames: Record<TrafficKind, string> = {
-  bus: "公交车",
-  car: "小汽车",
-  truck: "卡车",
-  schoolBus: "校车",
-  pedestrian: "行人",
-  bicycle: "骑行者",
 };
 
 // Practice feedback uses the dashboard reading. Posted limits stay unchanged.
@@ -92,8 +87,8 @@ export function visibleErrors(
       e.speedLimit === undefined &&
       start <= time &&
       time - start < 3 &&
-      (e.collision !== undefined ||
-        ((feedback || replay) && e.kind === "error"))
+      (feedback || replay) &&
+      e.kind === "error"
     );
   });
 }
@@ -121,7 +116,8 @@ function position(edge: DirectedEdge, p: Point) {
   const end = edge.road.points[edge.i + Number(!edge.reverse)]!;
   const yaw = bearing(origin, end);
   const { right: offset, ahead } = local(p, origin, yaw);
-  const shift = laneShift(edge, ahead / (distance(origin, end) || 1));
+  const progress = ahead / (distance(origin, end) || 1);
+  const shift = laneShift(edge, progress);
   const right = offset - shift;
   const lanes = lanesFor(edge.road, edge.reverse);
   // The outside lanes retain their width. The narrowing takes space
@@ -130,7 +126,7 @@ function position(edge: DirectedEdge, p: Point) {
     right -
     roadWidth(edge.road) / 2 +
     lanes.length * laneWidth(edge.road) +
-    (edge.reverse ? 0 : 2 * shift);
+    (edge.reverse ? 0 : 2 * taperShift(edge, progress));
   const lane =
     median < 0
       ? undefined
@@ -148,6 +144,9 @@ export function createExaminer(
   const findings: Finding[] = [],
     frames: Frame[] = [];
   let firstUnusedFrame = 0;
+  // The turn this signal announced has been judged.
+  let signalUsed = false;
+  let lastTurnPlace: { label: string; travel: number; yaw: number } | undefined;
   const checkOneWay = createOneWayCheck(session.net);
   const discipline =
     session.free &&
@@ -170,11 +169,11 @@ export function createExaminer(
     lastChange = -Infinity;
   let previousFront: Point | undefined, stoppedAt: number | undefined;
   let crossedNode: number | undefined;
+  let busRun: { from: number; told: boolean } | undefined;
   let entryLane: ControlGroup | undefined;
   let speeding = false,
     trafficEvents = 0;
   let overLimit: number | undefined;
-  let collision: Finding | undefined;
   let priorityIndex = 0;
   const clearCrossings: { t: number; basis: string }[] = [];
   let enabled = true;
@@ -214,10 +213,20 @@ export function createExaminer(
       log,
     );
     firstUnusedFrame = frames.length;
+    signalUsed = true;
   }
   session.onTurn = (side, label, signalValid) => {
     if (session.time - lastTurn < 1) return;
+    // Turning across a divided road meets two mapped junctions in one go.
+    // The driver looks once for the whole turn.
+    const same =
+      lastTurnPlace?.label === label &&
+      label !== "驶出环岛" &&
+      session.travel - lastTurnPlace.travel < 25 &&
+      Math.abs(delta(session.yaw, lastTurnPlace.yaw)) < Math.PI / 4;
+    lastTurnPlace = { label, travel: session.travel, yaw: session.yaw };
     lastTurn = session.time;
+    if (same) return;
     observation(side, label, signalValid);
   };
   session.onError = (text) => {
@@ -230,6 +239,20 @@ export function createExaminer(
           : "车辆轨迹与练习路网";
     log(text, basis);
   };
+
+  // Crossing a bus lane to turn right or to reach a yard is allowed, so only
+  // a longer stretch along it counts, once per bus lane.
+  function checkBusLane(pos: ReturnType<typeof position>) {
+    if (!pos.lane?.bus || Math.cos(session.yaw - pos.yaw) < 0.9) {
+      busRun = undefined;
+      return;
+    }
+    busRun ??= { from: session.travel, told: false };
+    const allowed = session.indicator > 0 ? 60 : 30;
+    if (busRun.told || session.travel - busRun.from < allowed) return;
+    busRun.told = true;
+    log("在公交专用车道上行驶", "OSM 公交车道标注 · 标志 245");
+  }
 
   function checkLane(edge: DirectedEdge, pos: ReturnType<typeof position>) {
     const index = pos.lane?.index;
@@ -461,7 +484,7 @@ export function createExaminer(
     const { view, look } = driverLook(keys, options.mouseLook?.());
     const pos = edge && position(edge, p);
     const laneIssue = discipline?.(edge, pos, p, speed);
-    if (laneIssue) log(laneIssue, "彩虹城 · 按车身中心轨迹和道路标线判断");
+    if (laneIssue) log(laneIssue, "模拟判定 · 按车身中心轨迹和道路标线判断");
     const front = move(p, yaw, CAR_LENGTH / 2);
     const wrongWay = checkOneWay(session);
     if (wrongWay.message && wrongWay.basis)
@@ -476,7 +499,7 @@ export function createExaminer(
       if (overLimit !== undefined && !speeding)
         log(
           speedWarning(speed, overLimit),
-          `彩虹城 · 超出练习容差（限速加 ${practiceTolerance} km/h）`,
+          `模拟判定 · 超出练习容差（限速加 ${practiceTolerance} km/h）`,
           "error",
           currentRoad,
           overLimit,
@@ -507,6 +530,7 @@ export function createExaminer(
     if (edge && pos && speed >= 0) {
       lastMatched = t;
       checkLane(edge, pos);
+      checkBusLane(pos);
       checkLine(edge, pos, front, sim);
       if (
         options.scoreSpeed &&
@@ -552,6 +576,7 @@ export function createExaminer(
     }
     previous = edge;
     previousFront = front;
+    if (indicator !== lastSignal) signalUsed = false;
     lastSignal = indicator;
     while (priorityIndex < sim.priorityEvents.length) {
       const { result, basis, time, p, road } =
@@ -572,24 +597,6 @@ export function createExaminer(
     }
     while (trafficEvents < sim.events.length) {
       const e = sim.events[trafficEvents++]!;
-      if (e.kind === "collision") {
-        const actor = sim.actors.find((a) => a.id === e.actor);
-        const who = actor ? trafficNames[actor.kind] : "交通参与者";
-        const speedKmh = Math.round(Math.abs(speed) * 3.6);
-        const hit = log(
-          "与" + who + "发生碰撞",
-          "本车 " +
-            speedKmh +
-            " km/h · " +
-            (e.scorable && enabled
-              ? "专项练习具备制动条件"
-              : "碰撞已确认，责任未判定"),
-          e.scorable ? "error" : "skip",
-        );
-        hit.collision = { actor: e.actor, speedKmh };
-        collision ??= hit;
-        continue;
-      }
       log(
         e.kind === "hazard" ? "行人出现" : "开始制动",
         "模拟参与者 " + e.actor + " · 距离 " + e.distance.toFixed(1) + " m",
@@ -636,8 +643,20 @@ export function createExaminer(
     frames,
     findings,
     clearCrossings,
-    get collision() {
-      return collision;
+    // The looks still needed before the turn or lane change being signalled.
+    get lookGuide() {
+      const side = session.indicator;
+      if (!side || signalUsed || session.speed < 0) return;
+      return {
+        side,
+        ...observed(
+          frames,
+          firstUnusedFrame,
+          session.time,
+          session.yaw,
+          side,
+        ),
+      };
     },
     get overLimit() {
       return overLimit;

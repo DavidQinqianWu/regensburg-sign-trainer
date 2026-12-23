@@ -120,7 +120,12 @@ function directionsLabel(edges: DirectedEdge[]) {
     .join(" / ");
 }
 
-export function buildControlGroups(model: Model, traffic: Traffic) {
+export function buildControlGroups(
+  model: Model,
+  traffic: Traffic,
+  // Take a mapped signal at its word when no photo shows its lamp heads.
+  mapped = false,
+) {
   const groups: ControlGroup[] = [];
   const facilities: Facility[] = [];
   const unresolved: { observation: Observation; reason: string }[] = [];
@@ -322,7 +327,7 @@ export function buildControlGroups(model: Model, traffic: Traffic) {
       );
   }
   for (const g of groups) {
-    if (!g.heads.length) g.reason ??= "缺少匹配灯头";
+    if (!g.heads.length && !mapped) g.reason ??= "缺少匹配灯头";
     g.scorable = !g.reason;
   }
   for (const [node, o] of signals) {

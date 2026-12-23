@@ -62,7 +62,7 @@ function check(
       if (turn && !omit) {
         const elapsed = i - prepareAt;
         if (elapsed === 0) car.signal(turn === "左转" ? -1 : 1);
-        if (elapsed >= 0 && elapsed < 12) keys.add("KeyS");
+        if (elapsed >= 0 && elapsed < 12) keys.add("LookRear");
         if (elapsed >= 12 && elapsed < 24)
           keys.add(turn === "左转" ? "KeyZ" : "KeyC");
       }

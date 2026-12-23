@@ -51,17 +51,38 @@ export function crossingSeconds(
 // A circulating driver approaches along an arc. A straight heading ray
 // misses vehicles just a quarter of a lap away from the merge.
 export function ringDistances(ring: Road) {
+  return circuitDistances(
+    ring,
+    ring.points,
+    (edge) => (edge.road === ring ? edge.i : undefined),
+  );
+}
+
+// OSM often splits one ring into several ways. Number their segments in
+// driving order, so a distance around the ring does not depend on the split.
+export function ringCircuit(edges: DirectedEdge[]) {
+  const index = new Map(edges.map((e, i) => [e, i]));
+  const points = edges.map((e) => e.road.points[e.i + Number(e.reverse)]!);
+  points.push(points[0]!);
+  return circuitDistances(edges[0]!.road, points, (e) => index.get(e));
+}
+
+function circuitDistances(
+  ring: Road,
+  points: Point[],
+  indexOf: (edge: DirectedEdge) => number | undefined,
+) {
   const offsets = [0];
-  const points = ring.points;
   for (let i = 1; i < points.length; i++)
     offsets.push(offsets[i - 1]! + distance(points[i - 1]!, points[i]!));
   const lap = offsets.at(-1)!;
   return (ego: Driver, entry: Leg, seconds: number) => {
     const edge = ego.currentEdge;
-    if (edge && edge.road !== ring) return false;
-    const target = offsets[entry.edge.i]!;
-    const first = edge?.i ?? 0;
-    const last = edge?.i ?? points.length - 2;
+    const own = edge && indexOf(edge);
+    if (edge && own === undefined) return false;
+    const target = offsets[indexOf(entry.edge) ?? 0]!;
+    const first = own ?? 0;
+    const last = own ?? points.length - 2;
     for (let i = first; i <= last; i++) {
       const p = points[i]!,
         yaw = bearing(p, points[i + 1]!);

@@ -27,7 +27,7 @@ function approach(end: "east" | "west", turn = true) {
     const remaining = session.p[0] - x;
     if (turn && remaining < 10) {
       if (!session.indicator) session.signal(1);
-      if (remaining > 8) keys.add("KeyD");
+      if (remaining > 8) keys.add("LookRight");
       else if (remaining > 6) keys.add("KeyC");
       else if (remaining < 5.4 && session.yaw < -0.063) keys.add("ArrowRight");
     }
