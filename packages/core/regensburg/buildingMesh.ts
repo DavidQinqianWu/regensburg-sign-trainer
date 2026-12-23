@@ -356,7 +356,13 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
       return gap < s.half + 14 && ex * nx + ez * nz > gap * 0.6;
     });
   }
-  const attic: Partial<Record<Style, Row>> = { old: "old", grand: "old", shutter: "shutter", louvre: "louvre", modern: "modern", flats: "modern", band: "modern" };
+  // Shutters come in three colours, whichever is closest.
+  function shutters(style: "shutter" | "louvre", trim?: string): Style {
+    if (!trim) return style;
+    const [r, g, b] = [0, 2, 4].map((k) => parseInt(trim.slice(k, k + 2), 16)) as [number, number, number];
+    return b > g && b > r + 12 ? "azure" : r > g + 8 && g >= b ? "louvre" : g > r && g > b ? "shutter" : style;
+  }
+  const attic: Partial<Record<Style, Row>> = { old: "old", grand: "old", shutter: "shutter", louvre: "louvre", azure: "azure", modern: "modern", flats: "modern", band: "modern" };
   // Storeys inside a gable. Windows appear only where they fit.
   function attics(style: Style, from: number, to: number) {
     const out: { top: number; row: Row }[] = [];
@@ -402,11 +408,14 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
   }
 
   // Dormers, skylights and solar panels.
-  function furnish(eaves: Eave[], style: Style, coat: Colour, cover: Colour, chance: Dice) {
+  function furnish(eaves: Eave[], style: Style, coat: Colour, cover: Colour, chance: Dice, known = false) {
     if (!attic[style]) return;
-    const dormers = chance() < (style === "old" || style === "grand" ? 0.6 : 0.24);
+    // The survey has the large ones. On a house known from photos nothing else
+    // is guessed, except in the old town, where dormers are the rule.
+    const aged = style === "old" || style === "grand";
+    const dormers = chance() < (aged ? 0.6 : 0.24) && (aged || !known);
     const gabled = chance() < 0.55;
-    const solar = chance() < (style === "old" || style === "grand" ? 0.02 : 0.24);
+    const solar = chance() < (aged ? 0.02 : 0.24) && !known;
     for (const { a, b, y, slope, run, within } of eaves) {
       const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (length < 4.5 || slope < 0.25 || slope > 2.2) continue;
@@ -528,7 +537,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
     const old = near.dense && kind !== "industry" && kind !== "shed";
     const guess = Math.max(1, Math.round((tall - 0.6) / (old ? 3.3 : 2.85)));
     const usual = styleOf(kind, old, size, guess, chance());
-    const style = !look?.style ? usual : look.style === "blank" ? "wall" : look.style;
+    const style = !look?.style ? usual : look.style === "blank" ? "wall" : look.style === "shutter" || look.style === "louvre" ? shutters(look.style, look.trim) : look.style;
     // A small hall is a barn, with plaster or boards instead of metal.
     const barn = kind === "industry" && size < 450;
     const invented = painted(colour) ?? (barn ? pick(chance, [plaster[0]!, plaster[1]!, planks, planks]) : coatOf(kind, old, usual === "hall", chance));
@@ -537,7 +546,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
     const lower = look?.base ? paint(look.base) : shade(coat, 0.62);
     const trim = look?.trim ? paint(look.trim) : undefined;
     const cover = look?.roof ? paint(look.roof) : roofColour ? fromAbove(roofColour) : coverOf(kind, old, chance);
-    const trade = kind === "shop" || !!look?.shop || trading(outline) || (old && guess > 1 && chance() < 0.25 && !look);
+    const trade = look?.trade === false ? false : kind === "shop" || !!look?.shop || trading(outline) || (old && guess > 1 && chance() < 0.25 && !look);
 
     // Heights of the next house at a point, from its own ground.
     const next = (p: Point) => {
@@ -641,7 +650,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
         ridge = { a: [p[0], p[2]], b: [q[0], q[2]], y: p[1], inner: centroid(ring) };
       });
     });
-    furnish(eaves, style, coat, cover, chance);
+    furnish(eaves, style, coat, cover, chance, !!look);
     if (ridge && attic[style] && size > 55 && chance() < 0.85) {
       const { a, b, y, inner } = ridge;
       const m = mix(a, b, 0.2 + chance() * 0.6);

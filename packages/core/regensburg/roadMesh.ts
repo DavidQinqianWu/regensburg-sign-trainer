@@ -631,7 +631,8 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
             .filter((w) => axis || (w.reverse ? k < road.lanes - road.forward : k > road.lanes - road.forward) || oneWay)
             .map((w) => (w.reverse ? [w.at, w.at + 22] : [w.at - 22, w.at]))
             .map(([a, b]) => [clamp(a!, 0, line.length), clamp(b!, 0, line.length)] as const);
-          if (axis && road.lanes > 3) {
+          // Four lanes, or two against one out of town: nobody may cross here.
+          if (axis && (road.lanes > 3 || (road.lanes === 3 && road.setting === "rural" && !road.refuges))) {
             for (const o of [-0.13, 0.13]) dashes(offset + o, 0.12, 4, 0);
             continue;
           }
@@ -1070,6 +1071,18 @@ export function createRoadMesher(roads: Road[], surface: Surface, terrain: Terra
       }
     return { positions, index, wild };
   }
-  return { build, groundAt, paved, blocked, onRefuge: (p: Point) => refugesNear(p).some((r) => distance(r.p, p) < 9) };
+  // The ground, or the deck of a bridge for what was seen to stand on one.
+  function footing(x: number, z: number) {
+    let y = groundAt(x, z).y;
+    for (const s of surface.near(x, z)) {
+      if (!s.road.bridge) continue;
+      const along = ahead(s, x, z);
+      if (along < -0.5 || along > s.length + 0.5 || Math.hypot(x - s.x - along * s.ux, z - s.z - along * s.uz) > s.half + 4) continue;
+      const deck = heightOn(s, clamp(along, 0, s.length)) + 0.1;
+      if (deck - y < 9) y = Math.max(y, deck);
+    }
+    return y;
+  }
+  return { build, groundAt, footing, paved, blocked, onRefuge: (p: Point) => refugesNear(p).some((r) => distance(r.p, p) < 9) };
 }
 export type RoadMesher = ReturnType<typeof createRoadMesher>;

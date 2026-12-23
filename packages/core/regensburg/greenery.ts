@@ -140,6 +140,7 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
   const woods = index(source.woods, (w) => w, 0);
   const rows = index(source.rows, (r) => r, 10);
   type Barrier = { kind: WallPiece["kind"]; line: number[]; height?: number; colour?: string };
+  const foot = (p: Point, seen: boolean) => (seen ? mesher.footing(...p) : mesher.groundAt(...p).y);
   const barriers: Barrier[] = source.walls.map(([code, line]) => ({ kind: wallKinds[code] ?? "wall", line }));
   for (const [code, height, colour, line] of source.fronts?.edges ?? []) barriers.push({ kind: edgeKinds[code] ?? "wall", line, height: height / 10, colour });
   const walls = index(barriers, (w) => w.line, 0);
@@ -305,6 +306,8 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
     if (sign < radius + 0.6 && !clearance(3.4)) radius = Math.min(radius, sign - 0.5);
     // Lopped from below, a wide crown would look like an umbrella.
     if (t.kind === "leafy") radius = Math.min(radius, (height - base) / 1.6);
+    // A conifer in a front garden is clipped at the fence, not cut to a mushroom.
+    if (t.kind === "conifer" && base > height * 0.22 && found.gap > 0.8) [base, radius] = [Math.min(base, 0.5), Math.min(radius, Math.max(1.1, found.gap - 0.05, walk))];
     if (radius < 0.4) return;
     const slim = height / radius;
     const shape: TreeShape = t.kind === "conifer" ? "conifer" : !seen ? "simple" : slim > 3.6 ? "tall" : "round";
@@ -335,6 +338,7 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
       const taken = createGrid<Point>(20);
       const all = createGrid<MeasuredTree>(20);
       const plants = unpackTrees(i, j, packed);
+      for (const [x, z, height, radius] of source.fronts?.plants ?? []) if (mine([x, z])) plants.push({ x, z, height, radius, kind: "leafy", deep: false, colour: 0 });
       for (const t of plants) if (t.kind !== "bush") all.add(t, [t.x, t.z, t.x, t.z], t.radius + 8);
       // Crowns that touch at least two others hide each other's trunks.
       const grouped = (t: MeasuredTree) => t.deep || all.at(t.x, t.z).filter((q) => Math.hypot(q.x - t.x, q.z - t.z) < q.radius + t.radius + 1.5).length > 2;
@@ -480,7 +484,7 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
             previous = undefined;
             continue;
           }
-          const piece: WallPiece = { kind, ...(colour && { colour }), a: p, b: q, ya: mesher.groundAt(...p).y, yb: mesher.groundAt(...q).y, ha: tall(p), hb: tall(q), first: !previous, last: true };
+          const piece: WallPiece = { kind, ...(colour && { colour }), a: p, b: q, ya: foot(p, !!colour), yb: foot(q, !!colour), ha: tall(p), hb: tall(q), first: !previous, last: true };
           if (previous) previous.last = false;
           previous = piece;
           out.push(piece);

@@ -189,6 +189,7 @@ function paint() {
     },
     shutter: (x, y, h, k) => cottage(x, y, k, ["#3f5a48", "#496452"][k % 2]!),
     louvre: (x, y, h, k) => cottage(x, y, k, ["#6f4c35", "#785540"][k % 2]!),
+    azure: (x, y, h, k) => cottage(x, y, k, ["#5d7fa3", "#6788ab"][k % 2]!),
     modern(x, y, h, k) {
       const [w, tall, top] = [118, 76, 42];
       const l = x + (bay - w) / 2;

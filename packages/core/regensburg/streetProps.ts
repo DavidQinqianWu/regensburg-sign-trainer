@@ -9,7 +9,7 @@ import { unpackLine, type PackedBuilding } from "./surroundings.ts";
 
 // Small things that make a street familiar and that no map lists: bus
 // shelters, flags, parked cars. All of them were seen in street photos.
-export const propKinds = ["shelter", "flag", "maypole", "mast", "lamp", "column", "fountain", "parasol", "canopy", "gantry", "cupola"] as const;
+export const propKinds = ["shelter", "flag", "maypole", "mast", "lamp", "column", "fountain", "parasol", "canopy", "gantry", "cupola", "tower"] as const;
 export type PropKind = (typeof propKinds)[number];
 export type StreetProp = {
   kind: PropKind;
@@ -101,9 +101,12 @@ export function createPropPlan(map: Regensburg, source: FrontsSource, buildings:
     }
     return out;
   }
-  const props = byTile(source.props ?? [], (q) => q.at),
+  // Seen from a kilometre away, so it belongs to no tile.
+  const towers = (source.props ?? []).filter((q) => q.kind === "tower").map((q) => ({ ...q, y: mesher.groundAt(...q.at).y }));
+  const props = byTile((source.props ?? []).filter((q) => q.kind !== "tower"), (q) => q.at),
     cars = byTile((source.cars ?? []).flatMap(park), (c) => c.p);
   return {
+    towers,
     cars: (i: number, j: number) => cars.get(i + ":" + j) ?? [],
     props: (i: number, j: number) =>
       (props.get(i + ":" + j) ?? []).flatMap((q) => {
@@ -114,7 +117,7 @@ export function createPropPlan(map: Regensburg, source: FrontsSource, buildings:
             const c: Point = [q.at[0] + Math.cos((k * Math.PI) / 6) * away, q.at[1] + Math.sin((k * Math.PI) / 6) * away];
             if (!onRoad(c, 0.5)) p = c;
           }
-        return p ? [{ ...q, at: p, y: mesher.groundAt(...p).y }] : [];
+        return p ? [{ ...q, at: p, y: mesher.footing(...p) }] : [];
       }),
   };
 }

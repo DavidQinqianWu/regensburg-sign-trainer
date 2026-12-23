@@ -58,7 +58,7 @@ export async function createScene(
   });
   sun.shadow.bias = -0.0006;
   sun.shadow.normalBias = 0.03;
-  scene.add(sun, sun.target, new T.HemisphereLight(0xe6f0ff, 0xb3b39a, 1.32));
+  scene.add(sun, sun.target, new T.HemisphereLight(0xeaf1ff, 0xc2c0b6, 1.5));
 
   const updateTraffic = createTrafficModels(scene, net);
   const atlas = await createSignAtlas(

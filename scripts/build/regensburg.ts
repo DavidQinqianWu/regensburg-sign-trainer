@@ -22,10 +22,20 @@ const [city, traffic, roadside, manifest, south, terrain, southSigns] = await Pr
 const whole = joinSouth(city, traffic, roadside, south);
 // Photo signs go first: a mapped or inferred sign at the same spot then yields to them.
 whole.traffic.signs.unshift(...southSignMarkers(roadNetwork({ ...whole.city, roads: whole.city.roads.filter(isPublicRoad) }), southSigns));
+// What the street photos along bus 16 show and OpenStreetMap does not have yet.
+const seen = JSON.parse(await readFile("data/bus16/0-ground.json", "utf8")) as { unmarked?: number[]; signals?: { node: number }[] };
+for (const { node } of seen.signals ?? [])
+  for (const road of whole.city.roads) {
+    const ends = [road.nodeIds?.[0], road.nodeIds?.at(-1)];
+    const last = ends[1] === node;
+    if (!isPublicRoad(road) || !ends.includes(node) || road.controls?.some((c) => c.node === node)) continue;
+    const oneWay = road.profile?.directionSource === "oneway";
+    if (oneWay && !last) continue;
+    (road.controls ??= []).push({ index: last ? road.points.length - 1 : 0, node, stop: false, yield: false, reverse: !last });
+  }
 const { file, report } = buildRegensburg(whole.city, whole.traffic, whole.roadside, manifest.version.slice(0, 12) + ".4", openTerrain(terrain));
 // Two lanes in the source data, but the street photos show no line between them.
-const { unmarked = [] } = JSON.parse(await readFile("data/bus16/0-ground.json", "utf8")) as { unmarked?: number[] };
-for (const road of file.roads) if (unmarked.includes(road.id)) road.marked = false;
+for (const road of file.roads) if (seen.unmarked?.includes(road.id)) road.marked = false;
 const blockingRefuges = dropBlockingRefuges(file);
 const settled = settleSigns(openRegensburg(structuredClone(file)), await read("surroundings.json"));
 file.signs = settled.signs;

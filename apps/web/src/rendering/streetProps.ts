@@ -157,6 +157,37 @@ function partsOf(q: PlacedProp): Part[] {
   return parts;
 }
 
+// The telecommunication tower on the hill at Ziegetsdorf shows for kilometres.
+// It stands out of the haze much further than everything else.
+export function createTowers(map: Regensburg, source: SurroundingsSource) {
+  const group = new T.Group();
+  if (!source.fronts) return group;
+  const plain = new T.MeshLambertMaterial();
+  plain.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace("#include <fog_fragment>", "#ifdef USE_FOG\n  float haze = 0.28 * fogDensity * vFogDepth;\n  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-haze * haze));\n#endif");
+  };
+  plain.customProgramCacheKey = () => "tower";
+  for (const { at, y, h } of createPropPlan(map, source.fronts).towers) {
+    const part = (low: number, high: number, r0: number, r1: number, colour: number) => {
+      const m = new T.Mesh(new T.CylinderGeometry(r1, r0, (high - low) * h, 20), plain.clone());
+      m.material.color.set(colour);
+      m.material.onBeforeCompile = plain.onBeforeCompile;
+      m.material.customProgramCacheKey = plain.customProgramCacheKey;
+      m.position.set(at[0], y + ((low + high) / 2) * h, at[1]);
+      group.add(m);
+    };
+    const concrete = 0xb9b8ae;
+    part(-0.05, 0.57, 3.6, 2.9, concrete);
+    part(0.56, 0.575, 12, 17, 0x5d5f60);
+    part(0.575, 0.635, 14.5, 14.5, 0xa9c4bd);
+    part(0.635, 0.65, 17, 16.5, 0xd4d2c6);
+    part(0.65, 0.8, 2.7, 1.7, concrete);
+    part(0.765, 0.772, 4.6, 4.6, 0x6b6d6c);
+    for (let k = 0; k < 5; k++) part(0.8 + k * 0.04, 0.84 + k * 0.04, 1.3 - k * 0.1, 1.25 - k * 0.1, k % 2 ? 0xf1f0ec : 0xc4473a);
+  }
+  return group;
+}
+
 export function createStreetProps(map: Regensburg, source: SurroundingsSource): TileLayer {
   if (!source.fronts) return () => {};
   const plan = createPropPlan(map, source.fronts, source.buildings);

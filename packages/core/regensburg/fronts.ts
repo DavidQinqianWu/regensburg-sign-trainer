@@ -20,6 +20,7 @@ export type HouseFront = {
   style?: FrontStyle;
   storeys?: number;
   balconies?: boolean;
+  trade?: false; // No shop windows, although the survey calls it a place of work.
   shop?: { name?: string; fg: string; bg: string };
 };
 export const edgeKinds = ["hedge", "wall", "wood", "metal", "mesh", "rail"] as const;
@@ -46,6 +47,8 @@ export type FrontsSource = {
   cars?: CarRow[];
   paved?: Strip[]; // Town streets: no grass between the pavement and the houses.
   setts?: Strip[]; // Carriageways of natural stone.
+  gone?: Point[]; // Inside houses that the map still has and the street has not.
+  plants?: [x: number, z: number, height: number, radius: number][]; // Young trees that the survey is too old for.
   greyCycle?: Strip[]; // Cycle paths of plain asphalt instead of red paving.
 };
 type Strip = [reach: number, line: number[]];
@@ -157,7 +160,13 @@ export function withFronts(source: SurroundingsSource, fronts?: FrontsSource, wa
       return x > x0 && x < x1 && z > z0 && z < z1 && alongside(halves(line), other, 2);
     });
   });
-  return { ...source, walls: kept, fronts, wallPhotos };
+  const gone = fronts?.gone ?? [];
+  const buildings = source.buildings.filter((b) => {
+    if (!gone.some((p) => Math.hypot(b[5][0]! / 10 - p[0], b[5][1]! / 10 - p[1]) < 80)) return true;
+    const ring = unpackLine(b[5]);
+    return !gone.some((p) => inside(ring, p));
+  });
+  return { ...source, buildings, walls: kept, fronts, wallPhotos };
 }
 
 // Survey pictures are taken from above and in spring, which makes some kinds

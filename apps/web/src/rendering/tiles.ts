@@ -16,7 +16,7 @@ import { createGreenery } from "./greenery.ts";
 import { signalPoles, type NamePlan } from "#core/regensburg/nameSigns.ts";
 import { createLandscape, groundTones } from "./landscape.ts";
 import { createNameBoards } from "./nameBoards.ts";
-import { createStreetProps } from "./streetProps.ts";
+import { createStreetProps, createTowers } from "./streetProps.ts";
 import { createGroundPhotos } from "./groundPhotos.ts";
 import type { GroundIndex } from "#core/regensburg/groundPhoto.ts";
 import type { TileLayer } from "./tileLayer.ts";
@@ -425,6 +425,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
     scene.add(m);
   }
   horizon();
+  if (surroundings) scene.add(createTowers(map, surroundings));
 
   let queue: [number, number][] = [];
   let centre = "";

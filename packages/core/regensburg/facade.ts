@@ -15,6 +15,7 @@ export const facadeRows = {
   grand: { pixels: 160, window: [0.2, 0.8, 0.16, 0.95] },
   shutter: { pixels: 160, window: [0.12, 0.88, 0.24, 0.86] },
   louvre: { pixels: 160, window: [0.12, 0.88, 0.24, 0.86] },
+  azure: { pixels: 160, window: [0.12, 0.88, 0.24, 0.86] },
   modern: { pixels: 160, window: [0.22, 0.78, 0.24, 0.9] },
   flats: { pixels: 160, window: [0.18, 0.82, 0.02, 0.9] },
   band: { pixels: 160, window: [0.04, 0.96, 0.22, 0.88] },
@@ -45,7 +46,7 @@ export type Panel = keyof typeof panels;
 
 // What the windows look like follows the age and use of a house. All walls of
 // a house share it.
-export type Style = "old" | "grand" | "shutter" | "louvre" | "modern" | "flats" | "band" | "office" | "hall" | "church" | "shed" | "tower" | "cathedral" | "wall";
+export type Style = "old" | "grand" | "shutter" | "louvre" | "azure" | "modern" | "flats" | "band" | "office" | "hall" | "church" | "shed" | "tower" | "cathedral" | "wall";
 export function styleOf(kind: BuildingKind, old: boolean, size: number, storeys: number, dice: number): Style {
   if (kind === "industry") return "hall";
   if (kind === "church" || kind === "shed" || kind === "tower" || kind === "cathedral" || kind === "wall") return kind;
@@ -57,7 +58,7 @@ export function styleOf(kind: BuildingKind, old: boolean, size: number, storeys:
 }
 
 export type Facade = { ground: Row; upper: Row; bay: number; door: boolean; shop: boolean };
-const bays: Partial<Record<Style, number>> = { old: 2.3, grand: 2.5, shutter: 3, louvre: 3, modern: 3.2, flats: 3.3, band: 3.4, office: 3 };
+const bays: Partial<Record<Style, number>> = { old: 2.3, grand: 2.5, shutter: 3, louvre: 3, azure: 3, modern: 3.2, flats: 3.3, band: 3.4, office: 3 };
 export function facadeOf(style: Style, kind: BuildingKind, trade: boolean, front: boolean, length: number, size: number): Facade {
   const plainWall = { ground: "blank", upper: "blank", bay: 0, door: false, shop: false } as const;
   if (style === "cathedral") return { ...plainWall, ground: "church", upper: "church", bay: 6 };

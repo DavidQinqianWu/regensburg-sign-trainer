@@ -19,6 +19,8 @@ type Section = {
   paved?: { line: Point[]; r: number }[];
   setts?: { line: Point[] }[];
   greyCycle?: { line: Point[]; r: number }[];
+  gone?: Point[];
+  plants?: { at: Point; h: number; r: number }[];
 };
 type AutoColour = { at: Point; wall: string; photos?: string[] | number };
 
@@ -36,8 +38,8 @@ const colour = (value: string | undefined, where: string) => {
 const files = (await readdir(folder)).filter((f) => /^\d.*\.json$/.test(f)).sort();
 const photos = new Set<string>();
 const houses = new Map<number, { at: Point; look: HouseFront; sure: number }>();
-const out: Required<Pick<FrontsSource, "edges" | "boards" | "trees" | "props" | "cars" | "paved" | "setts" | "greyCycle">> = { edges: [], boards: [], trees: [], props: [], cars: [], paved: [], setts: [], greyCycle: [] };
-const usual = { shelter: 2.4, flag: 7, maypole: 22, mast: 30, lamp: 8, column: 3.4, fountain: 1.8, parasol: 2.6, canopy: 4.8, gantry: 6.4, cupola: 20 };
+const out: Required<Pick<FrontsSource, "edges" | "boards" | "trees" | "props" | "cars" | "paved" | "setts" | "greyCycle" | "gone" | "plants">> = { edges: [], boards: [], trees: [], props: [], cars: [], paved: [], setts: [], greyCycle: [], gone: [], plants: [] };
+const usual = { shelter: 2.4, flag: 7, maypole: 22, mast: 30, lamp: 8, column: 3.4, fountain: 1.8, parasol: 2.6, canopy: 4.8, gantry: 6.4, cupola: 20, tower: 100 };
 const round = (p: Point): Point => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
 for (const file of files) {
   const section = await read<Section>(folder + file);
@@ -60,6 +62,7 @@ for (const file of files) {
     if (h.style && frontStyles.includes(h.style)) look.style = h.style;
     if (h.storeys && h.storeys > 0) look.storeys = Math.round(h.storeys);
     if (h.balconies !== undefined) look.balconies = h.balconies;
+    if (h.trade === false) look.trade = false;
     if (h.shop) look.shop = { ...(h.shop.name && { name: h.shop.name }), fg: colour(h.shop.fg, where) ?? "ffffff", bg: colour(h.shop.bg, where) ?? "444a50" };
     houses.set(found, { at: h.at, look, sure });
   }
@@ -90,6 +93,8 @@ for (const file of files) {
     else problems.push(`${file}: parked cars without a line`);
   for (const { line, r } of section.paved ?? []) out.paved.push([r, packLine(line)]);
   for (const { line, r } of section.greyCycle ?? []) out.greyCycle.push([r, packLine(line)]);
+  out.gone.push(...(section.gone ?? []).map(round));
+  for (const { at, h, r } of section.plants ?? []) out.plants.push([...round(at), h, r]);
   for (const { line } of section.setts ?? []) out.setts.push([4, packLine(line)]);
 }
 const looked = houses.size;

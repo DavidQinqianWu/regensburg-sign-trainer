@@ -615,7 +615,7 @@
     -3392.1,
     2609.7
    ],
-   "wall": "#e8e0c6",
+   "wall": "#e6dfcf",
    "style": "modern",
    "storeys": 3,
    "photo": "391613331960882",
@@ -642,7 +642,7 @@
     -3365.4,
     2599.1
    ],
-   "wall": "#e8e0c6",
+   "wall": "#e6dfcf",
    "style": "modern",
    "storeys": 3,
    "photo": "179862737339930",
@@ -668,7 +668,7 @@
     -3340.8,
     2592
    ],
-   "wall": "#e8e0c6",
+   "wall": "#e6dfcf",
    "style": "modern",
    "storeys": 3,
    "photo": "308810567318185",
@@ -695,7 +695,7 @@
     -3321.3,
     2581.5
    ],
-   "wall": "#e8e0c6",
+   "wall": "#e6dfcf",
    "style": "modern",
    "storeys": 3,
    "photo": "1452264118448801",
@@ -708,7 +708,7 @@
     -3316.9,
     2598.4
    ],
-   "wall": "#e8e0c6",
+   "wall": "#e6dfcf",
    "style": "modern",
    "storeys": 3,
    "photo": "1452264118448801",
@@ -780,7 +780,7 @@
    "base": "#a89c8a",
    "trim": "#efe9dc",
    "shop": {
-    "name": "Lotto · Hör Zu",
+    "name": "Lotto",
     "fg": "#c8102e",
     "bg": "#ffd84a"
    },
