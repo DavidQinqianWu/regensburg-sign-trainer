@@ -5,6 +5,7 @@ import {
   local,
   mapPoint,
   move,
+  placeOf,
 } from "#core/algorithms/roads/geometry.ts";
 import type { Point } from "#core/data/roads.ts";
 import { createScene } from "../../rendering/scene.ts";
@@ -18,6 +19,8 @@ import { signLabel } from "#core/data/signs.ts";
 import { loadRegensburg, loadLandscape, loadSurroundings } from "#core/regensburg/city.ts";
 import { placeLabel, places, placeStart } from "#core/regensburg/places.ts";
 import { nextControl, roadGuide } from "#core/regensburg/guide.ts";
+import { landmarkGuide } from "#core/regensburg/landmarkGuide.ts";
+import { createWayfinder } from "#core/regensburg/wayfinder.ts";
 import {
   nextSeed,
   practiceClock,
@@ -82,6 +85,9 @@ const scene = await createScene(
   landscape,
 );
 const guide = roadGuide(model);
+const journey = places.find((p) => p.id === street)?.journey;
+const wayfinder = journey && createWayfinder(map, journey);
+const landmarkAhead = surroundings && landmarkGuide(surroundings);
 const keys = new Set<string>();
 const keyboard = driveKeyboard();
 const showLookGuide = lookGuide(el("look-guide"));
@@ -306,6 +312,16 @@ el("shuffle").onclick = () => reset(true);
 el("pause").onclick = pause;
 el("end").onclick = finish;
 el("continue").onclick = pause;
+// The real street at this very spot, to compare by eye.
+el("photo").onclick = () => {
+  const { lat, lng } = placeOf(session.p);
+  const heading = Math.round(((session.yaw * 180) / Math.PI + 360) % 360);
+  window.open(
+    `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat.toFixed(6)},${lng.toFixed(6)}&heading=${heading}`,
+    "_blank",
+    "noopener",
+  );
+};
 el("hint").onclick = () => {
   hint = !hint;
 };
@@ -576,15 +592,23 @@ function display(frame?: Frame) {
   el("instruction").textContent = frame?.instruction ?? instruction();
 
   const pace = Math.abs(speed);
-  const route = guide(p, frame ? undefined : currentEdge, 90 + pace * 8);
+  const reach = 90 + pace * 8;
+  const way = frame ? undefined : wayfinder?.guide(p, currentEdge, reach);
+  const route = way ?? guide(p, frame ? undefined : currentEdge, reach);
   showLimit(frame ? undefined : currentEdge);
   const turn = signal?.turn?.[lane ?? -1];
-  el("direction").textContent =
+  const forced =
     turn === "left"
       ? "当前车道只能左转"
       : turn === "right"
         ? "当前车道只能右转"
-        : route.direction;
+        : "";
+  // The way matters more than the lane, unless the lane leads elsewhere.
+  el("direction").textContent =
+    forced && way?.turn !== turn
+      ? forced + (way?.turn ? "，" + route.direction : "")
+      : route.direction;
+  showWhereabouts(frame ? undefined : p, yaw, way);
   el("distance").textContent =
     practiceLine !== undefined
       ? "车头距线 " +
@@ -635,6 +659,19 @@ function display(frame?: Frame) {
     b.classList.toggle("down", pressed.has(b.dataset.key!)),
   );
   drawMap(p, yaw, route.path, pace);
+}
+// What helps to know the place: the next bus stop of the journey, the next
+// well-known building, and how far it still is.
+const sides = { left: "左前方", right: "右前方" };
+const rounded = (m: number) => (m >= 950 ? (m / 1000).toFixed(1) + " km" : Math.max(10, Math.round(m / 10) * 10) + " m");
+function showWhereabouts(p: Point | undefined, yaw: number, way: ReturnType<NonNullable<typeof wayfinder>["guide"]>) {
+  const lines: string[] = [];
+  const landmark = p && landmarkAhead?.(p, yaw);
+  if (landmark) lines.push(sides[landmark.side] + " " + rounded(landmark.metres) + "：" + landmark.name);
+  if (way?.stop && way.stop.name !== journey?.goal) lines.push("下一站 " + way.stop.name + " · " + rounded(way.stop.metres));
+  if (way && journey) lines.push("离 " + journey.goal + " 还有 " + rounded(way.left));
+  const text = lines.join("\n");
+  if (el("whereabouts").textContent !== text) el("whereabouts").textContent = text;
 }
 // The limit in force. A dashed ring marks one that is inferred from the kind
 // of road, not read from the map.

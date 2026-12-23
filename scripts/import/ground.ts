@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { tileSize } from "#core/regensburg/roadMesh.ts";
 import { photoBounds, photoMargin, tilesAlong, type GroundIndex } from "#core/regensburg/groundPhoto.ts";
-import { groundRoute } from "./groundRoute.ts";
+import { surveyRoute } from "./surveyRoute.ts";
 import { jpegSize, openWms, picture } from "./wms.ts";
 
-// Aerial photos of the ground along the drive to Bad Abbach, one JPEG per map
+// Aerial photos of the ground along the surveyed streets, one JPEG per map
 // tile: `npm run data:ground`. Files that exist are kept, so an interrupted
 // run continues where it stopped.
 const { values } = parseArgs({
@@ -23,7 +23,7 @@ const { server, out } = values;
 const limit = Number(values.limit) * 1e6;
 const pause = Number(values.pause);
 const metres = tileSize + 2 * photoMargin;
-const tiles = tilesAlong(groundRoute, Number(values.reach));
+const tiles = tilesAlong(surveyRoute, Number(values.reach));
 const wms = await openWms(server, pause * 8);
 console.log({ tiles: tiles.length, layer: wms.layer, version: wms.version, crs: wms.crs });
 await mkdir(out, { recursive: true });

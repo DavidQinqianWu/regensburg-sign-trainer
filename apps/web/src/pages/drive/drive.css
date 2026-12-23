@@ -247,6 +247,17 @@ header {
   color: #e0eaf4;
   font-variant-numeric: tabular-nums;
 }
+#whereabouts {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-line;
+  color: #ffe2a0;
+  font-variant-numeric: tabular-nums;
+}
+#whereabouts:empty {
+  display: none;
+}
 #notice {
   left: 50%;
   transform: translateX(-50%);
@@ -689,6 +700,7 @@ kbd {
     font-size: 13px;
   }
   #distance,
+  #whereabouts,
   #mode-caption {
     font-size: 11px;
     margin-top: 3px;
@@ -749,6 +761,7 @@ kbd {
     font-size: 13px;
   }
   #distance,
+  #whereabouts,
   #mode-caption {
     font-size: 11px;
     margin-top: 4px;
@@ -898,6 +911,7 @@ kbd {
     margin: 1px 0;
   }
   #mode-caption,
+  #whereabouts,
   #distance {
     font-size: 10px;
     margin-top: 2px;

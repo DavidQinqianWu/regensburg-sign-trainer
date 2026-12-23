@@ -18,7 +18,7 @@ import { packTrees, type MeasuredTree, type TreesSource } from "#core/regensburg
 import { palette } from "./palette.ts";
 import { cell, cells, describe, photoShelf, readCanopy, readColours, rim, squaresOf, stencil, toField, type Seen } from "./readTrees.ts";
 
-// Trees and bushes along the drive to Bad Abbach, measured from the surface
+// Trees and bushes along the surveyed streets, measured from the surface
 // model minus the terrain model: `npm run data:trees -- <folder>`. Squares
 // missing in the folder are downloaded, some 45 MB each.
 //   --check -28_24,-30_20   only draws what is found over the photo

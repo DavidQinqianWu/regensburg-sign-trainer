@@ -7,7 +7,9 @@ import { carLanes } from "#core/algorithms/roads/lanes.ts";
 import type { DirectedEdge } from "#core/algorithms/roads/routing.ts";
 import type { Point } from "#core/data/roads.ts";
 import { openRegensburg } from "#core/regensburg/city.ts";
-import { placeStart } from "#core/regensburg/places.ts";
+import { bus16In, bus16Out } from "#core/regensburg/journeys.ts";
+import { places, placeStart } from "#core/regensburg/places.ts";
+import { createWayfinder } from "#core/regensburg/wayfinder.ts";
 
 const map = openRegensburg(JSON.parse(readFileSync("public/regensburg.json", "utf8")));
 const { net, model } = map;
@@ -41,19 +43,35 @@ function route(from: DirectedEdge) {
 }
 
 // A patient driver without other traffic, who ignores signals and indicators.
-for (const id of ["bridge", "station"])
-  test(`the car can be driven from "${id}" to Bad Abbach without leaving the road`, () => {
+for (const id of ["bridge", "station", "bus16"])
+  test(`the car can be driven from "${id}" to its goal without leaving the road`, () => {
     const start = placeStart(net, id)!;
-    const path = route(model.junctions.edge(start.way, start.segment, start.reverse)!);
+    const first = model.junctions.edge(start.way, start.segment, start.reverse)!;
+    const journey = places.find((p) => p.id === id)!.journey;
+    const goal: Point = journey ? [journey.stops.at(-1)![1], journey.stops.at(-1)![2]] : town;
+    const path = journey ? [] : route(first);
+    const way = journey && createWayfinder(map, journey);
+    for (let e: DirectedEdge | undefined = way && first; e; e = way!.next(e)) path.push(e);
     const line: { p: Point; speed: number }[] = [];
+    let side = 1.5;
     for (const edge of path) {
       const [a, b] = ends(edge);
       const length = distance(a, b);
       if (length < 0.05) continue;
       const [ux, uz] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
-      const side = carLanes(edge.road, edge.reverse).at(-1)?.offset ?? 1.5;
-      for (let d = 0; d < length; d += 2) line.push({ p: [a[0] + ux * d - uz * side, a[1] + uz * d + ux * side], speed: limit(edge) / 3.6 });
+      const lane = carLanes(edge.road, edge.reverse).at(-1)?.offset ?? 1.5;
+      for (let d = 0; d < length; d += 2) {
+        side = Math.min(lane, side + 0.25); // Where a road becomes wider, move over gently.
+        line.push({ p: [a[0] + ux * d - uz * side, a[1] + uz * d + ux * side], speed: limit(edge) / 3.6 });
+      }
     }
+    // Turning right from an outer lane does not go through the middle first.
+    for (let i = 0; i < line.length; i++)
+      for (let j = Math.min(i + 14, line.length - 1); j > i + 2; j--)
+        if (distance(line[i]!.p, line[j]!.p) < 1.8) {
+          line.splice(i + 1, j - i - 1);
+          break;
+        }
     assert.ok(line.length > 5000);
     const session = new DrivingSession(net, undefined, true, model.junctions);
     session.spawn(net.segments.find((s) => s.road.id === start.way && s.i === start.segment)!, start.at, start.reverse);
@@ -76,11 +94,11 @@ for (const id of ["bridge", "station"])
       const curvature = (2 * Math.sin(turn)) / distance(session.p, aim);
       const steering = clamp(curvature / sharpestCurvature(session.speed), -1, 1);
       session.advance(1 / 30, { up: session.speed < speed, down: false, brake: session.speed > speed + 1.5, steering: steering || 0.0001 });
-      assert.ok(!session.finished, `at ${k} on ${session.currentRoad.name}`);
+      assert.ok(!session.finished, `at ${k} (${session.p.map(Math.round)}) on ${session.currentRoad.name}, ${session.currentRoad.id}, line ${line[k]!.p.map(Math.round)}, ${Math.round(session.speed * 3.6)} km/h`);
       const now = net.height!(session.p, session.currentRoad);
       assert.ok(Math.abs(now - height) < 0.4, `a jump of ${now - height} on ${session.currentRoad.name}`);
       height = now;
     }
     assert.ok(k >= line.length - 8);
-    assert.ok(distance(session.p, town) < 200);
+    assert.ok(distance(session.p, goal) < 200);
   });

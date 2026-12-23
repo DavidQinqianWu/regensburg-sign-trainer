@@ -11,7 +11,7 @@ import { mapPoint } from "#core/algorithms/roads/geometry.ts";
 import { chamfer, coverCell, coverReach, createGroundCover, housesByTile, loadGroundIndex, photoBounds, photoMargin, tilesAlong } from "#core/regensburg/groundPhoto.ts";
 import { tileSize } from "#core/regensburg/roadMesh.ts";
 import { packLine } from "#core/regensburg/surroundings.ts";
-import { groundRoute } from "../../scripts/import/groundRoute.ts";
+import { surveyRoute } from "../../scripts/import/surveyRoute.ts";
 import { jpegSize, mapUrl, readCapabilities } from "../../scripts/import/wms.ts";
 
 const capabilities = (version: string, crs = "EPSG:25832 EPSG:4326") => {
@@ -52,11 +52,11 @@ test("the axis order follows the version of the map server", () => {
 });
 
 test("the pictures cover the route and little else", () => {
-  const tiles = tilesAlong(groundRoute, 130);
+  const tiles = tilesAlong(surveyRoute, 130);
   const has = new Set(tiles.map((t) => t.join()));
   assert.equal(has.size, tiles.length);
-  assert.ok(tiles.length > 150 && tiles.length < 230, String(tiles.length));
-  for (const [x, z] of groundRoute)
+  assert.ok(tiles.length > 250 && tiles.length < 340, String(tiles.length));
+  for (const [x, z] of surveyRoute)
     for (const [dx, dz] of [[0, 0], [129, 0], [-129, 0], [0, 129], [0, -129]] as const)
       assert.ok(has.has([Math.floor((x + dx) / tileSize), Math.floor((z + dz) / tileSize)].join()), `${x} ${z}`);
 });
@@ -147,7 +147,7 @@ test("the import asks politely, retries, continues and never names anyone", asyn
     const run = () => promisify(execFile)(process.execPath, ["scripts/import/ground.ts", "--server", url, "--out", out, "--pause", "0"]);
     await run();
     const index = JSON.parse(await readFile(join(out, "index.json"), "utf8"));
-    const count = tilesAlong(groundRoute, 130).length;
+    const count = tilesAlong(surveyRoute, 130).length;
     assert.equal(index.tiles.length, count);
     assert.equal(index.pixels, 672);
     assert.equal((await readdir(out)).filter((f) => f.endsWith(".jpg")).length, count);

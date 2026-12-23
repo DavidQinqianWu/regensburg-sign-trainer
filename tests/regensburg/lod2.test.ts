@@ -10,7 +10,8 @@ import type { Xyz } from "#core/regensburg/shell.ts";
 import { buildingKinds, packLine, unpackLine, type PackedBuilding, type SurroundingsSource } from "#core/regensburg/surroundings.ts";
 import type { Point } from "#core/data/roads.ts";
 import { cityObjects, readCityBuilding, type CityBuilding } from "../../scripts/import/citygml.ts";
-import { kindOf, measure, route, selectBuildings, tilesAlong, type MeasuredPart } from "../../scripts/import/readLod2.ts";
+import { surveyRoute as route } from "../../scripts/import/surveyRoute.ts";
+import { kindOf, measure, selectBuildings, tilesAlong, type MeasuredPart } from "../../scripts/import/readLod2.ts";
 import { cityGml, places } from "../fixtures/lod2.ts";
 
 const map = openRegensburg(JSON.parse(readFileSync("public/regensburg.json", "utf8")));
@@ -66,9 +67,9 @@ test("measured corners land where they were surveyed", () => {
 });
 
 test("the tiles along the drive are those of the survey office", () => {
-  assert.deepEqual(tilesAlong(route, 0), ["726_5432", "724_5432", "724_5430", "724_5428", "722_5428", "722_5426", "722_5424"]);
+  assert.deepEqual(tilesAlong(route, 0), ["726_5432", "724_5432", "724_5430", "724_5428", "724_5426", "722_5428", "722_5426", "722_5424"]);
   // Two more lie within reach of the road.
-  assert.equal(tilesAlong(route, 260).length, 9);
+  assert.equal(tilesAlong(route, 260).length, 10);
 });
 
 test("packing keeps every corner to the decimetre", () => {

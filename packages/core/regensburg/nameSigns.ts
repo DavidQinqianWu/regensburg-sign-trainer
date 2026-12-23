@@ -318,7 +318,7 @@ const order: LandmarkKind[] = ["supermarket", "fuel", "church", "station", "scho
 const major = new Set(order.slice(0, 9));
 // Many small firms are mapped as offices. Hardly anybody knows those.
 const known = /polizei|feuerwehr|rathaus|amt\b|gericht|bibliothek|bücherei|post\b|ministerium|finanz|zoll|stadt/i;
-const important = (kind: LandmarkKind, name: string) => major.has(kind) && (kind !== "public" || known.test(name));
+export const important = (kind: LandmarkKind, name: string) => major.has(kind) && (kind !== "public" || known.test(name));
 
 // Two lines at most, cut at a word. Company forms and brackets say nothing.
 export function boardLines(name: string) {

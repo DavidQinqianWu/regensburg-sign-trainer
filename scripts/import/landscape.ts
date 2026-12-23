@@ -1,15 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { clamp } from "#core/algorithms/roads/geometry.ts";
-import type { Point } from "#core/data/roads.ts";
 import { readLandscape, type Raw } from "./readLandscape.ts";
+import { toLine } from "./readLod2.ts";
+import { surveyRoute } from "./surveyRoute.ts";
 
-// What stands beside the road from the main station to Bad Abbach, straight
-// from the OpenStreetMap API: `npm run data:landscape`, or pass saved
-// responses. Needs no database.
-const route: Point[] = [
-  [-2324, 1714], [-2646, 1745], [-2679, 1674], [-3030, 1589], [-3049, 1897], [-3373, 2350], [-3588, 2898], [-4372, 3711], [-4459, 4294], [-4706, 4716], [-4654, 5353], [-4996, 6620],
-  [-5277, 7088], [-5885, 7508], [-6302, 8302], [-6349, 8725], [-6184, 9296], [-6220, 9422], [-6296, 9392], [-6242, 9335], [-6143, 9377], [-5986, 9752], [-6132, 9947], [-6217, 9950], [-6209, 10128],
-];
+// What stands beside the surveyed streets between the main station and Bad
+// Abbach, straight from the OpenStreetMap API: `npm run data:landscape`, or
+// pass saved responses. Needs no database.
 // The API returns at most 50,000 nodes per request.
 const boxes = [
   "12.0821,49.0068,12.1036,49.0173",
@@ -28,17 +24,6 @@ async function load(box: string) {
   if (!response.ok) throw Error(`${response.status} ${(await response.text()).slice(0, 160)}`);
   return response.text();
 }
-function gap([x, z]: Point) {
-  let best = Infinity;
-  for (let i = 1; i < route.length; i++) {
-    const [a, b] = [route[i - 1]!, route[i]!];
-    const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-    const t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1);
-    best = Math.min(best, Math.hypot(x - a[0] - t * dx, z - a[1] - t * dz));
-  }
-  return best;
-}
-
 const files = process.argv.slice(2);
 const elements: Raw[] = [];
 const add = (text: string) => {
@@ -47,7 +32,7 @@ const add = (text: string) => {
 if (files.length) for (const f of files) add(await readFile(f, "utf8"));
 else for (const box of boxes) add(await load(box));
 
-const source = readLandscape(elements, gap);
+const source = readLandscape(elements, (p) => toLine(p, surveyRoute));
 const text = JSON.stringify(source);
 await writeFile("public/landscape.json", text);
 console.log({

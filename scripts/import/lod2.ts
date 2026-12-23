@@ -7,9 +7,10 @@ import { parseArgs } from "node:util";
 import type { Lod2Source } from "#core/regensburg/lod2.ts";
 import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
 import { cityObjects, readCityBuilding } from "./citygml.ts";
-import { measure, route, selectBuildings, tilesAlong, toLine, type MeasuredPart } from "./readLod2.ts";
+import { surveyRoute as route } from "./surveyRoute.ts";
+import { measure, selectBuildings, tilesAlong, toLine, type MeasuredPart } from "./readLod2.ts";
 
-// Measured buildings along the drive to Bad Abbach. Needs no database:
+// Measured buildings along the surveyed streets. Needs no database:
 // `npm run data:lod2 -- <folder>`. Tiles missing in the folder are downloaded
 // from the Bavarian survey office, some 300 MB in all.
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { reach: { type: "string", default: "260" }, out: { type: "string", default: "public/lod2.json" }, offline: { type: "boolean", default: false } } });
