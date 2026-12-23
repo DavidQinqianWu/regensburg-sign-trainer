@@ -299,7 +299,9 @@ export function createGreeneryPlan(map: Regensburg, source: SurroundingsSource) 
       return enough;
     };
     if (found.gap < radius + 1.5 && !clearance(headroom + 0.3 + Math.max(0, found.height - found.y))) radius = Math.min(radius, found.gap - 0.05);
-    if (Math.min(found.free, found.path) < radius && !clearance(2.4)) radius = Math.min(radius, Math.max(0.4, Math.min(found.free, found.path)));
+    // People walk beside the street in town, but not on the verge of a B road.
+    const walk = found.road?.setting === "urban" ? Math.min(found.free, found.path) : found.path;
+    if (walk < radius && !clearance(2.4)) radius = Math.min(radius, Math.max(0.4, walk));
     if (sign < radius + 0.6 && !clearance(3.4)) radius = Math.min(radius, sign - 0.5);
     // Lopped from below, a wide crown would look like an umbrella.
     if (t.kind === "leafy") radius = Math.min(radius, (height - base) / 1.6);

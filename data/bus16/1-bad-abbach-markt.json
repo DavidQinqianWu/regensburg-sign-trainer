@@ -30,7 +30,7 @@
   {"n": 6529, "at": [-6506.6, 10156.1], "wall": "#ab7a69", "style": "office", "storeys": 4, "trim": "#4f5a5e", "base": "#8a4f3c", "shop": {"name": "Raiffeisenbank", "fg": "#f2eee8", "bg": "#7c4637"}, "photo": "236188341765426", "sure": 0.95},
   {"n": 7089, "at": [-6512.0, 10190.8], "wall": "#efece3", "style": "blank", "base": "#d3ccba", "roof": "#8b7757", "photo": "883112288965134", "sure": 0.95},
   {"n": 7088, "at": [-6527.4, 10212.7], "wall": "#e6e2d8", "style": "blank", "base": "#d3ccba", "photo": "883112288965134", "sure": 0.6},
-  {"n": 6523, "at": [-6544.7, 10185.6], "wall": "#f8b99a", "style": "grand", "storeys": 2, "trim": "#f7efdc", "base": "#5a3a36", "photo": "1017924748748946", "sure": 0.97},
+  {"n": 6523, "at": [-6544.7, 10185.6], "wall": "#f6a987", "style": "grand", "storeys": 2, "trim": "#f7efdc", "base": "#5a3a36", "photo": "1017924748748946", "sure": 0.97},
   {"n": 6522, "at": [-6546.7, 10202.1], "wall": "#b4c9ab", "style": "old", "storeys": 3, "trim": "#f2f2ec", "photo": "225713972786827", "sure": 0.7},
   {"n": 6521, "at": [-6555.1, 10207.6], "wall": "#a79ccb", "style": "old", "storeys": 3, "trim": "#f2f2ec", "photo": "225713972786827", "sure": 0.6},
   {"n": 6520, "at": [-6553.1, 10216.9], "wall": "#efcb58", "style": "old", "storeys": 3, "trim": "#f2f2ec", "photo": "225713972786827", "sure": 0.6},
@@ -100,8 +100,7 @@
   {"at": [-6530.45, 10181.7], "faces": 105, "y": 4.3, "w": 3.4, "h": 0.6, "text": "Gasthaus Zirngibl", "fg": "#2a2622", "bg": "#f4f0e6", "post": false},
   {"at": [-6507.0, 10099.0], "faces": 20, "y": 1.7, "w": 1.5, "h": 2.0, "text": "Asklepios-Klinikum | Kaiser-Therme | Kurhaus | Post", "fg": "#1f3f7a", "bg": "#f1f2f0", "post": true},
   {"at": [-6519.55, 10073.3], "faces": 87, "y": 5.7, "w": 3.8, "h": 3.2, "text": "", "fg": "#a4543e", "bg": "#a4543e", "post": false},
-  {"at": [-6519.45, 10073.3], "faces": 87, "y": 5.7, "w": 1.5, "h": 1.4, "text": "", "fg": "#d9dfe0", "bg": "#d9dfe0", "post": false},
-  {"at": [-6500.9, 10072.95], "faces": 176, "y": 4.4, "w": 2.3, "h": 3.3, "text": "", "fg": "#cdc4a0", "bg": "#cdc4a0", "post": false}
+  {"at": [-6519.45, 10073.3], "faces": 87, "y": 5.7, "w": 1.5, "h": 1.4, "text": "", "fg": "#d9dfe0", "bg": "#d9dfe0", "post": false}
  ],
  "trees": [
   {"at": [-5957.5, 10389.6], "kind": "birch"},
@@ -111,7 +110,7 @@
   {"at": [-6067.8, 10368.9], "kind": "conifer"}
  ],
  "props": [
-  {"kind": "canopy", "at": [-6521.6, 10173.6], "faces": 340, "w": 2.5, "d": 1.5, "h": 2.3, "colour": "#d8d3c6"},
+  {"kind": "canopy", "at": [-6521.6, 10173.6], "faces": 340, "w": 2.1, "d": 1.2, "h": 2.3, "colour": "#d8d3c6"},
   {"kind": "parasol", "at": [-6539.6, 10170.6], "colour": "#c0202c"},
   {"kind": "parasol", "at": [-6542.6, 10169.4], "colour": "#c0202c"},
   {"kind": "parasol", "at": [-6536.6, 10168.6], "colour": "#c0202c"},
@@ -122,7 +121,7 @@
   {"kind": "lamp", "at": [-6527.4, 10143.0], "faces": 90, "h": 4.6, "colour": "#55595c"},
   {"kind": "lamp", "at": [-6508.8, 10131.5], "faces": 270, "h": 4.6, "colour": "#55595c"},
   {"kind": "lamp", "at": [-6521.6, 10118.4], "faces": 90, "h": 4.6, "colour": "#55595c"},
-  {"kind": "lamp", "at": [-6502.6, 10076.4], "faces": 270, "h": 4.6, "colour": "#55595c"},
+  {"kind": "lamp", "at": [-6505.4, 10081.5], "faces": 270, "h": 4.6, "colour": "#55595c"},
   {"kind": "lamp", "at": [-5901.2, 10385.8], "faces": 177, "h": 8},
   {"kind": "lamp", "at": [-5953.8, 10389.3], "faces": 177, "h": 8},
   {"kind": "lamp", "at": [-6002.5, 10386.9], "faces": 189, "h": 8},

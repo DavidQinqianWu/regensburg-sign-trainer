@@ -464,7 +464,18 @@ function landmarkBoards({ surface, traffic }: Regensburg, sites: Sites) {
   return (items: Landmark[]) => {
     const boards: (NameBoard | undefined)[] = [];
     // Both sides of the road have a stop, but one stop may be mapped twice.
-    for (const stop of items) if (stop.kind === "bus" && !nearby(stop.p, 14).some((b) => b.name === stop.name)) boards.push(add(stop));
+    // One in the middle of the street stands for the stops of both directions.
+    for (const stop of items) {
+      if (stop.kind !== "bus") continue;
+      const near = street(stop.p);
+      if (near && Math.abs(near.right) < 1 && near.s.road.profile?.directionSource !== "oneway") {
+        const { s, along } = near;
+        for (const side of [1, -1]) {
+          const p = move([s.x, s.z], bearing([0, 0], [s.ux, s.uz]), along, side * (s.half + 1.5));
+          if (!nearby(p, 6).some((b) => b.name === stop.name)) boards.push(add({ ...stop, p }));
+        }
+      } else if (!nearby(stop.p, 14).some((b) => b.name === stop.name)) boards.push(add(stop, near));
+    }
     for (const item of items.filter((i) => i.kind !== "bus").sort((a, b) => rank(a) - rank(b))) {
       const near = street(item.p);
       if (!near) continue;
