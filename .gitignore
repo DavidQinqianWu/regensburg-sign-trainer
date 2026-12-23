@@ -3,3 +3,4 @@ dist/
 reports/
 .env
 public/.snapshot-stage-*/
+__pycache__/

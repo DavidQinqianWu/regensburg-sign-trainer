@@ -61,6 +61,7 @@ PostgreSQL 18 with PostGIS listens on 127.0.0.1 port 5439. Database sign_trainer
 | `npm run data:south-signs` | Read road signs along bus 16 south of the city from Mapillary. Needs `MAPILLARY_TOKEN` in the environment |
 | `npm run data:fronts` | Join what was read from street photos (`data/bus16/`) into `public/fronts.json` |
 | `npm run data:practice` | Rebuild the references of the engine test course |
+| `python3 scripts/import/facades/build.py <photo folder>` | Cut house fronts out of street photos into `public/facades/` and measure wall colours. The head of the script says what it needs |
 | `npm run data:verify` | Compare files, road vertices, OSM identities, control links and Mapillary sign points with database records |
 | `npm run data:validate` | Replay pilots and write city conflicts to reports/city-validation.json |
 | `npm run data:correction` | Export a temporary database correction, revoke it and compare with the original snapshot |
