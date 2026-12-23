@@ -39,8 +39,8 @@ test("a brief tap at 50 km/h settles without riding the edge line", () => {
   const { p, yaw } = session;
   pose(p, yaw, 50 / 3.6);
   const right = new Set(["ArrowRight"]);
-  for (let i = 0; i < 6; i++) tick(right);
-  assert.ok(session.yaw > 0.004);
+  for (let i = 0; i < 12; i++) tick(right);
+  assert.ok(session.yaw > 0.02);
   for (let i = 0; i < 180; i++) tick();
   assert.ok(Math.abs(local(session.p, p, yaw).right) < 0.1);
   assert.deepEqual(examiner.findings, []);
