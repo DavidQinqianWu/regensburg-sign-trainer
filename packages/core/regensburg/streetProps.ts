@@ -9,13 +9,13 @@ import { unpackLine, type PackedBuilding } from "./surroundings.ts";
 
 // Small things that make a street familiar and that no map lists: bus
 // shelters, flags, parked cars. All of them were seen in street photos.
-export const propKinds = ["shelter", "flag", "maypole", "mast", "lamp", "column", "fountain", "parasol", "canopy", "gantry"] as const;
+export const propKinds = ["shelter", "flag", "maypole", "mast", "lamp", "column", "fountain", "parasol", "canopy", "gantry", "cupola"] as const;
 export type PropKind = (typeof propKinds)[number];
 export type StreetProp = {
   kind: PropKind;
   at: Point;
   faces: number; // Compass direction of its front, in degrees.
-  h: number;
+  h: number; // Of a cupola: where it begins, on top of its tower.
   colour?: string;
   w?: number; // Across the front, for canopies and gantries.
   d?: number;

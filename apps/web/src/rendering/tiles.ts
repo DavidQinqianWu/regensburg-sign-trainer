@@ -98,6 +98,7 @@ diffuseColor.rgb *= 1.0 + ${strength.toFixed(2)} * (patches - 0.5);`,
 // Fields change colour across irregular plots, meadows stay near the roads.
 const crops = [0x98a05f, 0x7b8f4c, 0xb8aa72, 0x889a5e, 0xa39470, 0x72874a].map((c) => new T.Color(c));
 const cobbles = new T.Color(0xaaa496);
+const greyPath = new T.Color(0x9b9994);
 const stone = new T.Color(0xb3a58e);
 const meadow = new T.Color(0x768750);
 function plot(x: number, z: number) {
@@ -149,7 +150,8 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
 
   const dense = surroundings && builtUp(surroundings.buildings);
   const town = alongStrips(surroundings?.fronts?.paved),
-    setts = alongStrips(surroundings?.fronts?.setts, 0.5);
+    setts = alongStrips(surroundings?.fronts?.setts, 0.5),
+    plainCycle = alongStrips(surroundings?.fronts?.greyCycle);
   const paved = dense && ((p: Point) => Math.max(dense(p), town(p)));
   const photos = aerial && createGroundPhotos(aerial, { land, solid }, surroundings?.buildings, paved);
   // Some mapped things have a better shape in the landscape layer.
@@ -220,6 +222,7 @@ export function createTiles(scene: T.Scene, map: Regensburg, atlas: SignAtlas, c
         if (photos && name === "verge" && k % 9 === 0) ({ positions, tint } = sheet(values, k));
         positions.push(values[k]! - ox, values[k + 1]!, values[k + 2]! - oz);
         if (name === "verge" && paved) colour.set(hex).lerp(cobbles, paved([values[k]!, values[k + 2]!]));
+        if (name === "cycle") colour.set(hex).lerp(greyPath, plainCycle([values[k]!, values[k + 2]!]));
         if (name === "asphalt") colour.set(hex).lerp(stone, setts([values[k]!, values[k + 2]!]));
         tint.push(colour.r, colour.g, colour.b);
       }

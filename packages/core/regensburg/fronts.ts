@@ -46,6 +46,7 @@ export type FrontsSource = {
   cars?: CarRow[];
   paved?: Strip[]; // Town streets: no grass between the pavement and the houses.
   setts?: Strip[]; // Carriageways of natural stone.
+  greyCycle?: Strip[]; // Cycle paths of plain asphalt instead of red paving.
 };
 type Strip = [reach: number, line: number[]];
 

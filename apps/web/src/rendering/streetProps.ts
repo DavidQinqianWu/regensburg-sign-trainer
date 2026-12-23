@@ -2,15 +2,22 @@ import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Regensburg } from "#core/regensburg/city.ts";
 import { tileSize } from "#core/regensburg/roadMesh.ts";
-import { createPropPlan, type PlacedProp } from "#core/regensburg/streetProps.ts";
+import { createPropPlan, type ParkedCar, type PlacedProp } from "#core/regensburg/streetProps.ts";
 import type { SurroundingsSource } from "#core/regensburg/surroundings.ts";
 import { createCar } from "../models/vehicles/car.ts";
 import type { TileLayer } from "./tileLayer.ts";
 
 const cube = new T.BoxGeometry();
 const round = new T.CylinderGeometry(0.5, 0.5, 1, 14);
+const bunch = 5; // Parked cars that change their level of detail together.
 const cone = new T.ConeGeometry(0.5, 1, 14);
-type Part = { shape: "cube" | "round" | "cone" | "glass"; at: [number, number, number]; size: [number, number, number]; colour: number };
+// The onion dome of a baroque church tower with its lantern and spire, for a
+// tower six metres wide. The parts of the survey's plain model fit inside.
+const dome = new T.LatheGeometry(
+  [[2.7, 0], [3.2, 0.1], [3.25, 0.4], [2.95, 0.6], [3.15, 1.2], [3.2, 1.8], [2.9, 2.5], [2.2, 3.1], [1.8, 3.5], [1.68, 3.9], [1.68, 5.6], [2.05, 5.8], [2.05, 6], [1.72, 6.1], [1.8, 6.6], [1.7, 7.1], [1.3, 7.7], [0.75, 8.3], [0.32, 8.9], [0.18, 9.6], [0.3, 9.8], [0.1, 10], [0.05, 11.6]].map(([r, y]) => new T.Vector2(r!, y!)),
+  16,
+);
+type Part = { shape: "cube" | "round" | "cone" | "glass" | "dome"; at: [number, number, number]; size: [number, number, number]; colour: number };
 
 // Colours of cars in Germany: mostly grey, black and white.
 const paints = [0x23252b, 0x3a3d42, 0xa7adb3, 0xc9ccce, 0xeeeeea, 0xf4f3ea, 0x5d6167, 0x223966, 0x2f5f8a, 0x8e2a26, 0x1c1d20, 0x7b7f84];
@@ -41,6 +48,40 @@ function parkedCar() {
   return { painted: mergeGeometries(painted), fixed: mergeGeometries(fixed) };
 }
 
+// The same car from further away: body, cabin, wheels and lights only.
+function plainCar() {
+  const box = (w: number, h: number, l: number, x: number, y: number, z: number, roof = 1) => {
+    const g = new T.BoxGeometry(w, h, l).toNonIndexed();
+    g.deleteAttribute("uv");
+    const p = g.attributes.position!;
+    // A cabin is shorter and narrower at the roof than at the doors.
+    if (roof < 1) for (let k = 0; k < p.count; k++) if (p.getY(k) > 0) p.setXYZ(k, p.getX(k) * (0.5 + roof / 2), p.getY(k), p.getZ(k) * roof);
+    g.computeVertexNormals();
+    return g.translate(x, y, z);
+  };
+  const dyed = (g: T.BufferGeometry, hex: number) => {
+    const c = new T.Color(hex);
+    g.setAttribute("color", new T.BufferAttribute(Float32Array.from({ length: g.attributes.position!.count * 3 }, (_, k) => [c.r, c.g, c.b][k % 3]!), 3));
+    return g;
+  };
+  const wheels = [-0.8, 0.8].flatMap((x) =>
+    [-1.31, 1.31].map((z) => {
+      const g = new T.CylinderGeometry(0.318, 0.318, 0.2, 10).toNonIndexed();
+      g.deleteAttribute("uv");
+      return dyed(g.rotateZ(Math.PI / 2).translate(x, 0.318, z), 0x1c1d1f);
+    }),
+  );
+  return {
+    painted: mergeGeometries([box(1.76, 0.6, 3.98, 0, 0.56, 0), box(1.7, 0.06, 2.75, 0, 0.89, 0.4), box(1.4, 0.05, 1.4, 0, 1.45, 0.45)])!,
+    fixed: mergeGeometries([
+      ...wheels,
+      dyed(box(1.66, 0.54, 2.8, 0, 1.17, 0.4, 0.52), 0x1d2429),
+      dyed(box(1.72, 0.2, 4.06, 0, 0.32, 0), 0x202224),
+      ...[-0.68, 0.68].flatMap((x) => [dyed(box(0.34, 0.14, 0.05, x, 0.66, -2.0), 0xe8e6da), dyed(box(0.36, 0.16, 0.05, x, 0.68, 2.0), 0xa01c18)]),
+    ])!,
+  };
+}
+
 function partsOf(q: PlacedProp): Part[] {
   const { kind, h } = q;
   const tone = q.colour ? parseInt(q.colour, 16) : undefined;
@@ -48,6 +89,20 @@ function partsOf(q: PlacedProp): Part[] {
   const add = (shape: Part["shape"], at: Part["at"], size: Part["size"], colour: number) => parts.push({ shape, at, size, colour });
   const pole = (height: number, thick: number, colour: number) => add("round", [0, height / 2 - 0.2, 0], [thick, height + 0.4, thick], colour);
   // Towards -z is the front.
+  if (kind === "cupola") {
+    const scale = (q.w ?? 6) / 6;
+    add("dome", [0, h, 0], [scale, scale, scale], tone ?? 0x4f8f78);
+    // Clocks on the four sides of the tower below.
+    for (let k = 0; k < 4; k++) {
+      const [s, c] = [Math.sin((k * Math.PI) / 2), Math.cos((k * Math.PI) / 2)];
+      const plate = (size: number, out: number, high: number, wide: number, up: number, colour: number) =>
+        add("cube", [s * out * scale, h - 2.2 + up, -c * out * scale], [Math.abs(c) * wide * scale + Math.abs(s) * size, high * scale, Math.abs(s) * wide * scale + Math.abs(c) * size], colour);
+      plate(0.1, 2.78, 1.9, 1.9, 0, 0xf4f1e6);
+      plate(0.1, 2.83, 0.75, 0.13, 0.33, 0x2a2a28);
+      plate(0.1, 2.83, 0.13, 0.55, 0, 0x2a2a28);
+    }
+    return parts;
+  }
   if (kind === "shelter") {
     const [w, d] = [q.w ?? 4.2, q.d ?? 1.5];
     const frame = tone ?? 0x3d4448;
@@ -107,8 +162,8 @@ export function createStreetProps(map: Regensburg, source: SurroundingsSource): 
   const plan = createPropPlan(map, source.fronts, source.buildings);
   const plain = new T.MeshLambertMaterial();
   const glass = new T.MeshLambertMaterial({ transparent: true, opacity: 0.35, depthWrite: false });
-  const shapes = { cube, round, cone, glass: cube };
-  let car: ReturnType<typeof parkedCar> | undefined;
+  const shapes = { cube, round, cone, dome, glass: cube };
+  let near: ReturnType<typeof parkedCar> | undefined, far: ReturnType<typeof plainCar> | undefined;
   const lacquer = new T.MeshStandardMaterial({ roughness: 0.35, metalness: 0.25, side: T.DoubleSide }),
     trim = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
   const colour = new T.Color(),
@@ -125,7 +180,7 @@ export function createStreetProps(map: Regensburg, source: SurroundingsSource): 
       const place = new T.Matrix4().compose(new T.Vector3(q.at[0] - ox, q.y, q.at[1] - oz), turn, one);
       return partsOf(q).map((part) => ({ part, place }));
     });
-    for (const name of ["cube", "round", "cone", "glass"] as const) {
+    for (const name of ["cube", "round", "cone", "dome", "glass"] as const) {
       const own = parts.filter((p) => p.part.shape === name);
       if (!own.length) continue;
       const m = new T.InstancedMesh(shapes[name], name === "glass" ? glass : plain, own.length);
@@ -139,16 +194,33 @@ export function createStreetProps(map: Regensburg, source: SurroundingsSource): 
     }
     const cars = plan.cars(i, j);
     if (!cars.length) return;
-    car ??= parkedCar();
-    const meshes = [new T.InstancedMesh(car.painted, lacquer, cars.length), new T.InstancedMesh(car.fixed, trim, cars.length)] as const;
-    cars.forEach(({ p, y, yaw, tone }, k) => {
-      matrix.compose(new T.Vector3(p[0] - ox, y, p[1] - oz), turn.setFromAxisAngle(up, -yaw), one);
-      for (const m of meshes) m.setMatrixAt(k, matrix);
-      meshes[0].setColorAt(k, colour.set(paints[Math.floor(tone * paints.length)]!));
-    });
-    for (const m of meshes) {
-      m.castShadow = m.receiveShadow = true;
-      group.add(m);
+    near ??= parkedCar();
+    far ??= plainCar();
+    const bunches: ParkedCar[][] = [];
+    for (const car of cars) {
+      const last = bunches.at(-1);
+      const beside = last && Math.hypot(car.p[0] - last.at(-1)!.p[0], car.p[1] - last.at(-1)!.p[1]) < 12;
+      if (beside && last.length < bunch) last.push(car);
+      else bunches.push([car]);
+    }
+    for (const some of bunches) {
+      const lod = new T.LOD();
+      const middle = some[Math.floor(some.length / 2)]!;
+      lod.position.set(middle.p[0] - ox, middle.y, middle.p[1] - oz);
+      const fleet = (car: { painted: T.BufferGeometry; fixed: T.BufferGeometry }) => {
+        const [body, rest] = [new T.InstancedMesh(car.painted, lacquer, some.length), new T.InstancedMesh(car.fixed, trim, some.length)];
+        some.forEach(({ p, y, yaw, tone }, k) => {
+          matrix.compose(new T.Vector3(p[0] - middle.p[0], y - middle.y, p[1] - middle.p[1]), turn.setFromAxisAngle(up, -yaw), one);
+          body.setMatrixAt(k, matrix);
+          rest.setMatrixAt(k, matrix);
+          body.setColorAt(k, colour.set(paints[Math.floor(tone * paints.length)]!));
+        });
+        body.castShadow = rest.castShadow = body.receiveShadow = rest.receiveShadow = true;
+        return new T.Group().add(body, rest);
+      };
+      lod.addLevel(fleet(near), 0);
+      lod.addLevel(fleet(far), 42, 0.08);
+      group.add(lod);
     }
   };
 }

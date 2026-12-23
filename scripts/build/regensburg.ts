@@ -23,6 +23,9 @@ const whole = joinSouth(city, traffic, roadside, south);
 // Photo signs go first: a mapped or inferred sign at the same spot then yields to them.
 whole.traffic.signs.unshift(...southSignMarkers(roadNetwork({ ...whole.city, roads: whole.city.roads.filter(isPublicRoad) }), southSigns));
 const { file, report } = buildRegensburg(whole.city, whole.traffic, whole.roadside, manifest.version.slice(0, 12) + ".4", openTerrain(terrain));
+// Two lanes in the source data, but the street photos show no line between them.
+const { unmarked = [] } = JSON.parse(await readFile("data/bus16/0-ground.json", "utf8")) as { unmarked?: number[] };
+for (const road of file.roads) if (unmarked.includes(road.id)) road.marked = false;
 const blockingRefuges = dropBlockingRefuges(file);
 const settled = settleSigns(openRegensburg(structuredClone(file)), await read("surroundings.json"));
 file.signs = settled.signs;

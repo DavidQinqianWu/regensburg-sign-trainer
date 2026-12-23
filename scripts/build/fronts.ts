@@ -18,8 +18,9 @@ type Section = {
   cars?: { line: Point[]; across?: boolean }[];
   paved?: { line: Point[]; r: number }[];
   setts?: { line: Point[] }[];
+  greyCycle?: { line: Point[]; r: number }[];
 };
-type AutoColour = { at: Point; wall: string; photos?: string[] };
+type AutoColour = { at: Point; wall: string; photos?: string[] | number };
 
 const folder = "data/bus16/";
 const read = async <A>(path: string) => JSON.parse(await readFile(path, "utf8")) as A;
@@ -35,8 +36,8 @@ const colour = (value: string | undefined, where: string) => {
 const files = (await readdir(folder)).filter((f) => /^\d.*\.json$/.test(f)).sort();
 const photos = new Set<string>();
 const houses = new Map<number, { at: Point; look: HouseFront; sure: number }>();
-const out: Required<Pick<FrontsSource, "edges" | "boards" | "trees" | "props" | "cars" | "paved" | "setts">> = { edges: [], boards: [], trees: [], props: [], cars: [], paved: [], setts: [] };
-const usual = { shelter: 2.4, flag: 7, maypole: 22, mast: 30, lamp: 8, column: 3.4, fountain: 1.8, parasol: 2.6, canopy: 4.8, gantry: 6.4 };
+const out: Required<Pick<FrontsSource, "edges" | "boards" | "trees" | "props" | "cars" | "paved" | "setts" | "greyCycle">> = { edges: [], boards: [], trees: [], props: [], cars: [], paved: [], setts: [], greyCycle: [] };
+const usual = { shelter: 2.4, flag: 7, maypole: 22, mast: 30, lamp: 8, column: 3.4, fountain: 1.8, parasol: 2.6, canopy: 4.8, gantry: 6.4, cupola: 20 };
 const round = (p: Point): Point => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
 for (const file of files) {
   const section = await read<Section>(folder + file);
@@ -88,6 +89,7 @@ for (const file of files) {
     if (row.line?.length > 1) out.cars.push([row.across ? 1 : 0, packLine(row.line)]);
     else problems.push(`${file}: parked cars without a line`);
   for (const { line, r } of section.paved ?? []) out.paved.push([r, packLine(line)]);
+  for (const { line, r } of section.greyCycle ?? []) out.greyCycle.push([r, packLine(line)]);
   for (const { line } of section.setts ?? []) out.setts.push([4, packLine(line)]);
 }
 const looked = houses.size;
@@ -98,7 +100,7 @@ for (const { at, wall, photos: from } of measured) {
   const c = colour(wall, "wall-colours");
   if (found === undefined || !c || houses.has(found)) continue;
   houses.set(found, { at, look: { wall: c }, sure: 0.5 });
-  for (const id of from ?? []) photos.add(String(id));
+  if (Array.isArray(from)) for (const id of from) photos.add(String(id));
 }
 const file: FrontsSource = {
   source: "Read from street photos by Mapillary contributors, CC BY-SA 4.0",
