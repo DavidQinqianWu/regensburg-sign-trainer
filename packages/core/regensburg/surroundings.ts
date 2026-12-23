@@ -3,7 +3,7 @@ import type { TreesSource } from "./trees.ts";
 
 // What stands beside the road: OpenStreetMap outlines and positions.
 // Heights and colours are only partly mapped, so the rest is estimated.
-export const buildingKinds = ["house", "flats", "shop", "industry", "public", "church", "shed", "cathedral", "tower"] as const;
+export const buildingKinds = ["house", "flats", "shop", "industry", "public", "church", "shed", "cathedral", "tower", "wall"] as const;
 export type BuildingKind = (typeof buildingKinds)[number];
 export const landmarkKinds = ["supermarket", "fuel", "food", "shop", "church", "school", "health", "public", "hotel", "culture", "bus", "station", "sport", "bank"] as const;
 export type LandmarkKind = (typeof landmarkKinds)[number];

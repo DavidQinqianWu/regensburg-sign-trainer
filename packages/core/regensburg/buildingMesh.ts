@@ -27,6 +27,7 @@ type Outcome = { outline: Point[]; change?: "pushed" | "clipped" } | undefined;
 const plaster = [0xf2ead6, 0xf5f2ea, 0xf3f1ec, 0xeeeae0, 0xead9ae, 0xe6cd9c, 0xd9dfc9, 0xe8cfc3, 0xdcdad4, 0xf0e3c0, 0xe4d8c6, 0xd5d8da].map(linear);
 const oldPlaster = [0xe9cf96, 0xf0e2ba, 0xdfb49f, 0xc9d2b2, 0xece1cc, 0xdcbd84, 0xf1ece0, 0xd2cdc0, 0xe6caaf, 0xdfb584, 0xcfa793, 0xd9d6cd].map(linear);
 const cladding = [0xc9cdcf, 0xdcdcd6, 0xb4bfc6, 0xd5cfc0, 0xe4e4e0].map(linear);
+const boards = linear(0x9c8468);
 const tiled = [0xa65d47, 0x9a5240, 0xad6a51, 0x8f5742, 0x845348, 0xa0674e, 0x7a5c52].map(linear);
 const slate = linear(0x666a70),
   gravel = linear(0x9a9a94),
@@ -309,7 +310,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
   }
   function coatOf(kind: BuildingKind, old: boolean, large: boolean, chance: Dice) {
     if (kind === "industry" || large) return pick(chance, cladding);
-    if (kind === "cathedral") return stone;
+    if (kind === "cathedral" || kind === "wall") return stone;
     if (kind === "tower") return pick(chance, [stone, plaster[0]!, plaster[6]!]);
     if (kind === "church") return pick(chance, [plaster[0]!, plaster[1]!, plaster[4]!]);
     return pick(chance, old ? oldPlaster : plaster);
@@ -349,7 +350,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
     const { p, q, floor, storeys, facade, base, coat } = plan;
     const length = placed.count * placed.wide;
     const clear = ([x, z]: Point) => !strike(strips, [x + ox, z + oz]);
-    const lived = style !== "shed" && style !== "hall" && style !== "church" && style !== "tower" && style !== "cathedral";
+    const lived = style !== "shed" && style !== "hall" && style !== "church" && style !== "tower" && style !== "cathedral" && style !== "wall";
     if (!lived || length < 1.2) return;
     // The plinth stops at doors and shop windows.
     if (!facade.shop) {
@@ -490,10 +491,14 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
     if (kind === "house" && (size < 38 || tall < 2.1)) kind = "shed";
     if (kind === "house" && size > 900 && !near.dense && (box?.width ?? 0) > 18) kind = "industry";
     if (kind === "house" && size > 260 && tall > 7.5 && !near.dense) kind = "flats";
+    // The survey calls every place of work the same. In a town it is no barn.
+    if (kind === "industry" && near.dense && tall > 6) kind = "shop";
     const old = near.dense && kind !== "industry" && kind !== "shed";
     const guess = Math.max(1, Math.round((tall - 0.6) / (old ? 3.3 : 2.85)));
     const style = styleOf(kind, old, size, guess, chance());
-    const coat = painted(colour) ?? coatOf(kind, old, style === "hall", chance);
+    // A small hall is a barn, with plaster or boards instead of metal.
+    const barn = kind === "industry" && size < 450;
+    const coat = painted(colour) ?? (barn ? pick(chance, [plaster[0]!, plaster[1]!, boards, boards]) : coatOf(kind, old, style === "hall", chance));
     const cover = roofColour ? fromAbove(roofColour) : coverOf(kind, old, chance);
     const trade = kind === "shop" || trading(outline) || (old && guess > 1 && chance() < 0.25);
 
@@ -506,7 +511,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
 
     const [first, other] = old ? [3.7, 3.2] : style === "office" ? [3.7, 3.5] : [3, 2.8];
     const tower = kind === "church" && tall > 14 && (box?.width ?? 99) < 11;
-    const single = style === "hall" || style === "shed" || style === "church" || style === "tower" || style === "cathedral";
+    const single = style === "hall" || style === "shed" || style === "church" || style === "tower" || style === "cathedral" || style === "wall";
     const floors = single ? { storeys: 1, first: tall, other: 0 } : storeysFor(tall, trade ? Math.max(first, 3.6) : first, other, packed[1]);
     for (const w of shapes) {
       const [nx, nz] = [(w.q[1] - w.p[1]) / w.length, -(w.q[0] - w.p[0]) / w.length];
@@ -550,7 +555,7 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
     planes.forEach((roof, i) => {
       const flat = roof.slope < 0.09;
       const open = (p: Point, y: number) => !planes.some((r, k) => k !== i && inside(r.ring, p)) && !strikes(strips, p) && next(p) < y - floor - 0.4;
-      const small = kind === "shed" || tall < 3;
+      const small = kind === "shed" || kind === "wall" || tall < 3;
       const { kinds, wide } = eavesOf(roof, open, flat ? { eaves: 0, verge: 0 } : small ? { eaves: 0.25, verge: 0.15 } : { eaves: 0.45, verge: 0.22 });
       const { ring, corners, normal } = roof;
       if (flat) {
@@ -673,10 +678,11 @@ export function createBuildingMesher(map: Regensburg, source: PackedBuilding[], 
       church: 1,
       cathedral: 1,
       tower: 6,
+      wall: 1,
     }[kind];
     const lived = kind === "house" || kind === "flats";
     let storeys = packed[1] || Math.max(1, Math.round(lived && usual && size > 50 ? (guess + usual) / 2 : guess));
-    let [first, other] = { house: [3, 2.8], flats: [3, 2.85], shop: [storeys > 1 ? 3.8 : 5.4, 3.2], public: [3.6, 3.5], industry: [clamp(4.5 + Math.sqrt(size) * 0.07, 5, 9.5), 3.6], shed: [2.55, 2.6], church: [clamp(box.width * 0.62, 4.5, 15), 0], cathedral: [20, 0], tower: [3.6, 3.6] }[kind] as [number, number];
+    let [first, other] = { house: [3, 2.8], flats: [3, 2.85], shop: [storeys > 1 ? 3.8 : 5.4, 3.2], public: [3.6, 3.5], industry: [clamp(4.5 + Math.sqrt(size) * 0.07, 5, 9.5), 3.6], shed: [2.55, 2.6], church: [clamp(box.width * 0.62, 4.5, 15), 0], cathedral: [20, 0], tower: [3.6, 3.6], wall: [1, 1] }[kind] as [number, number];
     if (old) [first, other] = [3.6, 3.15];
     if (kind === "church") storeys = 1;
 

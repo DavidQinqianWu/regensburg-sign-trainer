@@ -46,7 +46,7 @@ export function createBus(color: number = palette[0][1]) {
     m.box(glass, [0, 1.955, s * 5.995], [2.341, 1.637, 0.034]);
     m.box(rubber, [0, 2.521, s * 6.015], [2.295, 0.402, 0.024]);
     m.label(
-      "6   Hauptbahnhof",
+      "16   Hauptbahnhof",
       [0, 2.521, s * 6.03],
       2.055,
       0.309,

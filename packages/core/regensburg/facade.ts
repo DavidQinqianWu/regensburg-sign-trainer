@@ -45,10 +45,10 @@ export type Panel = keyof typeof panels;
 
 // What the windows look like follows the age and use of a house. All walls of
 // a house share it.
-export type Style = "old" | "grand" | "shutter" | "louvre" | "modern" | "flats" | "band" | "office" | "hall" | "church" | "shed" | "tower" | "cathedral";
+export type Style = "old" | "grand" | "shutter" | "louvre" | "modern" | "flats" | "band" | "office" | "hall" | "church" | "shed" | "tower" | "cathedral" | "wall";
 export function styleOf(kind: BuildingKind, old: boolean, size: number, storeys: number, dice: number): Style {
   if (kind === "industry") return "hall";
-  if (kind === "church" || kind === "shed" || kind === "tower" || kind === "cathedral") return kind;
+  if (kind === "church" || kind === "shed" || kind === "tower" || kind === "cathedral" || kind === "wall") return kind;
   if (old) return storeys > 2 && dice < 0.42 ? "grand" : "old";
   if (kind === "public") return "office";
   if (kind === "shop") return size > 450 && storeys < 3 ? "hall" : "office";
@@ -64,7 +64,7 @@ export function facadeOf(style: Style, kind: BuildingKind, trade: boolean, front
   if (style === "church") return { ...plainWall, ground: length > 3 ? "church" : "blank", bay: size < 130 ? 3 : 4.6 };
   if (style === "tower") return { ...plainWall, upper: length > 2.5 ? "old" : "blank", bay: 4 };
   if (style === "shed") return { ...plainWall, ground: front && size > 12 ? "gate" : "blank", bay: 2.9 };
-  if (length < 1.7) return plainWall;
+  if (length < 1.7 || style === "wall") return plainWall;
   if (style === "hall") {
     if (kind === "shop") return front ? { ground: "shopfront", upper: "office", bay: 4.4, door: false, shop: true } : { ...plainWall, ground: "hall", upper: "office", bay: 5 };
     return { ...plainWall, ground: front && length < 40 ? "gate" : "hall", upper: "hall", bay: 5.5 };

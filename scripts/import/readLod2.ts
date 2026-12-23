@@ -32,9 +32,14 @@ export function tilesAlong(line: Point[], reach: number) {
 
 // The use a building has in the official map (ALKIS), for those that
 // OpenStreetMap does not know.
-export function kindOf(code: string, size: number): BuildingKind {
+export function kindOf(code: string, size: number, height = 6): BuildingKind | undefined {
   const [group, value = ""] = code.split("_");
   const n = Number(value);
+  // Bridges and weirs. The road has its own.
+  if (group === "53001" || group === "53009") return;
+  if (group === "51009") return n >= 1700 && n < 1800 ? "wall" : "shed";
+  // Any place of work, from a garden shed to a factory.
+  if (group === "31001" && n === 2000) return size < 70 || (size < 120 && height < 4.5) ? "shed" : height > 10.5 ? "shop" : "industry";
   if (group !== "31001") return /^(51002|51003)$/.test(group ?? "") ? "tower" : "house";
   if (n >= 1000 && n < 2000) return n === 1313 ? "shed" : size > 260 || n === 1020 || n === 1022 ? "flats" : "house";
   if (n >= 2070 && n < 2080) return "public";
@@ -72,6 +77,42 @@ export function measure({ parts }: CityBuilding): MeasuredPart[] {
   return out;
 }
 
+// A roof on posts. The survey draws it as a closed block, which would look
+// like a house without windows.
+export const isCanopy = (code: string) => /^51009_161\d$/.test(code);
+export function openWalls({ outline, walls, roofs }: Pick<MeasuredPart, "outline" | "walls" | "roofs">): Xyz[][] {
+  const eave = Math.min(...roofs.flat().map((p) => p[1]));
+  const edge = 0.35;
+  const over = ([x, , z]: Xyz) => Math.max(0, ...walls.flat().filter((p) => Math.hypot(p[0] - x, p[2] - z) < 0.05).map((p) => p[1]));
+  const band = walls.map((w) => w.map((p): Xyz => (p[1] < 0.15 ? [p[0], Math.max(0.5, (over(p) || eave) - edge), p[2]] : p)));
+  // Small ones hang on a house, and so do those high up.
+  const size = Math.abs(signedArea(outline));
+  if (size < 12 || (eave > 7 && size < 60)) return band;
+  const [middle] = spread(outline, 1);
+  const posts: Point[] = [];
+  outline.forEach((a, i) => {
+    const b = outline[(i + 1) % outline.length]!;
+    const steps = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 6));
+    for (let k = 0; k < steps; k++) {
+      const p: Point = [a[0] + ((b[0] - a[0]) * k) / steps, a[1] + ((b[1] - a[1]) * k) / steps];
+      const away = Math.hypot(middle![0] - p[0], middle![1] - p[1]) || 1;
+      const at = p.map((v, n) => Math.round((v + ((middle![n]! - v) / away) * 0.5) * 10) / 10) as Point;
+      if (posts.every((q) => Math.hypot(q[0] - at[0], q[1] - at[1]) > 2.4)) posts.push(at);
+    }
+  });
+  const top = Math.max(0.6, eave - 0.1);
+  return [
+    ...band,
+    ...posts.flatMap(([x, z]) => {
+      const corners: Point[] = [[x, z], [x, z + 0.2], [x + 0.2, z + 0.2], [x + 0.2, z]];
+      return corners.map(([ax, az], i): Xyz[] => {
+        const [bx, bz] = corners[(i + 1) % 4]!;
+        return [[ax, 0, az], [bx, 0, bz], [bx, top, bz], [ax, top, az]];
+      });
+    }),
+  ];
+}
+
 // Cuts a polygon open towards its holes, so that one ring describes it. The
 // cut is as short as possible and crosses no side.
 export function join(rings: Xyz[][], flat = true): Xyz[] {
@@ -106,7 +147,7 @@ export function selectBuildings(all: MeasuredPart[], osm: PackedBuilding[], line
   const mapped = osm.filter((b) => b[5].length > 5 && close([[b[5][0]! / 10, b[5][1]! / 10]], reach + 250));
   const { at } = outlineIndex(mapped.map((b) => unpackLine(b[5])));
   const found = all
-    .filter((m) => close(m.outline, reach + 200))
+    .filter((m) => kindOf(m.part.function, 0) && close(m.outline, reach + 200))
     .map((m) => {
       const points = spread(m.outline);
       const votes = new Map<number, number>();
@@ -120,13 +161,14 @@ export function selectBuildings(all: MeasuredPart[], osm: PackedBuilding[], line
   const buildings = chosen.map(({ m, osm: k }): PackedBuilding => {
     const known = k === undefined ? undefined : mapped[k]!;
     const size = Math.abs(signedArea(m.outline));
-    const official = buildingKinds.indexOf(kindOf(m.part.function, size)) + 1;
+    const top = Math.max(...m.roofs.flat().map((p) => p[1]));
+    const use = kindOf(m.part.function, size, top)!;
+    const official = buildingKinds.indexOf(use) + 1;
     // "building=yes" is a house to the reader of OpenStreetMap, and says less
     // than the official use.
-    const kind = known && buildingKinds[known[0] - 1] !== "house" ? known[0] : official;
-    const top = Math.max(...m.roofs.flat().map((p) => p[1]));
+    const kind = known && buildingKinds[known[0] - 1] !== "house" && use !== "wall" && !isCanopy(m.part.function) ? known[0] : official;
     const ground = m.shared ? ([Math.round(m.middle[0] * 10), Math.round(m.middle[1] * 10), Math.round(m.lift * 10)] as [number, number, number]) : undefined;
-    return [kind, m.part.storeys || known?.[1] || 0, Math.round(top * 10), roofCodes[m.part.roofType] ?? known?.[3] ?? 0, known?.[4] ?? "", packLine(m.outline), packModel(m, "", ground)];
+    return [kind, m.part.storeys || known?.[1] || 0, Math.round(top * 10), roofCodes[m.part.roofType] ?? known?.[3] ?? 0, known?.[4] ?? "", packLine(m.outline), packModel(isCanopy(m.part.function) ? { ...m, walls: openWalls(m) } : m, "", ground)];
   });
   return { buildings, matched: chosen.filter((f) => f.osm !== undefined).length };
 }

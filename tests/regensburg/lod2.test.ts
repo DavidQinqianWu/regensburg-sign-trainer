@@ -11,7 +11,7 @@ import { buildingKinds, packLine, unpackLine, type PackedBuilding, type Surround
 import type { Point } from "#core/data/roads.ts";
 import { cityObjects, readCityBuilding, type CityBuilding } from "../../scripts/import/citygml.ts";
 import { surveyRoute as route } from "../../scripts/import/surveyRoute.ts";
-import { kindOf, measure, selectBuildings, tilesAlong, type MeasuredPart } from "../../scripts/import/readLod2.ts";
+import { kindOf, measure, openWalls, selectBuildings, tilesAlong, type MeasuredPart } from "../../scripts/import/readLod2.ts";
 import { cityGml, places } from "../fixtures/lod2.ts";
 
 const map = openRegensburg(JSON.parse(readFileSync("public/regensburg.json", "utf8")));
@@ -98,6 +98,21 @@ test("uses follow the official codes", () => {
   assert.equal(kindOf("31001_3021", 900), "public");
   assert.equal(kindOf("51002_1001", 60), "tower");
   assert.equal(kindOf("31001_9998", 120), "house");
+  // One code covers every place of work, so size and height decide.
+  assert.deepEqual([[25, 2.6], [200, 7], [1500, 6], [900, 14]].map(([size, height]) => kindOf("31001_2000", size!, height)), ["shed", "industry", "industry", "shop"]);
+  // Carports, noise barriers and bridges are no houses.
+  assert.deepEqual(["51009_1610", "51009_1700", "53001_1800"].map((code) => kindOf(code, 110)), ["shed", "wall", undefined]);
+});
+
+test("a carport stands open on posts under its measured roof", () => {
+  const outline: Point[] = [[0, 0], [0, 5], [6, 5], [6, 0]];
+  const up = ([x, z]: Point, h: number): Xyz => [x, h, z];
+  const walls = outline.map((p, i) => [up(p, 0), up(outline[(i + 1) % 4]!, 0), up(outline[(i + 1) % 4]!, 2.5), up(p, 2.5)]);
+  const open = openWalls({ outline, walls, roofs: [outline.map((p) => up(p, 2.5))] });
+  const [band, posts] = [open.slice(0, 4), open.slice(4)];
+  for (const w of band) assert.ok(Math.min(...w.map((p) => p[1])) > 2);
+  assert.equal(posts.length, 16);
+  for (const [x, , z] of posts.flat()) assert.ok(x > 0 && x < 6 && z > 0 && z < 5);
 });
 
 const square = (x: number, z: number, w: number, d: number) => packLine([[x, z], [x + w, z], [x + w, z + d], [x, z + d]]);
