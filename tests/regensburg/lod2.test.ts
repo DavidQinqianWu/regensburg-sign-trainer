@@ -257,3 +257,10 @@ test("a wall may touch the asphalt, but a house on a lane is cut or left out", (
   assert.ok(standing.walls.length > 20);
   assert.equal(build(-4, 5).dropped, 1);
 });
+
+test("most measured houses know the colour of their roof", () => {
+  const { buildings } = JSON.parse(readFileSync("public/lod2.json", "utf8")) as Lod2Source;
+  // Every `npm run data:lod2` drops the colours. Run `npm run data:aerial -- roofs` after it.
+  const coloured = buildings.filter((b) => b[6]?.[0]).length;
+  assert.ok(coloured > buildings.length * 0.8, `${coloured} of ${buildings.length}`);
+});

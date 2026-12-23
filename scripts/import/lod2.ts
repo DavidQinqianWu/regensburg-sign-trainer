@@ -60,6 +60,7 @@ const source: Lod2Source = { source: "Bayerische Vermessungsverwaltung – www.g
 const text = JSON.stringify(source);
 await writeFile(values.out, text);
 console.log({ out: values.out, megabytes: (text.length / 1e6).toFixed(2), read: seen.size, kept: buildings.length, matched, walls: count(2), roofs: count(3) });
+console.log("The roof colours are gone now, bring them back with: npm run data:aerial -- roofs");
 
 function count(k: 2 | 3) {
   let n = 0;
